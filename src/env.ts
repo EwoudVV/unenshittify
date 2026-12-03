@@ -30,7 +30,8 @@ export const variables = defineEnvVars({
 		schema: (value) => optional(value) ?? 'C0CLFFLE84B'
 	},
 	SLACK_HELP_CHANNEL_ID: {
-		description: '#unenshittify-help channel id where top-level user messages create support tickets',
+		description:
+			'#unenshittify-help channel id where top-level user messages create support tickets',
 		schema: optional
 	},
 	SLACK_TICKETS_CHANNEL_ID: {

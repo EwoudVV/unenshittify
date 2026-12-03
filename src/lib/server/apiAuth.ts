@@ -21,9 +21,7 @@ export function requireBackendAuth(request: Request): Response | null {
 	}
 
 	const authHeader = request.headers.get('authorization') ?? '';
-	const bearer = authHeader.startsWith('Bearer ')
-		? authHeader.slice('Bearer '.length).trim()
-		: '';
+	const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice('Bearer '.length).trim() : '';
 	const apiKey = (request.headers.get('x-api-key') ?? '').trim();
 	const provided = bearer || apiKey;
 

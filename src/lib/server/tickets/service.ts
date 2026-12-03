@@ -83,8 +83,7 @@ export interface TicketServiceConfig {
 }
 
 export type TicketMutationResult =
-	| { ok: true; ticket: Ticket; changed: boolean }
-	| { ok: false; reason: 'not_found' };
+	{ ok: true; ticket: Ticket; changed: boolean } | { ok: false; reason: 'not_found' };
 
 export class TicketService {
 	constructor(
@@ -105,8 +104,7 @@ export class TicketService {
 		try {
 			const result = await this.slack.users.info({ user: slackUserId });
 			const profile = result.user?.profile;
-			const displayName =
-				profile?.display_name?.trim() || profile?.real_name?.trim() || 'Unknown';
+			const displayName = profile?.display_name?.trim() || profile?.real_name?.trim() || 'Unknown';
 			const avatarUrl = profile?.image_192 || profile?.image_72 || null;
 			return { displayName, avatarUrl };
 		} catch {

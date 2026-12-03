@@ -95,8 +95,7 @@ export function buildPublicBlocks(ticket: Ticket, docsUrl: string): KnownBlock[]
 
 export function buildTicketsChannelBlocks(ticket: Ticket, workspaceUrl: string): KnownBlock[] {
 	const threadUrl = buildSlackThreadUrl(workspaceUrl, ticket.channelId, ticket.threadTs);
-	const statusEmoji =
-		ticket.status === 'resolved' ? ':white_check_mark:' : ':large_yellow_circle:';
+	const statusEmoji = ticket.status === 'resolved' ? ':white_check_mark:' : ':large_yellow_circle:';
 	const statusLabel =
 		ticket.status === 'resolved'
 			? ticket.resolvedByName

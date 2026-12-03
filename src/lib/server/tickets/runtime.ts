@@ -205,7 +205,9 @@ export async function startSlackSocketModeIfConfigured(): Promise<void> {
 	if (globalForSlack.slackSocketStarted) return;
 	if (!SLACK_APP_TOKEN || !SLACK_BOT_TOKEN) return;
 	if (!SLACK_HELP_CHANNEL_ID) {
-		console.warn('SLACK_APP_TOKEN is set, but SLACK_HELP_CHANNEL_ID is missing; skipping Socket Mode.');
+		console.warn(
+			'SLACK_APP_TOKEN is set, but SLACK_HELP_CHANNEL_ID is missing; skipping Socket Mode.'
+		);
 		return;
 	}
 
