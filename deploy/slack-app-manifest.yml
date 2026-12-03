@@ -1,7 +1,7 @@
-# the slack app for unenshittify:
+# wipey, the slack bot for unenshittify:
 # - invites people who rsvp on the site to #unenshittify
 # - opens & manages support tickets in #unenshittify-help + #unenshittify-tickets
-# make/update at https://api.slack.com/apps
+# make/update at https://api.slack.com/apps → create new app → from a manifest → paste this.
 display_information:
   name: Wipey
   description: unenshittify RSVP inviter and help-channel support ticket bot
