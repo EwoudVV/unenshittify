@@ -1,1 +1,69 @@
 @import 'tailwindcss';
+
+/* two pixel fonts. both are drawn on a 16px grid, so they're sharpest at 16, 32, 48 or 64px */
+@font-face {
+	font-family: 'Pirkkala';
+	src: url('/fonts/pirkkala.ttf') format('truetype');
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'Pixellari';
+	src: url('/fonts/pixellari.ttf') format('truetype');
+	font-display: swap;
+}
+
+/* every color is picked from httperry's mascot */
+@theme {
+	--color-paper: #fff5ed; /* the sheet */
+	--color-perf: #f1e6dc; /* the perforation holes */
+	--color-ink: #2b0f54; /* the outline */
+	--color-eyes: #6b4718; /* the eyes and mouth */
+	--color-blush: #ffbfea; /* the cheeks */
+
+	--font-heading: 'Pirkkala', ui-monospace, monospace;
+	--font-body: 'Pixellari', ui-monospace, monospace;
+}
+
+@layer base {
+	html {
+		/* a pink tiled bathroom wall. one tile is 64px, and a grout line runs down the middle of the page */
+		--grout: color-mix(in srgb, var(--color-paper) 55%, var(--color-blush));
+		background-color: var(--color-blush);
+		background-image:
+			linear-gradient(90deg, var(--grout) 0 1px, transparent 1px 63px, var(--grout) 63px),
+			linear-gradient(var(--grout) 0 1px, transparent 1px 63px, var(--grout) 63px);
+		background-size: 64px 64px;
+		background-position: calc(50% + 32px) 0;
+		color: var(--color-ink);
+		font-family: var(--font-body);
+		line-height: 1.5;
+	}
+
+	h1,
+	h2,
+	h3 {
+		font-family: var(--font-heading);
+		font-weight: normal;
+	}
+
+	a {
+		text-decoration: underline 2px;
+		text-underline-offset: 3px;
+	}
+
+	a:hover {
+		background: var(--color-blush);
+	}
+
+	:focus-visible {
+		/* like a selection in a drawing app */
+		outline: 2px dashed var(--color-ink);
+		outline-offset: 4px;
+	}
+
+	::selection {
+		background: var(--color-blush);
+		color: var(--color-ink);
+	}
+}

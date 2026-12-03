@@ -1,0 +1,34 @@
+# runs the site on the nest vm. setup steps are in the readme
+[Unit]
+Description=unenshittify site
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=unenshittify
+Group=unenshittify
+WorkingDirectory=/opt/unenshittify
+ExecStart=/opt/bun/bin/bun ./build
+# the slack token lives here, readable by root only
+EnvironmentFile=/etc/unenshittify.env
+Environment=PORT=8795
+Environment=HOST=0.0.0.0
+Environment=RSVP_DATA_DIR=/var/lib/unenshittify
+# nest's proxy sits in front. trust its headers for the visitor's ip and the site's address.
+# no PROTOCOL_HEADER on purpose: nest's proxy says http even though visitors use https,
+# and without it the site assumes https (which the form's cross-site check needs)
+Environment=ADDRESS_HEADER=X-Forwarded-For
+Environment=XFF_DEPTH=1
+Environment=HOST_HEADER=X-Forwarded-Host
+Restart=on-failure
+RestartSec=5
+
+# locked down: it can only write to its own data folder
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/unenshittify
+
+[Install]
+WantedBy=multi-user.target

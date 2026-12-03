@@ -1,0 +1,21 @@
+# the slack app that adds people to #unenshittify after they rsvp.
+# make it at https://api.slack.com/apps → create new app → from a manifest → paste this.
+# it can only look people up by email and invite them to channels it's in. nothing else.
+display_information:
+  name: unenshittify
+  description: adds people who rsvp on the unenshittify site to #unenshittify
+  background_color: '#2b0f54'
+features:
+  bot_user:
+    display_name: unenshittify
+    always_online: false
+oauth_config:
+  scopes:
+    bot:
+      - users:read
+      - users:read.email
+      - channels:write.invites
+settings:
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false
