@@ -199,6 +199,6 @@ sync_and_build_app
 install_systemd_service
 
 log "Done! Next steps:"
-echo "  1. Fill in SLACK_BOT_TOKEN, SLACK_SIGNING_SECRET, SLACK_HELP_CHANNEL_ID, SLACK_TICKETS_CHANNEL_ID, and INITIAL_STAFF_IDS in $ENV_FILE"
+echo "  1. Fill in SLACK_BOT_TOKEN, SLACK_APP_TOKEN (socket mode), SLACK_HELP_CHANNEL_ID, SLACK_TICKETS_CHANNEL_ID, and INITIAL_STAFF_IDS in $ENV_FILE"
 echo "  2. Restart service: systemctl restart unenshittify"
 echo "  3. Check logs:      journalctl -u unenshittify -f"

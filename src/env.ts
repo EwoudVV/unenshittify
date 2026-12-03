@@ -22,7 +22,8 @@ export const variables = defineEnvVars({
 		schema: optional
 	},
 	SLACK_APP_TOKEN: {
-		description: 'slack app-level token (xapp-...) to run in Socket Mode during local testing',
+		description:
+			'slack app-level token (xapp-..., connections:write scope). runs the bot in socket mode, which production uses',
 		schema: optional
 	},
 	SLACK_CHANNEL_ID: {
