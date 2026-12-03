@@ -1,14 +1,15 @@
-# wipey, the slack bot. it adds people to #unenshittify after they rsvp.
-# make it at https://api.slack.com/apps → create new app → from a manifest → paste this.
-# it can only look people up by email, join public channels, and invite people to channels it's in.
+# wipey, the slack bot for unenshittify:
+# - invites people who rsvp on the site to #unenshittify
+# - opens & manages support tickets in #unenshittify-help + #unenshittify-tickets
+# make/update at https://api.slack.com/apps → create new app → from a manifest → paste this.
 display_information:
-  name: wipey
-  description: adds people who rsvp on the unenshittify site to #unenshittify
+  name: Wipey
+  description: unenshittify RSVP inviter and help-channel support ticket bot
   background_color: '#2b0f54'
 features:
   bot_user:
-    display_name: wipey
-    always_online: false
+    display_name: Wipey
+    always_online: true
 oauth_config:
   scopes:
     bot:
@@ -16,7 +17,20 @@ oauth_config:
       - users:read.email
       - channels:join
       - channels:write.invites
+      - channels:history
+      - groups:history
+      - chat:write
+      - reactions:read
+      - reactions:write
 settings:
   org_deploy_enabled: false
-  socket_mode_enabled: false
+  # set true for local dev without a public URL (requires SLACK_APP_TOKEN);
+  # set false in production and point Event Subscriptions + Interactivity to your site URL
+  socket_mode_enabled: true
+  interactivity:
+    is_enabled: true
+  event_subscriptions:
+    bot_events:
+      - message.channels
+      - message.groups
   token_rotation_enabled: false

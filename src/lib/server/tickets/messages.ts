@@ -1,0 +1,37 @@
+export const TICKET_MESSAGES = {
+	/**
+	 * Posted in the `#unenshittify-help` thread right after a user posts a question.
+	 */
+	ticketOpened: (docsUrl: string) =>
+		[
+			'Yallo :wavey:',
+			"We've logged your question and someone from the unenshittify team will jump in soon!",
+			`In the meantime, check out <${docsUrl}|the docs> in case your answer is already there`
+		].join('\n'),
+
+	ticketOpenedFallbackText:
+		"Yallo! We've logged your question and someone from the unenshittify team will jump in soon!",
+
+	/**
+	 * Posted in the `#unenshittify-help` thread when the creator or support staff resolves a ticket.
+	 */
+	ticketResolved: (resolverSlackId?: string | null) => {
+		const who = resolverSlackId ? `<@${resolverSlackId}>` : 'the support team';
+		return `This ticket has been marked resolved by ${who}! if you run into anything else, feel free to post a new message in this channel`;
+	},
+
+	/**
+	 * Posted in the `#unenshittify-help` thread when a ticket is reopened.
+	 */
+	ticketReopened: (actorSlackId?: string | null) => {
+		const who = actorSlackId ? `<@${actorSlackId}>` : 'the support team';
+		return `:arrows_counterclockwise: ${who} reopened this ticket`;
+	},
+
+	unauthorizedResolve:
+		'Only the person who created this ticket or unenshittify support staff can mark it resolved.',
+	unauthorizedReopen:
+		'Only the person who created this ticket or unenshittify support staff can reopen this ticket.',
+	unauthorizedTicketsChannelResolve:
+		'Only team members with support or admin role can resolve tickets from #unenshittify-tickets.'
+};

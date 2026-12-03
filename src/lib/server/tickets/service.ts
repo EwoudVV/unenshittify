@@ -1,0 +1,388 @@
+import type { Ticket } from '@prisma/client';
+import type { KnownBlock } from '@slack/types';
+import type { RoleStore } from '../roles.ts';
+import {
+	buildPublicBlocks,
+	buildTicketsChannelBlocks,
+	formatTextWithAttachments,
+	type SlackFileAttachment
+} from './blocks.ts';
+import { TICKET_MESSAGES } from './messages.ts';
+import type { TicketStore } from './store.ts';
+
+export interface SlackApiClient {
+	users: {
+		info(args: { user: string }): Promise<{
+			user?: {
+				profile?: {
+					display_name?: string;
+					real_name?: string;
+					image_192?: string;
+					image_72?: string;
+				};
+			};
+		}>;
+	};
+	chat: {
+		postMessage(args: {
+			channel: string;
+			text: string;
+			thread_ts?: string;
+			blocks?: KnownBlock[];
+		}): Promise<{ ok?: boolean; ts?: string }>;
+		update(args: {
+			channel: string;
+			ts: string;
+			text: string;
+			blocks?: KnownBlock[];
+		}): Promise<{ ok?: boolean }>;
+		delete(args: { channel: string; ts: string }): Promise<{ ok?: boolean }>;
+		postEphemeral(args: {
+			channel: string;
+			user: string;
+			text: string;
+			thread_ts?: string;
+		}): Promise<{ ok?: boolean }>;
+	};
+	reactions: {
+		add(args: { channel: string; timestamp: string; name: string }): Promise<{ ok?: boolean }>;
+		remove(args: { channel: string; timestamp: string; name: string }): Promise<{ ok?: boolean }>;
+	};
+	conversations: {
+		replies(args: { channel: string; ts: string; limit?: number }): Promise<{
+			ok?: boolean;
+			messages?: Array<{
+				text?: string;
+				user?: string;
+				bot_id?: string;
+				ts?: string;
+			}>;
+		}>;
+	};
+}
+
+export interface SlackUserProfile {
+	displayName: string;
+	avatarUrl: string | null;
+}
+
+export interface ThreadMessage {
+	text: string;
+	user: string | null;
+	displayName: string;
+	avatarUrl: string | null;
+	ts: string;
+	isBot: boolean;
+	createdAt: string;
+}
+
+export interface TicketServiceConfig {
+	ticketsChannelId: string;
+	workspaceUrl: string;
+	docsUrl: string;
+}
+
+export type TicketMutationResult =
+	| { ok: true; ticket: Ticket; changed: boolean }
+	| { ok: false; reason: 'not_found' };
+
+export class TicketService {
+	constructor(
+		private readonly tickets: TicketStore,
+		private readonly roles: RoleStore,
+		private readonly slack: SlackApiClient,
+		private readonly config: TicketServiceConfig
+	) {}
+
+	async canActOnTicket(ticket: Ticket, slackUserId: string): Promise<boolean> {
+		if (ticket.slackUserId === slackUserId) {
+			return true;
+		}
+		return this.roles.hasSupportAccess(slackUserId);
+	}
+
+	async fetchUserProfile(slackUserId: string): Promise<SlackUserProfile> {
+		try {
+			const result = await this.slack.users.info({ user: slackUserId });
+			const profile = result.user?.profile;
+			const displayName =
+				profile?.display_name?.trim() || profile?.real_name?.trim() || 'Unknown';
+			const avatarUrl = profile?.image_192 || profile?.image_72 || null;
+			return { displayName, avatarUrl };
+		} catch {
+			return { displayName: 'Unknown', avatarUrl: null };
+		}
+	}
+
+	async createTicketFromMessage(input: {
+		slackUserId: string;
+		channelId: string;
+		messageTs: string;
+		text?: string;
+		files?: SlackFileAttachment[];
+	}): Promise<Ticket> {
+		const existing = await this.tickets.findByThreadTs(input.messageTs);
+		if (existing) {
+			return existing;
+		}
+
+		const profile = await this.fetchUserProfile(input.slackUserId);
+		const originalText = formatTextWithAttachments(input.text, input.files).slice(0, 4000);
+
+		let ticket = await this.tickets.create({
+			slackUserId: input.slackUserId,
+			slackDisplayName: profile.displayName,
+			slackAvatarUrl: profile.avatarUrl,
+			channelId: input.channelId,
+			threadTs: input.messageTs,
+			ticketsChannelId: this.config.ticketsChannelId,
+			originalText
+		});
+
+		const publicResult = await this.slack.chat.postMessage({
+			channel: ticket.channelId,
+			thread_ts: ticket.threadTs,
+			blocks: buildPublicBlocks(ticket, this.config.docsUrl),
+			text: TICKET_MESSAGES.ticketOpenedFallbackText
+		});
+
+		if (publicResult.ok && publicResult.ts) {
+			ticket = await this.tickets.setPublicResponseTs(ticket.id, publicResult.ts);
+		}
+
+		await this.safeAddReaction(ticket.channelId, ticket.threadTs, 'thinking_face');
+
+		if (ticket.ticketsChannelId) {
+			const ticketsCardResult = await this.slack.chat.postMessage({
+				channel: ticket.ticketsChannelId,
+				blocks: buildTicketsChannelBlocks(ticket, this.config.workspaceUrl),
+				text: `New support question from ${ticket.slackDisplayName}`
+			});
+
+			if (ticketsCardResult.ok && ticketsCardResult.ts) {
+				ticket = await this.tickets.setTicketsMessageTs(ticket.id, ticketsCardResult.ts);
+			}
+		}
+
+		return ticket;
+	}
+
+	async resolveTicket(input: {
+		ticketId: number;
+		actorSlackId?: string | null;
+		actorName?: string | null;
+	}): Promise<TicketMutationResult> {
+		const existing = await this.tickets.findById(input.ticketId);
+		if (!existing) {
+			return { ok: false, reason: 'not_found' };
+		}
+		if (existing.status === 'resolved') {
+			return { ok: true, ticket: existing, changed: false };
+		}
+
+		let resolvedName = input.actorName?.trim() || '';
+		if (!resolvedName && input.actorSlackId) {
+			const profile = await this.fetchUserProfile(input.actorSlackId);
+			resolvedName = profile.displayName;
+		}
+		if (!resolvedName) {
+			resolvedName = 'Backend API';
+		}
+
+		let updated = await this.tickets.markResolvedIfOpen(
+			existing.id,
+			input.actorSlackId ?? null,
+			resolvedName
+		);
+		if (!updated) {
+			const latest = await this.tickets.findById(existing.id);
+			if (!latest) return { ok: false, reason: 'not_found' };
+			return { ok: true, ticket: latest, changed: false };
+		}
+
+		await this.slack.chat.postMessage({
+			channel: updated.channelId,
+			thread_ts: updated.threadTs,
+			text: TICKET_MESSAGES.ticketResolved(input.actorSlackId)
+		});
+
+		await this.safeRemoveReaction(updated.channelId, updated.threadTs, 'thinking_face');
+		await this.safeAddReaction(updated.channelId, updated.threadTs, 'white_check_mark');
+		await this.updatePublicResponse(updated);
+		updated = await this.deleteTicketsChannelMessage(updated);
+
+		return { ok: true, ticket: updated, changed: true };
+	}
+
+	async reopenTicket(input: {
+		ticketId: number;
+		actorSlackId?: string | null;
+	}): Promise<TicketMutationResult> {
+		const existing = await this.tickets.findById(input.ticketId);
+		if (!existing) {
+			return { ok: false, reason: 'not_found' };
+		}
+		if (existing.status === 'open') {
+			return { ok: true, ticket: existing, changed: false };
+		}
+
+		let updated = await this.tickets.markOpenIfResolved(existing.id);
+		if (!updated) {
+			const latest = await this.tickets.findById(existing.id);
+			if (!latest) return { ok: false, reason: 'not_found' };
+			return { ok: true, ticket: latest, changed: false };
+		}
+		updated = await this.recreateTicketsChannelMessage(updated);
+		await this.updatePublicResponse(updated);
+		await this.safeRemoveReaction(updated.channelId, updated.threadTs, 'white_check_mark');
+		await this.safeAddReaction(updated.channelId, updated.threadTs, 'thinking_face');
+
+		await this.slack.chat.postMessage({
+			channel: updated.channelId,
+			thread_ts: updated.threadTs,
+			text: TICKET_MESSAGES.ticketReopened(input.actorSlackId)
+		});
+
+		return { ok: true, ticket: updated, changed: true };
+	}
+
+	async sendEphemeralNotice(input: {
+		channelId: string;
+		userId: string;
+		text: string;
+		threadTs?: string;
+	}): Promise<void> {
+		try {
+			await this.slack.chat.postEphemeral({
+				channel: input.channelId,
+				user: input.userId,
+				text: input.text,
+				...(input.threadTs ? { thread_ts: input.threadTs } : {})
+			});
+		} catch (error) {
+			console.error('Failed to send ephemeral notice:', error);
+		}
+	}
+
+	async fetchThreadMessages(ticket: Ticket): Promise<ThreadMessage[]> {
+		try {
+			const result = await this.slack.conversations.replies({
+				channel: ticket.channelId,
+				ts: ticket.threadTs,
+				limit: 100
+			});
+
+			if (!result.ok || !result.messages) {
+				return [];
+			}
+
+			const profileCache = new Map<string, SlackUserProfile>();
+			const messages: ThreadMessage[] = [];
+
+			for (const msg of result.messages) {
+				const userId = msg.user ?? null;
+				let profile: SlackUserProfile = { displayName: 'Bot', avatarUrl: null };
+
+				if (userId) {
+					const cached = profileCache.get(userId);
+					if (cached) {
+						profile = cached;
+					} else {
+						profile = await this.fetchUserProfile(userId);
+						profileCache.set(userId, profile);
+					}
+				}
+
+				const ts = msg.ts ?? '';
+				const epochMs = Number.parseFloat(ts) * 1000;
+				const createdAt = Number.isFinite(epochMs)
+					? new Date(epochMs).toISOString()
+					: new Date().toISOString();
+
+				messages.push({
+					text: msg.text ?? '',
+					user: userId,
+					displayName: profile.displayName,
+					avatarUrl: profile.avatarUrl,
+					ts,
+					isBot: Boolean(msg.bot_id),
+					createdAt
+				});
+			}
+
+			return messages;
+		} catch (error) {
+			console.error('Failed to fetch thread messages from Slack:', error);
+			return [];
+		}
+	}
+
+	private async updatePublicResponse(ticket: Ticket): Promise<void> {
+		if (!ticket.publicResponseTs) return;
+
+		try {
+			await this.slack.chat.update({
+				channel: ticket.channelId,
+				ts: ticket.publicResponseTs,
+				blocks: buildPublicBlocks(ticket, this.config.docsUrl),
+				text: TICKET_MESSAGES.ticketOpenedFallbackText
+			});
+		} catch (error) {
+			console.error('Failed to update public ticket response:', error);
+		}
+	}
+
+	private async deleteTicketsChannelMessage(ticket: Ticket): Promise<Ticket> {
+		if (!ticket.ticketsMessageTs) return ticket;
+
+		try {
+			await this.slack.chat.delete({
+				channel: ticket.ticketsChannelId,
+				ts: ticket.ticketsMessageTs
+			});
+			return await this.tickets.setTicketsMessageTs(ticket.id, null);
+		} catch (error) {
+			console.error('Failed to delete #unenshittify-tickets message:', error);
+			return ticket;
+		}
+	}
+
+	private async recreateTicketsChannelMessage(ticket: Ticket): Promise<Ticket> {
+		if (ticket.ticketsMessageTs || !ticket.ticketsChannelId) return ticket;
+
+		try {
+			const result = await this.slack.chat.postMessage({
+				channel: ticket.ticketsChannelId,
+				blocks: buildTicketsChannelBlocks(ticket, this.config.workspaceUrl),
+				text: `Support question reopened for ${ticket.slackDisplayName}`
+			});
+			if (result.ok && result.ts) {
+				return await this.tickets.setTicketsMessageTs(ticket.id, result.ts);
+			}
+			return ticket;
+		} catch (error) {
+			console.error('Failed to recreate #unenshittify-tickets message:', error);
+			return ticket;
+		}
+	}
+
+	private async safeAddReaction(channel: string, timestamp: string, name: string): Promise<void> {
+		try {
+			await this.slack.reactions.add({ channel, timestamp, name });
+		} catch {
+			// Ignore already_reacted or transient reaction failures
+		}
+	}
+
+	private async safeRemoveReaction(
+		channel: string,
+		timestamp: string,
+		name: string
+	): Promise<void> {
+		try {
+			await this.slack.reactions.remove({ channel, timestamp, name });
+		} catch {
+			// Ignore no_reaction failures
+		}
+	}
+}
