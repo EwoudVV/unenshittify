@@ -40,6 +40,6 @@ first time only (all done except the slack app and its token):
 - make a `unenshittify` user, and /var/lib/unenshittify owned by it (mode 700)
 - put `SLACK_BOT_TOKEN=xoxb-...` in /etc/unenshittify.env (mode 600)
 - copy `deploy/unenshittify.service` to /etc/systemd/system/ and `systemctl enable --now unenshittify`
-- the slack app: make it from `deploy/slack-app-manifest.yml`, install it, then `/invite @unenshittify` in #unenshittify
+- the slack app: make it from `deploy/slack-app-manifest.yml` and install it. the bot joins #unenshittify by itself
 
 the list of rsvps is /var/lib/unenshittify/rsvps.json on the vm. stop the service before editing it by hand, or it gets overwritten.
