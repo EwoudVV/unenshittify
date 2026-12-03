@@ -48,7 +48,7 @@ export const variables = defineEnvVars({
 	},
 	DOCS_URL: {
 		description: 'docs url linked inside the help-channel confirmation message',
-		schema: (value) => optional(value) ?? 'https://unenshittify.hackclub.com/docs'
+		schema: (value) => optional(value) ?? 'https://unenshittify.duck.hackclub.app'
 	},
 	RSVP_DATA_DIR: {
 		description: 'optional folder containing legacy rsvps.json to import into postgres',
