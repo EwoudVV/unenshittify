@@ -1,0 +1,72 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RsvpStatus {
+  waiting
+  added
+}
+
+enum TicketStatus {
+  open
+  resolved
+}
+
+enum Role {
+  support
+  reviewer
+  admin
+}
+
+model Rsvp {
+  id            Int        @id @default(autoincrement())
+  email         String     @unique
+  status        RsvpStatus @default(waiting)
+  slackUserId   String?    @map("slack_user_id")
+  addedAt       DateTime?  @map("added_at")
+  lastCheckedAt DateTime?  @map("last_checked_at")
+  lastError     String?    @map("last_error")
+  createdAt     DateTime   @default(now()) @map("created_at")
+  updatedAt     DateTime   @updatedAt @map("updated_at")
+
+  @@index([status, lastCheckedAt])
+  @@map("rsvps")
+}
+
+model Ticket {
+  id                 Int          @id @default(autoincrement())
+  slackUserId        String       @map("slack_user_id")
+  slackDisplayName   String       @map("slack_display_name")
+  slackAvatarUrl     String?      @map("slack_avatar_url")
+  channelId          String       @map("channel_id")
+  threadTs           String       @unique @map("thread_ts")
+  publicResponseTs   String?      @map("public_response_ts")
+  ticketsChannelId   String       @map("tickets_channel_id")
+  ticketsMessageTs   String?      @map("tickets_message_ts")
+  originalText       String       @map("original_text")
+  status             TicketStatus @default(open)
+  resolvedBySlackId  String?      @map("resolved_by_slack_id")
+  resolvedByName     String?      @map("resolved_by_name")
+  resolvedAt         DateTime?    @map("resolved_at")
+  createdAt          DateTime     @default(now()) @map("created_at")
+  updatedAt          DateTime     @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([createdAt(sort: Desc)])
+  @@index([ticketsMessageTs])
+  @@index([publicResponseTs])
+  @@map("tickets")
+}
+
+model TeamMember {
+  slackUserId String @id @map("slack_user_id")
+  roles       Role[] @default([support])
+
+  @@index([roles], type: Gin)
+  @@map("team_members")
+}

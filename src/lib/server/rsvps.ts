@@ -1,72 +1,107 @@
-// rsvps live in one json file. that's plenty for a waitlist, needs no database,
-// and the real platform can import it later.
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { Rsvp as PrismaRsvp, RsvpStatus } from '@prisma/client';
 import { RSVP_DATA_DIR } from '$app/env/private';
+import { getPrisma } from './prisma.ts';
 
-export interface Rsvp {
+export type Rsvp = PrismaRsvp;
+
+export interface LegacyJsonRsvp {
 	email: string;
-	createdAt: string;
-	/** waiting = saved, not in the channel yet. added = in #unenshittify */
-	status: 'waiting' | 'added';
+	createdAt?: string;
+	status?: 'waiting' | 'added';
 	slackUserId?: string;
 	addedAt?: string;
 	lastCheckedAt?: string;
 	lastError?: string;
 }
 
-const file = () => join(RSVP_DATA_DIR, 'rsvps.json');
+let legacyImported = false;
 
-let loading: Promise<Map<string, Rsvp>> | undefined;
-let writing: Promise<void> = Promise.resolve();
+/**
+ * One-time best-effort import of legacy `RSVP_DATA_DIR/rsvps.json` into Postgres.
+ * Safe to run repeatedly (`skipDuplicates: true`).
+ */
+export async function importLegacyRsvpsIfPresent(): Promise<number> {
+	if (legacyImported) return 0;
+	legacyImported = true;
 
-function load() {
-	loading ??= readFile(file(), 'utf8').then(
-		(text) => new Map((JSON.parse(text) as Rsvp[]).map((rsvp) => [rsvp.email, rsvp])),
-		(err: NodeJS.ErrnoException) => {
-			if (err.code === 'ENOENT') return new Map<string, Rsvp>();
-			loading = undefined;
-			throw err;
+	try {
+		const raw = await readFile(join(RSVP_DATA_DIR, 'rsvps.json'), 'utf8');
+		const entries = JSON.parse(raw) as LegacyJsonRsvp[];
+		if (!Array.isArray(entries) || entries.length === 0) return 0;
+
+		const prisma = getPrisma();
+		const result = await prisma.rsvp.createMany({
+			data: entries
+				.filter((entry) => Boolean(entry?.email))
+				.map((entry) => ({
+					email: entry.email.trim().toLowerCase(),
+					status: (entry.status === 'added' ? 'added' : 'waiting') as RsvpStatus,
+					slackUserId: entry.slackUserId ?? null,
+					addedAt: entry.addedAt ? new Date(entry.addedAt) : null,
+					lastCheckedAt: entry.lastCheckedAt ? new Date(entry.lastCheckedAt) : null,
+					lastError: entry.lastError ?? null,
+					createdAt: entry.createdAt ? new Date(entry.createdAt) : new Date()
+				})),
+			skipDuplicates: true
+		});
+		return result.count;
+	} catch (err) {
+		const code = (err as NodeJS.ErrnoException)?.code;
+		if (code !== 'ENOENT') {
+			console.warn('Could not import legacy rsvps.json:', err);
 		}
-	);
-	return loading;
-}
-
-// writes go one at a time: to a temp file first, then renamed over the real one,
-// so a crash halfway through never leaves a broken file
-function save(rsvps: Map<string, Rsvp>) {
-	const next = writing.then(async () => {
-		await mkdir(RSVP_DATA_DIR, { recursive: true, mode: 0o700 });
-		const tmp = `${file()}.tmp`;
-		await writeFile(tmp, JSON.stringify([...rsvps.values()], null, '\t'), { mode: 0o600 });
-		await rename(tmp, file());
-	});
-	writing = next.catch(() => {});
-	return next;
-}
-
-/** saves the email if it's new. returns the saved rsvp either way */
-export async function saveRsvp(email: string) {
-	const rsvps = await load();
-	let rsvp = rsvps.get(email);
-	if (!rsvp) {
-		rsvp = { email, createdAt: new Date().toISOString(), status: 'waiting' };
-		rsvps.set(email, rsvp);
-		await save(rsvps);
+		return 0;
 	}
-	return rsvp;
 }
 
-export async function updateRsvp(rsvp: Rsvp, changes: Partial<Rsvp>) {
-	Object.assign(rsvp, changes);
-	await save(await load());
+/** Saves the email if it's new; returns the saved RSVP either way. */
+export async function saveRsvp(email: string): Promise<Rsvp> {
+	const prisma = getPrisma();
+	return prisma.rsvp.upsert({
+		where: { email },
+		update: {},
+		create: { email, status: 'waiting' }
+	});
 }
 
-/** people not in the channel yet, the ones checked longest ago first */
-export async function waitingRsvps(limit: number) {
-	const rsvps = await load();
-	return [...rsvps.values()]
-		.filter((rsvp) => rsvp.status === 'waiting')
-		.sort((a, b) => (a.lastCheckedAt ?? '').localeCompare(b.lastCheckedAt ?? ''))
-		.slice(0, limit);
+export async function updateRsvp(
+	rsvp: Rsvp,
+	changes: {
+		status?: RsvpStatus;
+		slackUserId?: string | null;
+		addedAt?: Date | string | null;
+		lastCheckedAt?: Date | string | null;
+		lastError?: string | null;
+	}
+): Promise<Rsvp> {
+	const prisma = getPrisma();
+	const toDate = (v: Date | string | null | undefined) =>
+		v === undefined ? undefined : v === null ? null : v instanceof Date ? v : new Date(v);
+
+	const updated = await prisma.rsvp.update({
+		where: { id: rsvp.id },
+		data: {
+			...(changes.status !== undefined ? { status: changes.status } : {}),
+			...(changes.slackUserId !== undefined ? { slackUserId: changes.slackUserId } : {}),
+			...(changes.addedAt !== undefined ? { addedAt: toDate(changes.addedAt) } : {}),
+			...(changes.lastCheckedAt !== undefined
+				? { lastCheckedAt: toDate(changes.lastCheckedAt) }
+				: {}),
+			...('lastError' in changes ? { lastError: changes.lastError ?? null } : {})
+		}
+	});
+	Object.assign(rsvp, updated);
+	return updated;
+}
+
+/** People not in the channel yet, ordered by those checked longest ago first. */
+export async function waitingRsvps(limit: number): Promise<Rsvp[]> {
+	const prisma = getPrisma();
+	return prisma.rsvp.findMany({
+		where: { status: 'waiting' },
+		orderBy: [{ lastCheckedAt: { sort: 'asc', nulls: 'first' } }, { createdAt: 'asc' }],
+		take: limit
+	});
 }
