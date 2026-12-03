@@ -1,0 +1,246 @@
+import crypto from 'node:crypto';
+import { App } from '@slack/bolt';
+import { WebClient } from '@slack/web-api';
+import {
+	DOCS_URL,
+	SLACK_APP_TOKEN,
+	SLACK_BOT_TOKEN,
+	SLACK_HELP_CHANNEL_ID,
+	SLACK_SIGNING_SECRET,
+	SLACK_TICKETS_CHANNEL_ID,
+	SLACK_WORKSPACE_URL
+} from '$app/env/private';
+import { PrismaRoleStore, type RoleStore } from '../roles.ts';
+import {
+	ACTION_IDS,
+	containsBroadcastMention,
+	startsWithStaffSkipPrefix,
+	type SlackFileAttachment
+} from './blocks.ts';
+import { TICKET_MESSAGES } from './messages.ts';
+import { TicketService, type SlackApiClient } from './service.ts';
+import { PrismaTicketStore, type TicketStore } from './store.ts';
+
+const EVENT_DEDUPE_TTL_MS = 5 * 60 * 1000;
+const seenEvents = new Map<string, number>();
+
+export function isDuplicateEvent(eventId?: string): boolean {
+	if (!eventId) return false;
+	const now = Date.now();
+	for (const [key, expiresAt] of seenEvents.entries()) {
+		if (expiresAt <= now) seenEvents.delete(key);
+	}
+	const existing = seenEvents.get(eventId);
+	if (existing && existing > now) return true;
+	seenEvents.set(eventId, now + EVENT_DEDUPE_TTL_MS);
+	return false;
+}
+
+const globalForSlack = globalThis as typeof globalThis & {
+	slackWebClient?: WebClient;
+	slackBoltApp?: App;
+	slackSocketStarted?: boolean;
+};
+
+export function getSlackWebClient(): WebClient {
+	if (!globalForSlack.slackWebClient) {
+		globalForSlack.slackWebClient = new WebClient(SLACK_BOT_TOKEN ?? '');
+	}
+	return globalForSlack.slackWebClient;
+}
+
+export function getTicketService(): TicketService {
+	return new TicketService(
+		new PrismaTicketStore(),
+		new PrismaRoleStore(),
+		getSlackWebClient() as unknown as SlackApiClient,
+		{
+			ticketsChannelId: SLACK_TICKETS_CHANNEL_ID ?? '',
+			workspaceUrl: SLACK_WORKSPACE_URL,
+			docsUrl: DOCS_URL
+		}
+	);
+}
+
+export interface SlackMessageEventPayload {
+	type?: string;
+	channel?: string;
+	user?: string;
+	bot_id?: string;
+	subtype?: string;
+	thread_ts?: string;
+	ts?: string;
+	text?: string;
+	files?: SlackFileAttachment[];
+}
+
+export async function handleSlackMessageEvent(
+	msg: SlackMessageEventPayload,
+	eventId?: string,
+	deps: {
+		helpChannelId?: string;
+		service?: TicketService;
+		roles?: RoleStore;
+	} = {}
+): Promise<boolean> {
+	if (isDuplicateEvent(eventId)) return false;
+
+	const helpChannelId = deps.helpChannelId ?? SLACK_HELP_CHANNEL_ID;
+	if (!helpChannelId) return false;
+	if (msg.type && msg.type !== 'message') return false;
+	if (!msg.channel || msg.channel !== helpChannelId) return false;
+	if (msg.bot_id) return false;
+	if (msg.thread_ts) return false;
+	if (!msg.user || !msg.ts) return false;
+	if (msg.subtype && msg.subtype !== 'file_share') return false;
+
+	// Never open a ticket on @channel / @here / @everyone pings so nobody gets double-pinged
+	if (containsBroadcastMention(msg.text)) return false;
+
+	// Allow support/admin staff to post clean announcements (e.g. starting with 📌 or [no-ticket]) without spawning a ticket
+	if (startsWithStaffSkipPrefix(msg.text)) {
+		const roles = deps.roles ?? new PrismaRoleStore();
+		if (await roles.hasSupportAccess(msg.user)) {
+			return false;
+		}
+	}
+
+	const service = deps.service ?? getTicketService();
+	await service.createTicketFromMessage({
+		slackUserId: msg.user,
+		channelId: msg.channel,
+		messageTs: msg.ts,
+		text: msg.text,
+		files: msg.files
+	});
+	return true;
+}
+
+export async function handleTicketButtonAction(
+	input: {
+		actionId: string;
+		value?: string;
+		actorSlackId: string;
+	},
+	deps: {
+		tickets?: TicketStore;
+		service?: TicketService;
+	} = {}
+): Promise<void> {
+	const ticketId = Number.parseInt(input.value ?? '', 10);
+	if (!Number.isFinite(ticketId)) return;
+
+	const tickets = deps.tickets ?? new PrismaTicketStore();
+	const service = deps.service ?? getTicketService();
+
+	const ticket = await tickets.findById(ticketId);
+	if (!ticket) return;
+
+	if (input.actionId === ACTION_IDS.PUBLIC_RESOLVE) {
+		if (!(await service.canActOnTicket(ticket, input.actorSlackId))) {
+			await service.sendEphemeralNotice({
+				channelId: ticket.channelId,
+				userId: input.actorSlackId,
+				threadTs: ticket.threadTs,
+				text: TICKET_MESSAGES.unauthorizedResolve
+			});
+			return;
+		}
+		await service.resolveTicket({ ticketId, actorSlackId: input.actorSlackId });
+		return;
+	}
+
+	if (input.actionId === ACTION_IDS.PUBLIC_REOPEN) {
+		if (!(await service.canActOnTicket(ticket, input.actorSlackId))) {
+			await service.sendEphemeralNotice({
+				channelId: ticket.channelId,
+				userId: input.actorSlackId,
+				threadTs: ticket.threadTs,
+				text: TICKET_MESSAGES.unauthorizedReopen
+			});
+			return;
+		}
+		await service.reopenTicket({ ticketId, actorSlackId: input.actorSlackId });
+		return;
+	}
+
+	if (input.actionId === ACTION_IDS.TICKETS_CHANNEL_RESOLVE) {
+		if (!(await service.canActOnTicket(ticket, input.actorSlackId))) {
+			await service.sendEphemeralNotice({
+				channelId: ticket.ticketsChannelId,
+				userId: input.actorSlackId,
+				text: TICKET_MESSAGES.unauthorizedTicketsChannelResolve
+			});
+			return;
+		}
+		await service.resolveTicket({ ticketId, actorSlackId: input.actorSlackId });
+	}
+}
+
+export function verifySlackSignature(
+	rawBody: string,
+	timestampHeader: string | null,
+	signatureHeader: string | null,
+	signingSecret = SLACK_SIGNING_SECRET
+): boolean {
+	if (!signingSecret || !timestampHeader || !signatureHeader) return false;
+	const ts = Number.parseInt(timestampHeader, 10);
+	if (!Number.isFinite(ts)) return false;
+	if (Math.abs(Math.floor(Date.now() / 1000) - ts) > 300) return false;
+
+	const baseString = `v0:${timestampHeader}:${rawBody}`;
+	const expected = `v0=${crypto.createHmac('sha256', signingSecret).update(baseString).digest('hex')}`;
+
+	const a = Buffer.from(expected, 'utf8');
+	const b = Buffer.from(signatureHeader, 'utf8');
+	if (a.length !== b.length) return false;
+	return crypto.timingSafeEqual(a, b);
+}
+
+/**
+ * Starts Slack Bolt Socket Mode when SLACK_APP_TOKEN and SLACK_BOT_TOKEN are configured.
+ * Safe across Vite HMR reloads via globalThis guard.
+ */
+export async function startSlackSocketModeIfConfigured(): Promise<void> {
+	if (globalForSlack.slackSocketStarted) return;
+	if (!SLACK_APP_TOKEN || !SLACK_BOT_TOKEN) return;
+	if (!SLACK_HELP_CHANNEL_ID) {
+		console.warn('SLACK_APP_TOKEN is set, but SLACK_HELP_CHANNEL_ID is missing; skipping Socket Mode.');
+		return;
+	}
+
+	globalForSlack.slackSocketStarted = true;
+
+	try {
+		const app = new App({
+			token: SLACK_BOT_TOKEN,
+			signingSecret: SLACK_SIGNING_SECRET ?? 'socket-mode-unused',
+			appToken: SLACK_APP_TOKEN,
+			socketMode: true
+		});
+
+		app.event('message', async ({ event, body }) => {
+			const eventId = (body as { event_id?: string }).event_id;
+			await handleSlackMessageEvent(event as unknown as SlackMessageEventPayload, eventId);
+		});
+
+		for (const actionId of Object.values(ACTION_IDS)) {
+			app.action(actionId, async ({ ack, action, body }) => {
+				await ack();
+				const button = action as { value?: string };
+				await handleTicketButtonAction({
+					actionId,
+					value: button.value,
+					actorSlackId: body.user.id
+				});
+			});
+		}
+
+		await app.start();
+		globalForSlack.slackBoltApp = app;
+		console.log('Wipey Slack bot connected via Socket Mode');
+	} catch (error) {
+		globalForSlack.slackSocketStarted = false;
+		console.error('Failed to start Slack Socket Mode:', error);
+	}
+}

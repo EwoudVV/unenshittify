@@ -1,10 +1,31 @@
 import { building } from '$app/env';
+import { DATABASE_URL } from '$app/env/private';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { startSweeping } from '#lib/server/invite.ts';
+import { seedInitialTeamMembers } from '#lib/server/prisma.ts';
+import { importLegacyRsvpsIfPresent } from '#lib/server/rsvps.ts';
+import { startSlackSocketModeIfConfigured } from '#lib/server/tickets/runtime.ts';
 
 // runs once when the server starts
-export const init: ServerInit = () => {
-	if (!building) startSweeping();
+export const init: ServerInit = async () => {
+	if (building) return;
+
+	if (DATABASE_URL ?? process.env.DATABASE_URL) {
+		try {
+			await seedInitialTeamMembers();
+			const imported = await importLegacyRsvpsIfPresent();
+			if (imported > 0) {
+				console.log(`Imported ${imported} legacy RSVP(s) into PostgreSQL`);
+			}
+			startSweeping();
+		} catch (err) {
+			console.error('Database startup initialization failed:', err);
+		}
+	} else {
+		console.warn('DATABASE_URL is not set; skipping RSVP sweep and DB seed.');
+	}
+
+	await startSlackSocketModeIfConfigured();
 };
 
 // runs on every request

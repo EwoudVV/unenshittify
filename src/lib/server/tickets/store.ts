@@ -1,0 +1,154 @@
+import type { Ticket, TicketStatus } from '@prisma/client';
+import { getPrisma } from '../prisma.ts';
+
+export interface CreateTicketInput {
+	slackUserId: string;
+	slackDisplayName: string;
+	slackAvatarUrl: string | null;
+	channelId: string;
+	threadTs: string;
+	ticketsChannelId: string;
+	originalText: string;
+}
+
+export interface TicketCounts {
+	all: number;
+	open: number;
+	resolved: number;
+}
+
+export interface LeaderboardEntry {
+	slackUserId: string;
+	name: string;
+	count: number;
+}
+
+export interface TicketStore {
+	findById(id: number): Promise<Ticket | null>;
+	findByThreadTs(threadTs: string): Promise<Ticket | null>;
+	create(input: CreateTicketInput): Promise<Ticket>;
+	setPublicResponseTs(id: number, publicResponseTs: string | null): Promise<Ticket>;
+	setTicketsMessageTs(id: number, ticketsMessageTs: string | null): Promise<Ticket>;
+	markResolvedIfOpen(
+		id: number,
+		resolvedBySlackId: string | null,
+		resolvedByName: string
+	): Promise<Ticket | null>;
+	markOpenIfResolved(id: number): Promise<Ticket | null>;
+	deleteById(id: number): Promise<boolean>;
+	list(options?: { status?: TicketStatus; limit?: number; offset?: number }): Promise<Ticket[]>;
+	counts(): Promise<TicketCounts>;
+	leaderboard(limit?: number): Promise<LeaderboardEntry[]>;
+}
+
+export class PrismaTicketStore implements TicketStore {
+	async findById(id: number): Promise<Ticket | null> {
+		return getPrisma().ticket.findUnique({ where: { id } });
+	}
+
+	async findByThreadTs(threadTs: string): Promise<Ticket | null> {
+		return getPrisma().ticket.findUnique({ where: { threadTs } });
+	}
+
+	async create(input: CreateTicketInput): Promise<Ticket> {
+		return getPrisma().ticket.create({
+			data: {
+				slackUserId: input.slackUserId,
+				slackDisplayName: input.slackDisplayName,
+				slackAvatarUrl: input.slackAvatarUrl,
+				channelId: input.channelId,
+				threadTs: input.threadTs,
+				ticketsChannelId: input.ticketsChannelId,
+				originalText: input.originalText,
+				status: 'open'
+			}
+		});
+	}
+
+	async setPublicResponseTs(id: number, publicResponseTs: string | null): Promise<Ticket> {
+		return getPrisma().ticket.update({
+			where: { id },
+			data: { publicResponseTs }
+		});
+	}
+
+	async setTicketsMessageTs(id: number, ticketsMessageTs: string | null): Promise<Ticket> {
+		return getPrisma().ticket.update({
+			where: { id },
+			data: { ticketsMessageTs }
+		});
+	}
+
+	async markResolvedIfOpen(
+		id: number,
+		resolvedBySlackId: string | null,
+		resolvedByName: string
+	): Promise<Ticket | null> {
+		const res = await getPrisma().ticket.updateMany({
+			where: { id, status: 'open' },
+			data: {
+				status: 'resolved',
+				resolvedBySlackId,
+				resolvedByName,
+				resolvedAt: new Date()
+			}
+		});
+		if (res.count === 0) return null;
+		return this.findById(id);
+	}
+
+	async markOpenIfResolved(id: number): Promise<Ticket | null> {
+		const res = await getPrisma().ticket.updateMany({
+			where: { id, status: 'resolved' },
+			data: {
+				status: 'open',
+				resolvedBySlackId: null,
+				resolvedByName: null,
+				resolvedAt: null
+			}
+		});
+		if (res.count === 0) return null;
+		return this.findById(id);
+	}
+
+	async deleteById(id: number): Promise<boolean> {
+		const res = await getPrisma().ticket.deleteMany({ where: { id } });
+		return res.count > 0;
+	}
+
+	async list(options: { status?: TicketStatus; limit?: number; offset?: number } = {}) {
+		const take = Math.min(Math.max(options.limit ?? 50, 1), 200);
+		const skip = Math.max(options.offset ?? 0, 0);
+		return getPrisma().ticket.findMany({
+			where: options.status ? { status: options.status } : undefined,
+			orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+			take,
+			skip
+		});
+	}
+
+	async counts(): Promise<TicketCounts> {
+		const prisma = getPrisma();
+		const [open, resolved] = await Promise.all([
+			prisma.ticket.count({ where: { status: 'open' } }),
+			prisma.ticket.count({ where: { status: 'resolved' } })
+		]);
+		return { all: open + resolved, open, resolved };
+	}
+
+	async leaderboard(limit = 10): Promise<LeaderboardEntry[]> {
+		const grouped = await getPrisma().ticket.groupBy({
+			by: ['resolvedBySlackId', 'resolvedByName'],
+			where: { status: 'resolved', resolvedByName: { not: null } },
+			_count: { _all: true },
+			orderBy: { _count: { resolvedByName: 'desc' } },
+			take: limit
+		});
+
+		return grouped.map((row) => ({
+			slackUserId: row.resolvedBySlackId ?? 'backend',
+			name: row.resolvedByName ?? 'Unknown',
+			count: row._count._all
+		}));
+	}
+}
