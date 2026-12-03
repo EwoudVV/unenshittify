@@ -1,6 +1,6 @@
 import type { Ticket } from '@prisma/client';
 import type { KnownBlock } from '@slack/types';
-import { TICKET_MESSAGES } from './messages.ts';
+import { escapeMrkdwn, TICKET_MESSAGES } from './messages.ts';
 
 export const ACTION_IDS = {
 	PUBLIC_RESOLVE: 'support_public_resolve',
@@ -25,6 +25,8 @@ export function buildSlackThreadUrl(
 
 const BROADCAST_MENTION_RE = /<!(channel|here|everyone)(?:\|[^>]*)?>/i;
 const BROADCAST_MENTION_GLOBAL_RE = /<!(channel|here|everyone)(?:\|[^>]*)?>/gi;
+// user group pings, like <!subteam^S0123|@team>
+const GROUP_MENTION_GLOBAL_RE = /<!subteam\^[A-Z0-9]+(?:\|([^>]*))?>/gi;
 const STAFF_SKIP_PREFIXES = ['📌', ':pushpin:', '[no-ticket]', '[pin]'];
 
 export function containsBroadcastMention(text: string | undefined | null): boolean {
@@ -32,8 +34,12 @@ export function containsBroadcastMention(text: string | undefined | null): boole
 	return BROADCAST_MENTION_RE.test(text);
 }
 
+// slack sends message text already escaped, so it isn't escaped again. this only turns its pings
+// into plain text, so a copy in another message doesn't ping everyone (or a user group) again
 export function sanitizeBroadcastMentions(text: string): string {
-	return text.replace(BROADCAST_MENTION_GLOBAL_RE, (_match, target: string) => `@${target}`);
+	return text
+		.replace(BROADCAST_MENTION_GLOBAL_RE, (_match, target: string) => `@${target}`)
+		.replace(GROUP_MENTION_GLOBAL_RE, (_match, label?: string) => label || '@group');
 }
 
 export function startsWithStaffSkipPrefix(text: string | undefined | null): boolean {
@@ -52,7 +58,7 @@ export function formatTextWithAttachments(
 
 	const links = files
 		.filter((f) => Boolean(f.permalink))
-		.map((f) => `<${f.permalink}|${f.name?.trim() || 'attachment'}>`);
+		.map((f) => `<${f.permalink}|${escapeMrkdwn(f.name?.trim() || 'attachment')}>`);
 
 	if (links.length === 0) {
 		return base || '(attachment only)';
@@ -99,7 +105,7 @@ export function buildTicketsChannelBlocks(ticket: Ticket, workspaceUrl: string):
 	const statusLabel =
 		ticket.status === 'resolved'
 			? ticket.resolvedByName
-				? `Resolved by ${ticket.resolvedByName}`
+				? `Resolved by ${escapeMrkdwn(ticket.resolvedByName)}`
 				: 'Resolved'
 			: 'Open';
 
@@ -117,7 +123,7 @@ export function buildTicketsChannelBlocks(ticket: Ticket, workspaceUrl: string):
 
 	headerElements.push({
 		type: 'mrkdwn',
-		text: `*${ticket.slackDisplayName}* (<@${ticket.slackUserId}>)`
+		text: `*${escapeMrkdwn(ticket.slackDisplayName)}* (<@${ticket.slackUserId}>)`
 	});
 
 	const blocks: KnownBlock[] = [

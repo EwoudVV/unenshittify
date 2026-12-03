@@ -7,7 +7,7 @@ import {
 	formatTextWithAttachments,
 	type SlackFileAttachment
 } from './blocks.ts';
-import { TICKET_MESSAGES } from './messages.ts';
+import { escapeMrkdwn, TICKET_MESSAGES } from './messages.ts';
 import type { TicketStore } from './store.ts';
 
 export interface SlackApiClient {
@@ -159,7 +159,7 @@ export class TicketService {
 				const ticketsCardResult = await this.slack.chat.postMessage({
 					channel: ticket.ticketsChannelId,
 					blocks: buildTicketsChannelBlocks(ticket, this.config.workspaceUrl),
-					text: `New support question from ${ticket.slackDisplayName}`
+					text: `New support question from ${escapeMrkdwn(ticket.slackDisplayName)}`
 				});
 
 				if (ticketsCardResult.ok && ticketsCardResult.ts) {
@@ -364,7 +364,7 @@ export class TicketService {
 			const result = await this.slack.chat.postMessage({
 				channel: ticket.ticketsChannelId,
 				blocks: buildTicketsChannelBlocks(ticket, this.config.workspaceUrl),
-				text: `Support question reopened for ${ticket.slackDisplayName}`
+				text: `Support question reopened for ${escapeMrkdwn(ticket.slackDisplayName)}`
 			});
 			if (result.ok && result.ts) {
 				return await this.tickets.setTicketsMessageTs(ticket.id, result.ts);
