@@ -24,7 +24,6 @@ let legacyImported = false;
  */
 export async function importLegacyRsvpsIfPresent(): Promise<number> {
 	if (legacyImported) return 0;
-	legacyImported = true;
 
 	try {
 		const raw = await readFile(join(RSVP_DATA_DIR, 'rsvps.json'), 'utf8');
@@ -46,6 +45,7 @@ export async function importLegacyRsvpsIfPresent(): Promise<number> {
 				})),
 			skipDuplicates: true
 		});
+		legacyImported = true;
 		return result.count;
 	} catch (err) {
 		const code = (err as NodeJS.ErrnoException)?.code;
