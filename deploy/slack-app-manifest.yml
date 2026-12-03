@@ -1,13 +1,13 @@
-# the slack app that adds people to #unenshittify after they rsvp.
+# wipey, the slack bot. it adds people to #unenshittify after they rsvp.
 # make it at https://api.slack.com/apps → create new app → from a manifest → paste this.
 # it can only look people up by email, join public channels, and invite people to channels it's in.
 display_information:
-  name: unenshittify
+  name: wipey
   description: adds people who rsvp on the unenshittify site to #unenshittify
   background_color: '#2b0f54'
 features:
   bot_user:
-    display_name: unenshittify
+    display_name: wipey
     always_online: false
 oauth_config:
   scopes:
