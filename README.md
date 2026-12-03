@@ -16,3 +16,17 @@ the site doesn't wait for slack when it starts. if slack can't be reached, the b
 ## backend api
 
 send the key as `Authorization: Bearer <BACKEND_API_KEY>`, and send `Content-Type: application/json` with every non-GET request (`POST`, `PATCH`, `DELETE`), even one without a body. otherwise sveltekit's csrf check takes it for a cross-site form post and answers 403. the api answers 503 until `BACKEND_API_KEY` is at least 32 characters long and not the example value from `.env.example`.
+
+## ship a new version
+
+```sh
+bun run --bun build
+COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -czf - build package.json bun.lock prisma | \
+  ssh duck@hackclub.app 'cd /opt/unenshittify && rm -rf build && tar --no-same-owner -xzf - &&
+    /opt/bun/bin/bun install --production --frozen-lockfile &&
+    /opt/bun/bin/bun x prisma generate &&
+    (set -a; . /etc/unenshittify.env; set +a; /opt/bun/bin/bun x prisma db push) &&
+    systemctl restart unenshittify'
+```
+
+it runs as root on the vm, so /opt/unenshittify stays root-owned and world-readable. the service only reads it; only /var/lib/unenshittify belongs to the `unenshittify` user. `prisma db push` gets `DATABASE_URL` from /etc/unenshittify.env.
