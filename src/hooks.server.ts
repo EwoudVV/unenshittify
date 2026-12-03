@@ -25,7 +25,9 @@ export const init: ServerInit = async () => {
 		console.warn('DATABASE_URL is not set; skipping RSVP sweep and DB seed.');
 	}
 
-	await startSlackSocketModeIfConfigured();
+	// not awaited: socket mode keeps retrying while slack is unreachable, and the site
+	// shouldn't wait for that. it catches and logs its own errors
+	void startSlackSocketModeIfConfigured();
 };
 
 // runs on every request

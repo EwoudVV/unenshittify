@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { App } from '@slack/bolt';
+import type { App } from '@slack/bolt';
 import { WebClient } from '@slack/web-api';
 import {
 	DOCS_URL,
@@ -200,6 +200,7 @@ export function verifySlackSignature(
 /**
  * Starts Slack Bolt Socket Mode when SLACK_APP_TOKEN and SLACK_BOT_TOKEN are configured.
  * Safe across Vite HMR reloads via globalThis guard.
+ * Never throws: errors are logged. Bolt is only loaded here, so the site boots without it.
  */
 export async function startSlackSocketModeIfConfigured(): Promise<void> {
 	if (globalForSlack.slackSocketStarted) return;
@@ -214,7 +215,8 @@ export async function startSlackSocketModeIfConfigured(): Promise<void> {
 	globalForSlack.slackSocketStarted = true;
 
 	try {
-		const app = new App({
+		const bolt = await import('@slack/bolt');
+		const app = new bolt.App({
 			token: SLACK_BOT_TOKEN,
 			signingSecret: SLACK_SIGNING_SECRET ?? 'socket-mode-unused',
 			appToken: SLACK_APP_TOKEN,
