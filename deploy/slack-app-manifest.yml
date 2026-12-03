@@ -3,12 +3,12 @@
 # - opens & manages support tickets in #unenshittify-help + #unenshittify-tickets
 # make/update at https://api.slack.com/apps → create new app → from a manifest → paste this.
 display_information:
-  name: Wipey
+  name: wipey
   description: unenshittify RSVP inviter and help-channel support ticket bot
   background_color: '#2b0f54'
 features:
   bot_user:
-    display_name: Wipey
+    display_name: wipey
     always_online: true
 oauth_config:
   scopes:
@@ -18,19 +18,18 @@ oauth_config:
       - channels:join
       - channels:write.invites
       - channels:history
-      - groups:history
       - chat:write
-      - reactions:read
       - reactions:write
 settings:
   org_deploy_enabled: false
-  # set true for local dev without a public URL (requires SLACK_APP_TOKEN);
-  # set false in production and point Event Subscriptions + Interactivity to your site URL
+  # production runs in socket mode: the bot connects out to slack with SLACK_APP_TOKEN
+  # (an app-level token with connections:write), so no request urls are needed.
+  # http mode doesn't work in production, because sveltekit's csrf check answers slack's
+  # form-encoded interactivity posts (the buttons) with a 403.
   socket_mode_enabled: true
   interactivity:
     is_enabled: true
   event_subscriptions:
     bot_events:
       - message.channels
-      - message.groups
   token_rotation_enabled: false
