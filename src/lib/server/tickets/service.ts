@@ -137,28 +137,36 @@ export class TicketService {
 			originalText
 		});
 
-		const publicResult = await this.slack.chat.postMessage({
-			channel: ticket.channelId,
-			thread_ts: ticket.threadTs,
-			blocks: buildPublicBlocks(ticket, this.config.docsUrl),
-			text: TICKET_MESSAGES.ticketOpenedFallbackText
-		});
+		try {
+			const publicResult = await this.slack.chat.postMessage({
+				channel: ticket.channelId,
+				thread_ts: ticket.threadTs,
+				blocks: buildPublicBlocks(ticket, this.config.docsUrl),
+				text: TICKET_MESSAGES.ticketOpenedFallbackText
+			});
 
-		if (publicResult.ok && publicResult.ts) {
-			ticket = await this.tickets.setPublicResponseTs(ticket.id, publicResult.ts);
+			if (publicResult.ok && publicResult.ts) {
+				ticket = await this.tickets.setPublicResponseTs(ticket.id, publicResult.ts);
+			}
+		} catch (error) {
+			console.error('Failed to post public ticket response:', error);
 		}
 
 		await this.safeAddReaction(ticket.channelId, ticket.threadTs, 'thinking_face');
 
 		if (ticket.ticketsChannelId) {
-			const ticketsCardResult = await this.slack.chat.postMessage({
-				channel: ticket.ticketsChannelId,
-				blocks: buildTicketsChannelBlocks(ticket, this.config.workspaceUrl),
-				text: `New support question from ${ticket.slackDisplayName}`
-			});
+			try {
+				const ticketsCardResult = await this.slack.chat.postMessage({
+					channel: ticket.ticketsChannelId,
+					blocks: buildTicketsChannelBlocks(ticket, this.config.workspaceUrl),
+					text: `New support question from ${ticket.slackDisplayName}`
+				});
 
-			if (ticketsCardResult.ok && ticketsCardResult.ts) {
-				ticket = await this.tickets.setTicketsMessageTs(ticket.id, ticketsCardResult.ts);
+				if (ticketsCardResult.ok && ticketsCardResult.ts) {
+					ticket = await this.tickets.setTicketsMessageTs(ticket.id, ticketsCardResult.ts);
+				}
+			} catch (error) {
+				console.error('Failed to post #unenshittify-tickets message:', error);
 			}
 		}
 
@@ -198,11 +206,7 @@ export class TicketService {
 			return { ok: true, ticket: latest, changed: false };
 		}
 
-		await this.slack.chat.postMessage({
-			channel: updated.channelId,
-			thread_ts: updated.threadTs,
-			text: TICKET_MESSAGES.ticketResolved(input.actorSlackId)
-		});
+		await this.postThreadMessage(updated, TICKET_MESSAGES.ticketResolved(input.actorSlackId));
 
 		await this.safeRemoveReaction(updated.channelId, updated.threadTs, 'thinking_face');
 		await this.safeAddReaction(updated.channelId, updated.threadTs, 'white_check_mark');
@@ -235,11 +239,7 @@ export class TicketService {
 		await this.safeRemoveReaction(updated.channelId, updated.threadTs, 'white_check_mark');
 		await this.safeAddReaction(updated.channelId, updated.threadTs, 'thinking_face');
 
-		await this.slack.chat.postMessage({
-			channel: updated.channelId,
-			thread_ts: updated.threadTs,
-			text: TICKET_MESSAGES.ticketReopened(input.actorSlackId)
-		});
+		await this.postThreadMessage(updated, TICKET_MESSAGES.ticketReopened(input.actorSlackId));
 
 		return { ok: true, ticket: updated, changed: true };
 	}
@@ -312,6 +312,18 @@ export class TicketService {
 		} catch (error) {
 			console.error('Failed to fetch thread messages from Slack:', error);
 			return [];
+		}
+	}
+
+	private async postThreadMessage(ticket: Ticket, text: string): Promise<void> {
+		try {
+			await this.slack.chat.postMessage({
+				channel: ticket.channelId,
+				thread_ts: ticket.threadTs,
+				text
+			});
+		} catch (error) {
+			console.error('Failed to post in the ticket thread:', error);
 		}
 	}
 
