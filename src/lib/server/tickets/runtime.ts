@@ -220,7 +220,10 @@ export async function startSlackSocketModeIfConfigured(): Promise<void> {
 			token: SLACK_BOT_TOKEN,
 			signingSecret: SLACK_SIGNING_SECRET ?? 'socket-mode-unused',
 			appToken: SLACK_APP_TOKEN,
-			socketMode: true
+			socketMode: true,
+			// otherwise bolt checks the bot token (auth.test) inside the constructor, where a bad
+			// token or an unreachable slack is an unhandled rejection that crashes the server
+			deferInitialization: true
 		});
 
 		app.event('message', async ({ event, body }) => {
@@ -240,6 +243,7 @@ export async function startSlackSocketModeIfConfigured(): Promise<void> {
 			});
 		}
 
+		await app.init();
 		await app.start();
 		globalForSlack.slackBoltApp = app;
 		console.log('Wipey Slack bot connected via Socket Mode');
