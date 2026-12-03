@@ -1,0 +1,190 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Idempotent setup script for the unenshittify SvelteKit app + Wipey Slack bot on a Hack Club Nest VM.
+# Run as root (or with sudo) from the repository root:
+#   sudo bash deploy/setup.sh
+
+APP_DIR="${APP_DIR:-/opt/unenshittify}"
+DATA_DIR="${DATA_DIR:-/var/lib/unenshittify}"
+ENV_FILE="${ENV_FILE:-/etc/unenshittify.env}"
+SERVICE_USER="${SERVICE_USER:-unenshittify}"
+BUN_BIN="${BUN_BIN:-/opt/bun/bin/bun}"
+BUN_VERSION="${BUN_VERSION:-1.2.15}"
+SKIP_LOCAL_POSTGRES="${SKIP_LOCAL_POSTGRES:-0}"
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+if [[ "${EUID}" -ne 0 ]]; then
+  echo "Please run as root (e.g. sudo bash deploy/setup.sh)" >&2
+  exit 1
+fi
+
+log() {
+  printf '\n[%s] %s\n' "setup" "$1"
+}
+
+ensure_apt_packages() {
+  if ! command -v apt-get >/dev/null 2>&1; then
+    echo "apt-get not found; ensure curl, unzip, ca-certificates, and postgresql are installed manually."
+    return
+  fi
+
+  local missing=()
+  for pkg in curl unzip ca-certificates; do
+    if ! dpkg -s "$pkg" >/dev/null 2>&1; then
+      missing+=("$pkg")
+    fi
+  done
+
+  if [[ "$SKIP_LOCAL_POSTGRES" != "1" ]] && ! command -v psql >/dev/null 2>&1; then
+    missing+=(postgresql postgresql-contrib)
+  fi
+
+  if [[ ${#missing[@]} -gt 0 ]]; then
+    log "Installing missing system packages: ${missing[*]}"
+    apt-get update -y
+    DEBIAN_FRONTEND=noninteractive apt-get install -y "${missing[@]}"
+  fi
+}
+
+ensure_bun() {
+  if [[ -x "$BUN_BIN" ]]; then
+    log "Bun already installed at $BUN_BIN ($($BUN_BIN --version))"
+    return
+  fi
+
+  log "Installing Bun $BUN_VERSION to /opt/bun"
+  mkdir -p /opt/bun
+  BUN_INSTALL=/opt/bun bash -c "curl -fsSL https://bun.sh/install | bash -s -- bun-v${BUN_VERSION}"
+  chmod +x "$BUN_BIN"
+  ln -sf "$BUN_BIN" /usr/local/bin/bun
+}
+
+ensure_user_and_dirs() {
+  if ! id -u "$SERVICE_USER" >/dev/null 2>&1; then
+    log "Creating system user '$SERVICE_USER'"
+    useradd --system --no-create-home --shell /usr/sbin/nologin "$SERVICE_USER"
+  fi
+
+  mkdir -p "$APP_DIR" "$DATA_DIR"
+  chown -R "$SERVICE_USER:$SERVICE_USER" "$DATA_DIR"
+  chmod 700 "$DATA_DIR"
+}
+
+ensure_postgres_db() {
+  if [[ "$SKIP_LOCAL_POSTGRES" == "1" ]]; then
+    log "Skipping local PostgreSQL setup (SKIP_LOCAL_POSTGRES=1)"
+    return
+  fi
+
+  if ! command -v systemctl >/dev/null 2>&1; then
+    return
+  fi
+
+  systemctl enable --now postgresql
+
+  local db_pass
+  db_pass="$(grep -E '^DATABASE_URL=' "$ENV_FILE" 2>/dev/null | sed -E 's|^DATABASE_URL=postgresql://[^:]+:([^@]+)@.*|\1|' || true)"
+  if [[ -z "$db_pass" ]]; then
+    db_pass="$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)"
+  fi
+
+  if ! su - postgres -c "psql -tAc \"SELECT 1 FROM pg_roles WHERE rolname='unenshittify'\"" | grep -q 1; then
+    log "Creating PostgreSQL role 'unenshittify'"
+    su - postgres -c "psql -c \"CREATE USER unenshittify WITH PASSWORD '${db_pass}';\""
+  fi
+
+  if ! su - postgres -c "psql -tAc \"SELECT 1 FROM pg_database WHERE datname='unenshittify'\"" | grep -q 1; then
+    log "Creating PostgreSQL database 'unenshittify'"
+    su - postgres -c "psql -c \"CREATE DATABASE unenshittify OWNER unenshittify;\""
+  fi
+
+  export GENERATED_DATABASE_URL="postgresql://unenshittify:${db_pass}@localhost:5432/unenshittify"
+}
+
+ensure_env_file() {
+  if [[ -f "$ENV_FILE" ]]; then
+    log "Keeping existing $ENV_FILE"
+    return
+  fi
+
+  log "Creating $ENV_FILE from .env.example"
+  cp "$REPO_DIR/.env.example" "$ENV_FILE"
+
+  local api_key
+  api_key="$(head -c 32 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 32)"
+  sed -i.bak -E "s|^BACKEND_API_KEY=.*|BACKEND_API_KEY=${api_key}|" "$ENV_FILE"
+
+  if [[ -n "${GENERATED_DATABASE_URL:-}" ]]; then
+    sed -i.bak -E "s|^DATABASE_URL=.*|DATABASE_URL=${GENERATED_DATABASE_URL}|" "$ENV_FILE"
+  fi
+  rm -f "${ENV_FILE}.bak"
+
+  chmod 600 "$ENV_FILE"
+  chown root:root "$ENV_FILE"
+}
+
+sync_and_build_app() {
+  log "Syncing app files to $APP_DIR"
+  mkdir -p "$APP_DIR/prisma"
+  cp "$REPO_DIR/package.json" "$APP_DIR/package.json"
+  cp -R "$REPO_DIR/prisma/." "$APP_DIR/prisma/"
+
+  log "Installing dependencies and building in $REPO_DIR"
+  cd "$REPO_DIR"
+  "$BUN_BIN" install
+  "$BUN_BIN" x prisma generate
+  "$BUN_BIN" run --bun build
+
+  rm -rf "$APP_DIR/build"
+  cp -R "$REPO_DIR/build" "$APP_DIR/build"
+
+  log "Installing production dependencies in $APP_DIR"
+  cd "$APP_DIR"
+  "$BUN_BIN" install --production
+  "$BUN_BIN" x prisma generate
+
+  log "Pushing Prisma schema to PostgreSQL"
+  set -a
+  # shellcheck disable=SC1090
+  source "$ENV_FILE"
+  set +a
+
+  if [[ -n "${DATABASE_URL:-}" ]]; then
+    "$BUN_BIN" x prisma db push
+  else
+    echo "WARNING: DATABASE_URL is empty in $ENV_FILE; skipping prisma db push." >&2
+  fi
+
+  chown -R "$SERVICE_USER:$SERVICE_USER" "$APP_DIR"
+}
+
+install_systemd_service() {
+  log "Installing systemd service"
+  cp "$REPO_DIR/deploy/unenshittify.service" /etc/systemd/system/unenshittify.service
+  systemctl daemon-reload
+  systemctl enable unenshittify
+  systemctl restart unenshittify
+}
+
+ensure_apt_packages
+ensure_bun
+ensure_user_and_dirs
+ensure_env_file
+ensure_postgres_db
+
+# Backfill GENERATED_DATABASE_URL into ENV_FILE if ENV_FILE was freshly created before ensure_postgres_db
+if [[ -n "${GENERATED_DATABASE_URL:-}" ]] && grep -q '^DATABASE_URL=postgresql://unenshittify:unenshittify@' "$ENV_FILE"; then
+  sed -i.bak -E "s|^DATABASE_URL=.*|DATABASE_URL=${GENERATED_DATABASE_URL}|" "$ENV_FILE"
+  rm -f "${ENV_FILE}.bak"
+fi
+
+sync_and_build_app
+install_systemd_service
+
+log "Done! Next steps:"
+echo "  1. Fill in SLACK_BOT_TOKEN, SLACK_SIGNING_SECRET, SLACK_HELP_CHANNEL_ID, SLACK_TICKETS_CHANNEL_ID, and INITIAL_STAFF_IDS in $ENV_FILE"
+echo "  2. Restart service: systemctl restart unenshittify"
+echo "  3. Check logs:      journalctl -u unenshittify -f"
