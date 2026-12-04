@@ -118,10 +118,10 @@ If it needs a server, **host it on Nest** (free) <https://hackclub.app/>, so rev
 
 Tier levels for software:
 
-- **Tier 1**: a very big project, polished and complete, your own core. For example, a notes app with sync, an ebook library that lets you keep your own books
-- **Tier 2**: substantial, a few parts working together, like a client with its own backend
-- **Tier 3**: smaller, like a browser extension that strips out the enshittified parts
-- **Tier 4**: a small experiment, like a script that exports your data out of a locked app
+- **Tier 1**: a small experiment, like a script that exports your data out of a locked app
+- **Tier 2**: smaller, like a browser extension that strips out the enshittified parts
+- **Tier 3**: substantial, a few parts working together, like a client with its own backend
+- **Tier 4**: a very big project, polished and complete, your own core. For example, a notes app with sync, an ebook library that lets you keep your own books
 
 ## Hardware
 
@@ -140,7 +140,7 @@ Design it, get it reviewed, turn your rolls into parts money, build it, and ship
 3. Parts money: turn your rolls into parts:
 
    1. Your design hours **earn rolls at your project’s tier** (see the tiers section).
-   2. Turn **rolls into parts money**: 1 roll = $1. Only turn what your bom needs, the rest stay rolls for the shop. For example, 20 design hours at tier 3 = 100 rolls. With a $70 bom, you get $70 for parts and keep 30 rolls.
+   2. Turn **rolls into parts money**: 1 roll = $1. Only turn what your bom needs, the rest stay rolls for the shop. For example, 20 design hours at tier 2 = 100 rolls. With a $70 bom, you get $70 for parts and keep 30 rolls.
    3. Parts money is **paid out on an hcb card**. If you get it and never ship, nothing happens, because it paid for real design hours.
 
 4. Build: **order your parts and build it**. Make a journal entry for every work session (see section 4). Build hours earn rolls too.
@@ -185,10 +185,10 @@ The tiers 1-4:
 
 | Tier | Rolls per hour | What it is                                                                                                 |
 | :--- | :------------- | :--------------------------------------------------------------------------------------------------------- |
-| 1    | 7.5            | An ambitious, polished project, could become an actual product. Pitch it in #unenshittify before you do it |
-| 2    | 6.5            | Substantial, several parts working together                                                                |
-| 3    | 5              | A smaller project                                                                                          |
-| 4    | 4.5            | Small experiments                                                                                          |
+| 1    | 4.5            | Small experiments                                                                                          |
+| 2    | 5              | A smaller project                                                                                          |
+| 3    | 6.5            | Substantial, several parts working together                                                                |
+| 4    | 7.5            | An ambitious, polished project, could become an actual product. Pitch it in #unenshittify before you do it |
 
 **The reviewer picks the tier**
 
@@ -235,6 +235,6 @@ Know another one? **Post it in #unenshittify.**
 
 **Does a frontend or client count?** Yes, if it strips out the bad part, like an ad-free client. Small forks and reskins don’t count (see section 3).
 
-**Which tier will I get?** The reviewer picks it when you ship. If you’re going for tier 1, pitch it in #unenshittify first (see section 8).
+**Which tier will I get?** The reviewer picks it when you ship. If you’re going for tier 4, pitch it in #unenshittify first (see section 8).
 
 **Still stuck?** Ask in #unenshittify-help.
