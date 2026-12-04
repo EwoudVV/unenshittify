@@ -17,6 +17,7 @@ interface StaffChannelOptions {
 	ttlMs?: number;
 	now?: () => number;
 	warn?: (line: string) => void;
+	log?: (line: string) => void;
 }
 
 /** the members of one slack channel, looked up at most every few minutes */
@@ -35,9 +36,10 @@ export class StaffChannel {
 		return members?.has(slackUserId) ?? false;
 	}
 
-	/** looks the channel up now, so a setup problem shows in the log at startup */
+	/** looks the channel up now, so the log shows at startup whether it works (a count, never the ids) */
 	async warm(): Promise<void> {
-		await this.members();
+		const members = await this.members();
+		if (members) (this.options.log ?? console.log)(`staff channel: ${members.size} members`);
 	}
 
 	private async members(): Promise<Set<string> | null> {
@@ -77,34 +79,48 @@ function errorKind(err: unknown): string {
 	return kind.replace(/xox[a-z]-[\w-]+/gi, '[token]').slice(0, 80);
 }
 
-/** conversations.members with the bot token, every page. needs groups:read for a private channel */
+/** one slack web api call with the bot token. throws a SlackApiError when slack says no */
+async function slackApi<T>(token: string, method: string, params: Record<string, string>) {
+	const res = await fetch(`https://slack.com/api/${method}`, {
+		method: 'POST',
+		headers: {
+			authorization: `Bearer ${token}`,
+			'content-type': 'application/x-www-form-urlencoded'
+		},
+		body: new URLSearchParams(params),
+		signal: AbortSignal.timeout(8000)
+	});
+	if (res.status === 429) throw new SlackApiError('ratelimited');
+	const data = (await res.json()) as { ok: boolean; error?: string } & T;
+	if (!data.ok) throw new SlackApiError(data.error ?? 'unknown');
+	return data;
+}
+
+/**
+ * conversations.members with the bot token, every page, minus the bot itself
+ * (it's in the channel to read it, not to be staff). needs groups:read for a private channel
+ */
 export function slackChannelMembers(token: string | undefined): ListChannelMembers {
+	let botUserId: string | undefined;
 	return async (channelId) => {
 		if (!token) throw new SlackApiError('no bot token');
+		botUserId ??= (await slackApi<{ user_id?: string }>(token, 'auth.test', {})).user_id;
+
 		const members: string[] = [];
 		let cursor = '';
 		do {
-			const res = await fetch('https://slack.com/api/conversations.members', {
-				method: 'POST',
-				headers: {
-					authorization: `Bearer ${token}`,
-					'content-type': 'application/x-www-form-urlencoded'
-				},
-				body: new URLSearchParams({ channel: channelId, limit: '1000', ...(cursor && { cursor }) }),
-				signal: AbortSignal.timeout(8000)
-			});
-			if (res.status === 429) throw new SlackApiError('ratelimited');
-			const data = (await res.json()) as {
-				ok: boolean;
-				error?: string;
+			const page = await slackApi<{
 				members?: string[];
 				response_metadata?: { next_cursor?: string };
-			};
-			if (!data.ok) throw new SlackApiError(data.error ?? 'unknown');
-			members.push(...(data.members ?? []));
-			cursor = data.response_metadata?.next_cursor ?? '';
+			}>(token, 'conversations.members', {
+				channel: channelId,
+				limit: '1000',
+				...(cursor && { cursor })
+			});
+			members.push(...(page.members ?? []));
+			cursor = page.response_metadata?.next_cursor ?? '';
 		} while (cursor);
-		return members;
+		return members.filter((id) => id !== botUserId);
 	};
 }
 
