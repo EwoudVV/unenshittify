@@ -1,6 +1,9 @@
 // hand-drawn outlines, like the ones on httperry's mascot.
-// an outline has 3 frames that take turns every 0.1s (the "boil" from wigglypaint).
+// an outline has 3 frames that take turns every 0.12s (the "boil" from wigglypaint).
 // every frame is the same shape, with its points nudged a little differently.
+
+/** how much of each outline's jitter gets used. 1 = the full wiggle, lower is calmer. one number for the whole site */
+const CALM = 0.8;
 
 export interface Shape {
 	/** how far each point can get nudged, in px */
@@ -75,7 +78,7 @@ export function outline(width: number, height: number, seed: number, frame: numb
 
 	// nudge every point, differently in each frame
 	const rand = random(seed + 7919 * (frame + 1));
-	const nudge = () => (rand() * 2 - 1) * jitter;
+	const nudge = () => (rand() * 2 - 1) * jitter * CALM;
 	const moved = points.map(({ at: [x, y], sharp }) => ({
 		at: [x + nudge(), y + nudge()] as Point,
 		sharp

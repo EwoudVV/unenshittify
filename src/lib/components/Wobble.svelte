@@ -46,7 +46,7 @@
 			viewBox="{-pad} {-pad} {width + pad * 2} {height + pad * 2}"
 		>
 			{#each frames as d, i (i)}
-				<path {d} style:animation-delay="{i / 10}s" />
+				<path {d} style:animation-delay="calc(var(--frame) * {i})" />
 			{/each}
 		</svg>
 	{/if}
@@ -54,6 +54,8 @@
 
 <style>
 	.wobble {
+		/* how long each of the 3 frames shows. the boil takes 3 of these */
+		--frame: 0.12s;
 		position: absolute;
 		inset: 0;
 		z-index: -1;
@@ -82,9 +84,9 @@
 		stroke: var(--color-ink);
 		stroke-width: var(--line, 3px);
 		stroke-linejoin: round;
-		/* the 3 frames take turns, 0.1s each, same as the mascot */
+		/* the 3 frames take turns, a little slower than the mascot's 0.1s so it feels calmer */
 		visibility: hidden;
-		animation: boil 0.3s steps(1, end) infinite;
+		animation: boil calc(var(--frame) * 3) steps(1, end) infinite;
 	}
 
 	@keyframes boil {
