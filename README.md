@@ -11,6 +11,8 @@ to set it up:
 3. put it in `/etc/unenshittify.env` as `SLACK_APP_TOKEN=xapp-...`, next to `SLACK_BOT_TOKEN`, `SLACK_HELP_CHANNEL_ID` and `SLACK_TICKETS_CHANNEL_ID`. socket mode only starts when `SLACK_APP_TOKEN`, `SLACK_BOT_TOKEN` and `SLACK_HELP_CHANNEL_ID` are all set.
 4. add wipey to #unenshittify-help and #unenshittify-tickets, then `systemctl restart unenshittify`.
 
+team access: everyone in #unenshittify-bts counts as staff (they can resolve and reopen tickets), so invite wipey to #unenshittify-bts too. it needs the `groups:read` scope to see who's in there. `INITIAL_STAFF_IDS` and the members api below are the manual fallback.
+
 the site doesn't wait for slack when it starts. if slack can't be reached, the bot keeps retrying in the background (see `journalctl -u unenshittify`).
 
 ## backend api
