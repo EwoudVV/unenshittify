@@ -10,7 +10,8 @@ DATA_DIR="${DATA_DIR:-/var/lib/unenshittify}"
 ENV_FILE="${ENV_FILE:-/etc/unenshittify.env}"
 SERVICE_USER="${SERVICE_USER:-unenshittify}"
 BUN_BIN="${BUN_BIN:-/opt/bun/bin/bun}"
-BUN_VERSION="${BUN_VERSION:-1.2.15}"
+# adapter-bun needs bun 1.4 or newer
+BUN_VERSION="${BUN_VERSION:-1.4.5}"
 SKIP_LOCAL_POSTGRES="${SKIP_LOCAL_POSTGRES:-0}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -86,7 +87,7 @@ ensure_postgres_db() {
   systemctl enable --now postgresql
 
   local db_pass
-  db_pass="$(grep -E '^DATABASE_URL=' "$ENV_FILE" 2>/dev/null | sed -E 's|^DATABASE_URL=postgresql://[^:]+:([^@]+)@.*|\1|' || true)"
+  db_pass="$(grep -E '^DATABASE_URL=' "$ENV_FILE" 2>/dev/null | sed -nE 's|^DATABASE_URL=postgresql://[^:]+:([^@]+)@.*|\1|p' || true)"
   if [[ -z "$db_pass" ]]; then
     db_pass="$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)"
   fi
@@ -94,6 +95,10 @@ ensure_postgres_db() {
   if ! su - postgres -c "psql -tAc \"SELECT 1 FROM pg_roles WHERE rolname='unenshittify'\"" | grep -q 1; then
     log "Creating PostgreSQL role 'unenshittify'"
     su - postgres -c "psql -c \"CREATE USER unenshittify WITH PASSWORD '${db_pass}';\""
+  elif ! grep -qE '^DATABASE_URL=.+' "$ENV_FILE"; then
+    # the role exists but ENV_FILE has no DATABASE_URL, so give it the password that gets saved there
+    log "Setting a new password for PostgreSQL role 'unenshittify'"
+    su - postgres -c "psql -c \"ALTER USER unenshittify WITH PASSWORD '${db_pass}';\""
   fi
 
   if ! su - postgres -c "psql -tAc \"SELECT 1 FROM pg_database WHERE datname='unenshittify'\"" | grep -q 1; then
@@ -129,7 +134,7 @@ ensure_env_file() {
 sync_and_build_app() {
   log "Syncing app files to $APP_DIR"
   mkdir -p "$APP_DIR/prisma"
-  cp "$REPO_DIR/package.json" "$APP_DIR/package.json"
+  cp "$REPO_DIR/package.json" "$REPO_DIR/bun.lock" "$APP_DIR/"
   cp -R "$REPO_DIR/prisma/." "$APP_DIR/prisma/"
 
   log "Installing dependencies and building in $REPO_DIR"
@@ -143,7 +148,7 @@ sync_and_build_app() {
 
   log "Installing production dependencies in $APP_DIR"
   cd "$APP_DIR"
-  "$BUN_BIN" install --production
+  "$BUN_BIN" install --production --frozen-lockfile
   "$BUN_BIN" x prisma generate
 
   log "Pushing Prisma schema to PostgreSQL"
@@ -158,7 +163,10 @@ sync_and_build_app() {
     echo "WARNING: DATABASE_URL is empty in $ENV_FILE; skipping prisma db push." >&2
   fi
 
-  chown -R "$SERVICE_USER:$SERVICE_USER" "$APP_DIR"
+  # the code stays root-owned and world-readable: the service only reads it.
+  # only DATA_DIR belongs to the service user
+  chown -R root:root "$APP_DIR"
+  chmod -R go=rX "$APP_DIR"
 }
 
 install_systemd_service() {
@@ -175,16 +183,22 @@ ensure_user_and_dirs
 ensure_env_file
 ensure_postgres_db
 
-# Backfill GENERATED_DATABASE_URL into ENV_FILE if ENV_FILE was freshly created before ensure_postgres_db
-if [[ -n "${GENERATED_DATABASE_URL:-}" ]] && grep -q '^DATABASE_URL=postgresql://unenshittify:unenshittify@' "$ENV_FILE"; then
-  sed -i.bak -E "s|^DATABASE_URL=.*|DATABASE_URL=${GENERATED_DATABASE_URL}|" "$ENV_FILE"
-  rm -f "${ENV_FILE}.bak"
+# Save GENERATED_DATABASE_URL in ENV_FILE: replace the .env.example placeholder (ENV_FILE was
+# freshly created before ensure_postgres_db) or an empty value, or add it if ENV_FILE has none
+if [[ -n "${GENERATED_DATABASE_URL:-}" ]]; then
+  if grep -qE '^DATABASE_URL=(postgresql://unenshittify:unenshittify@.*)?$' "$ENV_FILE"; then
+    sed -i.bak -E "s|^DATABASE_URL=.*|DATABASE_URL=${GENERATED_DATABASE_URL}|" "$ENV_FILE"
+    rm -f "${ENV_FILE}.bak"
+  elif ! grep -q '^DATABASE_URL=' "$ENV_FILE"; then
+    log "Adding DATABASE_URL to $ENV_FILE"
+    printf '\nDATABASE_URL=%s\n' "$GENERATED_DATABASE_URL" >> "$ENV_FILE"
+  fi
 fi
 
 sync_and_build_app
 install_systemd_service
 
 log "Done! Next steps:"
-echo "  1. Fill in SLACK_BOT_TOKEN, SLACK_SIGNING_SECRET, SLACK_HELP_CHANNEL_ID, SLACK_TICKETS_CHANNEL_ID, and INITIAL_STAFF_IDS in $ENV_FILE"
+echo "  1. Fill in SLACK_BOT_TOKEN, SLACK_APP_TOKEN (socket mode), SLACK_HELP_CHANNEL_ID, SLACK_TICKETS_CHANNEL_ID, and INITIAL_STAFF_IDS in $ENV_FILE"
 echo "  2. Restart service: systemctl restart unenshittify"
 echo "  3. Check logs:      journalctl -u unenshittify -f"

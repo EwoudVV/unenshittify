@@ -1,3 +1,8 @@
+/** Escapes &, < and > so user-supplied text can't add links, mentions or pings to mrkdwn. */
+export function escapeMrkdwn(text: string): string {
+	return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 export const TICKET_MESSAGES = {
 	/**
 	 * Posted in the `#unenshittify-help` thread right after a user posts a question.
@@ -16,7 +21,7 @@ export const TICKET_MESSAGES = {
 	 * Posted in the `#unenshittify-help` thread when the creator or support staff resolves a ticket.
 	 */
 	ticketResolved: (resolverSlackId?: string | null) => {
-		const who = resolverSlackId ? `<@${resolverSlackId}>` : 'the support team';
+		const who = resolverSlackId ? `<@${escapeMrkdwn(resolverSlackId)}>` : 'the support team';
 		return `This ticket has been marked resolved by ${who}! if you run into anything else, feel free to post a new message in this channel`;
 	},
 
@@ -24,7 +29,7 @@ export const TICKET_MESSAGES = {
 	 * Posted in the `#unenshittify-help` thread when a ticket is reopened.
 	 */
 	ticketReopened: (actorSlackId?: string | null) => {
-		const who = actorSlackId ? `<@${actorSlackId}>` : 'the support team';
+		const who = actorSlackId ? `<@${escapeMrkdwn(actorSlackId)}>` : 'the support team';
 		return `:arrows_counterclockwise: ${who} reopened this ticket`;
 	},
 

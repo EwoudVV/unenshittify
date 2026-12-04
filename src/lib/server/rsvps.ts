@@ -1,4 +1,5 @@
-import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { readFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Rsvp as PrismaRsvp, RsvpStatus } from '@prisma/client';
 import { RSVP_DATA_DIR } from '$app/env/private';
@@ -20,14 +21,20 @@ let legacyImported = false;
 
 /**
  * One-time best-effort import of legacy `RSVP_DATA_DIR/rsvps.json` into Postgres.
- * Safe to run repeatedly (`skipDuplicates: true`).
+ * Afterwards the file is renamed to `rsvps.json.imported`, so rsvps deleted from Postgres
+ * later don't come back on the next boot.
  */
 export async function importLegacyRsvpsIfPresent(): Promise<number> {
 	if (legacyImported) return 0;
-	legacyImported = true;
+
+	const file = join(RSVP_DATA_DIR, 'rsvps.json');
+	if (existsSync(`${file}.imported`)) {
+		if (existsSync(file)) console.warn(`Not importing ${file}: rsvps were already imported once`);
+		return 0;
+	}
 
 	try {
-		const raw = await readFile(join(RSVP_DATA_DIR, 'rsvps.json'), 'utf8');
+		const raw = await readFile(file, 'utf8');
 		const entries = JSON.parse(raw) as LegacyJsonRsvp[];
 		if (!Array.isArray(entries) || entries.length === 0) return 0;
 
@@ -46,6 +53,8 @@ export async function importLegacyRsvpsIfPresent(): Promise<number> {
 				})),
 			skipDuplicates: true
 		});
+		await rename(file, `${file}.imported`);
+		legacyImported = true;
 		return result.count;
 	} catch (err) {
 		const code = (err as NodeJS.ErrnoException)?.code;

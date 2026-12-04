@@ -22,7 +22,8 @@ export const variables = defineEnvVars({
 		schema: optional
 	},
 	SLACK_APP_TOKEN: {
-		description: 'slack app-level token (xapp-...) to run in Socket Mode during local testing',
+		description:
+			'slack app-level token (xapp-..., connections:write scope). runs the bot in socket mode, which production uses',
 		schema: optional
 	},
 	SLACK_CHANNEL_ID: {
@@ -30,7 +31,8 @@ export const variables = defineEnvVars({
 		schema: (value) => optional(value) ?? 'C0CLFFLE84B'
 	},
 	SLACK_HELP_CHANNEL_ID: {
-		description: '#unenshittify-help channel id where top-level user messages create support tickets',
+		description:
+			'#unenshittify-help channel id where top-level user messages create support tickets',
 		schema: optional
 	},
 	SLACK_TICKETS_CHANNEL_ID: {
@@ -47,7 +49,7 @@ export const variables = defineEnvVars({
 	},
 	DOCS_URL: {
 		description: 'docs url linked inside the help-channel confirmation message',
-		schema: (value) => optional(value) ?? 'https://unenshittify.hackclub.com/docs'
+		schema: (value) => optional(value) ?? 'https://unenshittify.duck.hackclub.app'
 	},
 	RSVP_DATA_DIR: {
 		description: 'optional folder containing legacy rsvps.json to import into postgres',
