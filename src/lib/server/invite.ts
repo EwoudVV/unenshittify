@@ -48,3 +48,10 @@ export function startSweeping() {
 	global.rsvpSweep = timer;
 	run();
 }
+
+/** stops the sweep, for when the site shuts down */
+export function stopSweeping() {
+	const global = globalThis as { rsvpSweep?: ReturnType<typeof setInterval> };
+	if (global.rsvpSweep) clearInterval(global.rsvpSweep);
+	global.rsvpSweep = undefined;
+}

@@ -273,3 +273,11 @@ export async function startSlackSocketModeIfConfigured(): Promise<void> {
 		console.error('Failed to start Slack Socket Mode:', error);
 	}
 }
+
+/** closes the socket mode connection, so the process can exit when the site shuts down */
+export async function stopSlackSocketMode(): Promise<void> {
+	const app = globalForSlack.slackBoltApp;
+	globalForSlack.slackBoltApp = undefined;
+	globalForSlack.slackSocketStarted = false;
+	await app?.stop();
+}

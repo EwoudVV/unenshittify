@@ -19,6 +19,13 @@ export function getPrisma(): PrismaClient {
 	return globalForPrisma.prisma;
 }
 
+/** closes the database connection, for when the site shuts down */
+export async function disconnectPrisma(): Promise<void> {
+	const prisma = globalForPrisma.prisma;
+	globalForPrisma.prisma = undefined;
+	await prisma?.$disconnect();
+}
+
 export function parseInitialStaffIds(raw = INITIAL_STAFF_IDS): string[] {
 	if (!raw) return [];
 	return raw
