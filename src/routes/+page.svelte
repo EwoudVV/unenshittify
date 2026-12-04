@@ -138,6 +138,7 @@
 				</p>
 			</li>
 		</ol>
+		<p class="more">the full rules are in <a href="/docs">the docs</a>.</p>
 	</section>
 
 	<hr />
@@ -152,6 +153,7 @@
 				</div>
 			{/each}
 		</dl>
+		<p class="more">more answers in <a href="/docs#faq">the docs</a>.</p>
 	</section>
 
 	<hr />
@@ -164,6 +166,7 @@
 </main>
 
 <footer>
+	<p><a href="/docs">read the docs</a></p>
 	<p>mascot by httperry. fonts: pirkkala by otto ojala, pixellari by zacchary dempsey-plante.</p>
 	<p>no trackers, no cookies, no popups.</p>
 </footer>
@@ -337,6 +340,11 @@
 
 	.steps p {
 		padding-top: 12px;
+	}
+
+	/* "the full rules are in the docs" under a section */
+	.more {
+		margin-top: 32px;
 	}
 
 	/* faq */
