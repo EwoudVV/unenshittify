@@ -1,5 +1,36 @@
 # Unenshittify
 
+## wipey, the slack bot
+
+production runs wipey in socket mode: the bot connects out to slack, so slack never has to reach the site. http mode doesn't work there, because sveltekit's csrf check answers slack's form-encoded button clicks with a 403 (it only works under `bun run dev`).
+
+to set it up:
+
+1. make the slack app from `deploy/slack-app-manifest.yml` (socket mode is already on in it) and install it.
+2. in the app settings, under basic information → app-level tokens, make a token with the `connections:write` scope.
+3. put it in `/etc/unenshittify.env` as `SLACK_APP_TOKEN=xapp-...`, next to `SLACK_BOT_TOKEN`, `SLACK_HELP_CHANNEL_ID` and `SLACK_TICKETS_CHANNEL_ID`. socket mode only starts when `SLACK_APP_TOKEN`, `SLACK_BOT_TOKEN` and `SLACK_HELP_CHANNEL_ID` are all set.
+4. add wipey to #unenshittify-help and #unenshittify-tickets, then `systemctl restart unenshittify`.
+
+the site doesn't wait for slack when it starts. if slack can't be reached, the bot keeps retrying in the background (see `journalctl -u unenshittify`).
+
+## backend api
+
+send the key as `Authorization: Bearer <BACKEND_API_KEY>`, and send `Content-Type: application/json` with every non-GET request (`POST`, `PATCH`, `DELETE`), even one without a body. otherwise sveltekit's csrf check takes it for a cross-site form post and answers 403. the api answers 503 until `BACKEND_API_KEY` is at least 32 characters long and not the example value from `.env.example`.
+
+## ship a new version
+
+```sh
+bun run --bun build
+COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -czf - build package.json bun.lock prisma | \
+  ssh duck@hackclub.app 'cd /opt/unenshittify && rm -rf build && tar --no-same-owner -xzf - &&
+    /opt/bun/bin/bun install --production --frozen-lockfile &&
+    /opt/bun/bin/bun x prisma generate &&
+    (set -a; . /etc/unenshittify.env; set +a; /opt/bun/bin/bun x prisma db push) &&
+    systemctl restart unenshittify'
+```
+
+it runs as root on the vm, so /opt/unenshittify stays root-owned and world-readable. the service only reads it; only /var/lib/unenshittify belongs to the `unenshittify` user. `prisma db push` gets `DATABASE_URL` from /etc/unenshittify.env.
+
 ## deploying on orchard
 
 [orchard](https://docs.orchard.hackclub.com) is hack club's hosting. it builds the `Dockerfile` from github and runs the site on port 3000. every start runs `prisma db push` before the site comes up, so schema changes ship with a normal deploy. if a change would lose data, the push refuses and the new version doesn't start (the reason is in the app's logs).
@@ -10,13 +41,25 @@ when you make the app:
 - replicas: **exactly 1**. wipey keeps one socket mode connection to slack, the rsvp invite sweep runs every 10 minutes, and the rsvp rate limit lives in memory. a second copy would run the sweep twice and keep a rate limit of its own.
 - health check (settings → health checks): http, path `/api/health`, port 3000, set to stop sending traffic until it passes.
 
-variables:
+secret variables. mark them secret, so nobody can read them back and orchard keeps them out of the docker build:
 
-- `DATABASE_URL`: choose "use a resource" and pick the orchard postgres database. that keeps the connection string secret too.
-- secrets: `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`, `BACKEND_API_KEY`, and `SLACK_SIGNING_SECRET` if you set it. mark them secret, so nobody can read them back and orchard keeps them out of the docker build.
+- `DATABASE_URL`: choose "use a resource" and pick the orchard postgres database. the connection string stays secret that way.
+- `SLACK_BOT_TOKEN` and `SLACK_APP_TOKEN`: wipey's tokens (see "wipey, the slack bot").
+- `BACKEND_API_KEY`: see "backend api".
+
+plain variables:
+
+- `SLACK_HELP_CHANNEL_ID`, `SLACK_TICKETS_CHANNEL_ID` and `INITIAL_STAFF_IDS`: the same as on nest.
+- `DOCS_URL`: `https://unenshittify.hackclub.com` once the domain is live. the default is still the nest address.
 - `ORIGIN`: the address people open, `https://unenshittify.hackclub.com`. sveltekit answers form posts (the rsvp form) from any other address with a 403, so while testing on orchard's own url, set it to that url.
 - `ADDRESS_HEADER=CF-Connecting-IP`, once the domain is live. cloudflare puts each visitor's ip in that header. without it, the rsvp rate limit (8 tries per 10 minutes) counts everyone as one visitor. leave it out on orchard's own url: the header may be missing there, and then the form fails.
-- everything else (channel ids, `INITIAL_STAFF_IDS`, `DOCS_URL`) is a plain value. `src/env.ts` lists them all.
+
+not needed on orchard:
+
+- `RSVP_DATA_DIR`: it only points at the old rsvps.json import, and there's no such file on orchard.
+- `SLACK_SIGNING_SECRET`: socket mode doesn't use it.
+- `SLACK_CHANNEL_ID` and `SLACK_WORKSPACE_URL`: the defaults (#unenshittify and hack club's slack) are right.
+- `HOST` and `PORT`: the dockerfile sets them.
 
 the domain: add `unenshittify.hackclub.com` under network → domains, then add this record to `hackclub.com.yaml` in [hackclub/dns](https://github.com/hackclub/dns). it's the proxied cname hq uses for orchard apps:
 

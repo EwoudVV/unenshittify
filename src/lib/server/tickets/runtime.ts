@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { App } from '@slack/bolt';
+import type { App } from '@slack/bolt';
 import { WebClient } from '@slack/web-api';
 import {
 	DOCS_URL,
@@ -200,23 +200,30 @@ export function verifySlackSignature(
 /**
  * Starts Slack Bolt Socket Mode when SLACK_APP_TOKEN and SLACK_BOT_TOKEN are configured.
  * Safe across Vite HMR reloads via globalThis guard.
+ * Never throws: errors are logged. Bolt is only loaded here, so the site boots without it.
  */
 export async function startSlackSocketModeIfConfigured(): Promise<void> {
 	if (globalForSlack.slackSocketStarted) return;
 	if (!SLACK_APP_TOKEN || !SLACK_BOT_TOKEN) return;
 	if (!SLACK_HELP_CHANNEL_ID) {
-		console.warn('SLACK_APP_TOKEN is set, but SLACK_HELP_CHANNEL_ID is missing; skipping Socket Mode.');
+		console.warn(
+			'SLACK_APP_TOKEN is set, but SLACK_HELP_CHANNEL_ID is missing; skipping Socket Mode.'
+		);
 		return;
 	}
 
 	globalForSlack.slackSocketStarted = true;
 
 	try {
-		const app = new App({
+		const bolt = await import('@slack/bolt');
+		const app = new bolt.App({
 			token: SLACK_BOT_TOKEN,
 			signingSecret: SLACK_SIGNING_SECRET ?? 'socket-mode-unused',
 			appToken: SLACK_APP_TOKEN,
-			socketMode: true
+			socketMode: true,
+			// otherwise bolt checks the bot token (auth.test) inside the constructor, where a bad
+			// token or an unreachable slack is an unhandled rejection that crashes the server
+			deferInitialization: true
 		});
 
 		app.event('message', async ({ event, body }) => {
@@ -236,6 +243,7 @@ export async function startSlackSocketModeIfConfigured(): Promise<void> {
 			});
 		}
 
+		await app.init();
 		await app.start();
 		globalForSlack.slackBoltApp = app;
 		console.log('Wipey Slack bot connected via Socket Mode');

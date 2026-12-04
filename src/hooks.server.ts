@@ -11,21 +11,28 @@ export const init: ServerInit = async () => {
 	if (building) return;
 
 	if (DATABASE_URL ?? process.env.DATABASE_URL) {
+		// separate steps, so one failing doesn't skip the others
 		try {
 			await seedInitialTeamMembers();
+		} catch (err) {
+			console.error('Seeding initial team members failed:', err);
+		}
+		try {
 			const imported = await importLegacyRsvpsIfPresent();
 			if (imported > 0) {
 				console.log(`Imported ${imported} legacy RSVP(s) into PostgreSQL`);
 			}
-			startSweeping();
 		} catch (err) {
-			console.error('Database startup initialization failed:', err);
+			console.error('Legacy RSVP import failed:', err);
 		}
+		startSweeping();
 	} else {
 		console.warn('DATABASE_URL is not set; skipping RSVP sweep and DB seed.');
 	}
 
-	await startSlackSocketModeIfConfigured();
+	// not awaited: socket mode keeps retrying while slack is unreachable, and the site
+	// shouldn't wait for that. it catches and logs its own errors
+	void startSlackSocketModeIfConfigured();
 };
 
 // runs on every request

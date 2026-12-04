@@ -1,8 +1,8 @@
 # runs the site on the nest vm. setup steps are in the readme
 [Unit]
 Description=unenshittify site
-After=network-online.target
-Wants=network-online.target
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
 
 [Service]
 User=unenshittify

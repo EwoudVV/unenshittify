@@ -6,7 +6,12 @@ import type { RequestHandler } from './$types';
 
 const actionBodySchema = z
 	.object({
-		actorSlackId: z.string().trim().min(1).optional(),
+		// a slack user id: it ends up inside a <@...> mention
+		actorSlackId: z
+			.string()
+			.trim()
+			.regex(/^[UW][A-Z0-9]+$/, 'actorSlackId must be a Slack user ID')
+			.optional(),
 		actorName: z.string().trim().min(1).optional()
 	})
 	.optional()
