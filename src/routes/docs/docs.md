@@ -11,11 +11,11 @@ This document answers four primary things: Can I do this, what do I make, what d
 
 ## About
 
-Apps and gadgets keep getting worse on purpose. Build an open source version that doesn’t, and get screws for every hour you put in.
+Apps and gadgets keep getting worse on purpose. Build an open source version that doesn’t, and get rolls for every hour you put in.
 
 The name comes from **enshittification**, [Cory Doctorow](https://pluralistic.net/2023/01/21/potemkin-ai/)’s word for when something gets worse on purpose once people are stuck with it.
 
-**You build an open source replacement**, software or hardware, and earn screws for every approved hour. Spend them in the shop, or on parts for your project.
+**You build an open source replacement**, software or hardware, and earn rolls for every approved hour. Spend them in the shop, or on parts for your project.
 
 **Season 1 runs for 6 weeks.** The dates aren’t set yet.
 
@@ -25,11 +25,11 @@ The name comes from **enshittification**, [Cory Doctorow](https://pluralistic.ne
 
 **AI in hardware design is not allowed**, and AI-made designs will get rejected. This is because you don't learn anything, and mistakes cost money. However, using AI to look things up or for debugging is allowed, it just can’t design something for you.
 
-**Autorouters are also not allowed**. Some EDAs have a built-in autorouter, which is *not* allowed.
+**Autorouters are also not allowed**. Some EDAs have a built-in autorouter, which is _not_ allowed.
 
 **Using AI to write firmware/software is okay, as long as it is declared**. It counts for ⅓ of your time. (Meaning: if your agent coded for 3 hours, you would get credited 1 hour for it).
 
-**What declaring AI means**: tick the checkbox if you used AI, and say what you used it for. ***Undeclared AI usage is considered fraud, and the project gets rejected.***
+**What declaring AI means**: tick the checkbox if you used AI, and say what you used it for. _**Undeclared AI usage is considered fraud, and the project gets rejected.**_
 
 **Journals and readmes must be written by you**. Even if English is not your first language, or if you are not good at it, human-written text is better than AI.
 
@@ -125,7 +125,7 @@ Tier levels for software:
 
 ## Hardware
 
-Design it, get it reviewed, turn your screws into parts money, build it, and ship it.
+Design it, get it reviewed, turn your rolls into parts money, build it, and ship it.
 
 1. Design: make **schematics** (the wiring of the project, if doing a pcb), **pcb** (the circuit board, drawing the traces), **cad** (3d design), **bom** (bill of materials, the stuff you need to make your project)
 
@@ -137,13 +137,13 @@ Design it, get it reviewed, turn your screws into parts money, build it, and shi
    2. **Send back:** something fixable, like something in your project is missing, journals not detailed enough
    3. **Reject:** your project is low effort and low quality, substantial AI usage, frauded hours
 
-3. Parts money: turn your screws into parts:
+3. Parts money: turn your rolls into parts:
 
-   1. Your design hours **earn screws at your project’s tier** (see the tiers section).
-   2. Turn **screws into parts money**: 1 screw = $1. Only turn what your bom needs, the rest stay screws for the shop. For example, 20 design hours at tier 3 = 100 screws. With a $70 bom, you get $70 for parts and keep 30 screws.
+   1. Your design hours **earn rolls at your project’s tier** (see the tiers section).
+   2. Turn **rolls into parts money**: 1 roll = $1. Only turn what your bom needs, the rest stay rolls for the shop. For example, 20 design hours at tier 3 = 100 rolls. With a $70 bom, you get $70 for parts and keep 30 rolls.
    3. Parts money is **paid out on an hcb card**. If you get it and never ship, nothing happens, because it paid for real design hours.
 
-4. Build: **order your parts and build it**. Make a journal entry for every work session (see section 4). Build hours earn screws too.
+4. Build: **order your parts and build it**. Make a journal entry for every work session (see section 4). Build hours earn rolls too.
 
 5. Ship: **everything goes in your repo** (schematic, pcb, cad, bom, firmware), with photos or a video of it working. Then it gets reviewed like any other project (see section 7).
 
@@ -151,7 +151,7 @@ Design it, get it reviewed, turn your screws into parts money, build it, and shi
 
 ## Shipping and review
 
-Ship your project, get it reviewed within 3 days, and your approved hours turn into screws at your tier.
+Ship your project, get it reviewed within 3 days, and your approved hours turn into rolls at your tier.
 
 **To ship your project**, send in:
 
@@ -164,7 +164,7 @@ Ship your project, get it reviewed within 3 days, and your approved hours turn i
 
 **Your project gets one of four decisions:**
 
-1. **Approve**: your hours count, and turn into screws at your tier
+1. **Approve**: your hours count, and turn into rolls at your tier
 2. **Approve with hours cut**: some hours don’t count, and the reviewer always tells you why
 3. **Send back**: something is missing or broken. Fix it and ship again, as many times as you need
 4. **Reject**: the project doesn’t count here (see section 3), or the hours were frauded
@@ -177,24 +177,24 @@ Ship your project, get it reviewed within 3 days, and your approved hours turn i
 
 **Stuck, or have a question?** Ask in #unenshittify-help. Wipey, our Slack bot, turns your message into a ticket so the team can answer.
 
-## Screws and tiers
+## Rolls and tiers
 
-Every approved hour earns screws. How many you get depends on your project’s tier. One screw is roughly $1.
+Every approved hour earns rolls. How many you get depends on your project’s tier. One roll is roughly $1.
 
 The tiers 1-4:
 
-| Tier | Screws per hour | What it is                                                                                                   |
-| :--- | :-------------- | :----------------------------------------------------------------------------------------------------------- |
-| 1    | 7.5             | An ambitious, polished project, could become an actual product. Pitch it in #unenshittify before you do it |
-| 2    | 6.5             | Substantial, several parts working together                                                                  |
-| 3    | 5               | A smaller project                                                                                            |
-| 4    | 4.5             | Small experiments                                                                                            |
+| Tier | Rolls per hour | What it is                                                                                                 |
+| :--- | :------------- | :--------------------------------------------------------------------------------------------------------- |
+| 1    | 7.5            | An ambitious, polished project, could become an actual product. Pitch it in #unenshittify before you do it |
+| 2    | 6.5            | Substantial, several parts working together                                                                |
+| 3    | 5              | A smaller project                                                                                          |
+| 4    | 4.5            | Small experiments                                                                                          |
 
 **The reviewer picks the tier**
 
 Good work should pay more, **quality projects are better**
 
-Spend screws in the shop, and/or budget for your project
+Spend rolls in the shop, and/or budget for your project
 
 A shopkeeper runs the shop and sends the parts money
 

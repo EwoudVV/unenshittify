@@ -9,7 +9,7 @@
 	<title>docs · unenshittify</title>
 	<meta
 		name="description"
-		content="the rules, ai policy, hours, shipping and screws for unenshittify, a hack club ysws."
+		content="the rules, ai policy, hours, shipping and rolls for unenshittify, a hack club ysws."
 	/>
 </svelte:head>
 

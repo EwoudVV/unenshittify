@@ -38,7 +38,7 @@ export const load: PageServerLoad = () => {
 				const target = sections[Number(n) - 1];
 				return target ? `<a href="#${target.id}">${match}</a>` : match;
 			})
-			.replace(/the tiers section/g, '<a href="#screws-and-tiers">$&</a>')
+			.replace(/the tiers section/g, '<a href="#rolls-and-tiers">$&</a>')
 			.replace(/#(unenshittify(?:-help)?)(?![\w-])/g, (match, name: string) => {
 				const id = channels[name];
 				return id ? `<a href="https://hackclub.slack.com/archives/${id}">${match}</a>` : match;

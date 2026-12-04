@@ -72,7 +72,7 @@
 		<p class="kicker">a hack club ysws</p>
 		<p class="lede">
 			apps and gadgets keep getting worse on purpose. build an open source version that doesn't, and
-			get screws for every hour you put in.
+			get rolls for every hour you put in.
 		</p>
 		<RsvpForm where="top" answer={form} />
 	</section>
@@ -133,8 +133,7 @@
 			<li>
 				<span class="num"><Wobble radius={99} />3</span>
 				<p>
-					ship it. after a review, your hours turn into screws, and screws turn into parts and
-					prizes.
+					ship it. after a review, your hours turn into rolls, and rolls turn into parts and prizes.
 				</p>
 			</li>
 		</ol>
