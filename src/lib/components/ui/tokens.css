@@ -1,0 +1,112 @@
+/*
+ * unenshittify ui template tokens
+ * Light palette comes directly from the mascot:
+ *   paper  #fff5ed
+ *   beige  #f1e6dc
+ *   purple #2b0f54
+ *   pink   #ffbfea
+ *   brown  #6b4718
+ */
+
+.ui-theme {
+	--ui-paper: #fff5ed;
+	--ui-beige: #f1e6dc;
+	--ui-purple: #2b0f54;
+	--ui-pink: #ffbfea;
+	--ui-brown: #6b4718;
+
+	--ui-bg: var(--ui-paper);
+	--ui-surface: #ffffff;
+	--ui-surface-muted: var(--ui-beige);
+	--ui-surface-hover: color-mix(in srgb, var(--ui-beige) 70%, var(--ui-pink) 30%);
+	--ui-ink: var(--ui-purple);
+	--ui-ink-inverse: #fff5ed;
+	--ui-muted: var(--ui-brown);
+	--ui-border: #230b47;
+	--ui-border-soft: #d5c6bd;
+	--ui-focus-border: #1a0738;
+	--ui-accent: var(--ui-pink);
+	--ui-accent-hover: color-mix(in srgb, var(--ui-pink) 82%, var(--ui-purple) 18%);
+	--ui-accent-ink: var(--ui-purple);
+	--ui-accent-border: #230b47;
+	--ui-accent-track: var(--ui-surface-muted);
+	--ui-selected-bg: color-mix(in srgb, var(--ui-pink) 25%, #ffffff);
+	--ui-selected-border: #230b47;
+	--ui-selected-card-border: #230b47;
+	--ui-thumb-off: #230b47;
+	--ui-danger: #c62828;
+	--ui-danger-border: #230b47;
+	--ui-danger-bg: color-mix(in srgb, #c62828 10%, var(--ui-paper));
+	--ui-success: #1b873f;
+	--ui-success-border: #230b47;
+	--ui-success-bg: color-mix(in srgb, #1b873f 14%, var(--ui-paper));
+	--ui-ring: var(--ui-purple);
+
+	--ui-border-width: 2px;
+	--ui-shadow: none;
+	--ui-shadow-sm: none;
+	--ui-accent-shadow: none;
+	--ui-radius: 10px;
+	--ui-radius-sm: 7px;
+	--ui-radius-pill: 9999px;
+
+	--ui-font-sans:
+		ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+	--ui-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+	--ui-font-heading: var(--font-heading, 'Pirkkala', ui-monospace, monospace);
+	--ui-font-body: var(--font-body, 'Pixellari', ui-monospace, monospace);
+	--ui-font: var(--ui-font-body);
+	--ui-heading-weight: normal;
+
+	color: var(--ui-ink);
+	font-family: var(--ui-font);
+}
+
+.ui-theme[data-ui-font='sans'] {
+	--ui-font-heading: var(--ui-font-sans);
+	--ui-font-body: var(--ui-font-sans);
+	--ui-font: var(--ui-font-sans);
+	--ui-heading-weight: 700;
+}
+
+/* Dark mode: charcoal surfaces + 3px lighter luminous rim, violet substituting pink */
+.ui-theme[data-ui-mode='dark'] {
+	--ui-bg: #141414;
+	--ui-surface: #1c1c1c;
+	--ui-surface-muted: #262523;
+	--ui-surface-hover: #302e2b;
+	--ui-ink: #fff5ed;
+	--ui-ink-inverse: #141414;
+	--ui-muted: #bfb0a0;
+	--ui-border: #59544e;
+	--ui-border-soft: #33312e;
+	--ui-focus-border: #c2b2ff;
+	--ui-accent: #7655f2;
+	--ui-accent-hover: #8768f7;
+	--ui-accent-ink: #fff5ed;
+	--ui-accent-border: #c2b2ff;
+	--ui-accent-track: color-mix(in srgb, var(--ui-accent) 16%, var(--ui-bg));
+	--ui-selected-bg: #2a1e54;
+	--ui-selected-border: #c2b2ff;
+	--ui-selected-card-border: #c2b2ff;
+	--ui-thumb-off: #d6c8ba;
+	--ui-danger: #e03c3c;
+	--ui-danger-border: #ff8a8a;
+	--ui-danger-bg: #331919;
+	--ui-success: #2ea043;
+	--ui-success-border: #7ee787;
+	--ui-success-bg: #162b1c;
+	--ui-ring: #c2b2ff;
+	--ui-border-width: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ui-theme *,
+	.ui-theme *::before,
+	.ui-theme *::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+}

@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+@source not '../lib/components/ui';
+@source not './ui';
 
 /* two pixel fonts. both are drawn on a 16px grid, so they're sharpest at 16, 32, 48 or 64px */
 @font-face {
