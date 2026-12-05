@@ -35,11 +35,18 @@ export { default as Popover } from './Popover.svelte';
 export { default as Progress } from './Progress.svelte';
 export { default as ProgressRing } from './ProgressRing.svelte';
 export { default as RadioGroup } from './RadioGroup.svelte';
+export { default as Rating } from './Rating.svelte';
 export { default as Receipt, type ReceiptLine } from './Receipt.svelte';
 export { default as Select } from './Select.svelte';
 export { default as Separator } from './Separator.svelte';
+export {
+	default as Sidebar,
+	type SidebarNavItem,
+	type SidebarSection
+} from './Sidebar.svelte';
 export { default as Skeleton } from './Skeleton.svelte';
 export { default as Slider } from './Slider.svelte';
+export { default as SplitButton } from './SplitButton.svelte';
 export { default as Sticker } from './Sticker.svelte';
 export {
 	HACKCLUB_STICKERS,
@@ -56,3 +63,4 @@ export { default as Timeline, type TimelineItem } from './Timeline.svelte';
 export { default as Toast } from './Toast.svelte';
 export { default as ToggleGroup } from './ToggleGroup.svelte';
 export { default as Tooltip } from './Tooltip.svelte';
+export { default as TreeView, type TreeNode } from './TreeView.svelte';

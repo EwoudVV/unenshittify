@@ -36,11 +36,14 @@
 		Progress,
 		ProgressRing,
 		RadioGroup,
+		Rating,
 		Receipt,
 		Select,
 		Separator,
+		Sidebar,
 		Skeleton,
 		Slider,
+		SplitButton,
 		Sticker,
 		HACKCLUB_STICKERS,
 		Switch,
@@ -51,7 +54,8 @@
 		Timeline,
 		Toast,
 		ToggleGroup,
-		Tooltip
+		Tooltip,
+		TreeView
 	} from '#lib/components/ui/index.ts';
 	import '#lib/components/ui/tokens.css';
 	import { getResponsiveCrumpledPaperUrl } from '#lib/paper.ts';
@@ -69,11 +73,14 @@
 		RADIO_OPTIONS,
 		RECEIPT_ITEMS,
 		SELECT_OPTIONS,
+		SIDEBAR_SECTIONS,
+		SPLIT_BUTTON_ITEMS,
 		TABLE_COLUMNS,
 		TABLE_ROWS,
 		TAB_ITEMS,
 		TIMELINE_ITEMS,
 		TOGGLE_OPTIONS,
+		TREE_NODES,
 		type ComponentId
 	} from '../catalog.ts';
 
@@ -169,7 +176,10 @@
 		'timeline',
 		'code-block',
 		'skeleton',
-		'empty-state'
+		'empty-state',
+		'rating',
+		'tree-view',
+		'sidebar'
 	]);
 	let iconCfg = $state({
 		name: 'sparkles' as PixelIconName,
@@ -727,6 +737,50 @@
 	});
 	let emptyClicks = $state(0);
 
+	let splitClicks = $state(0);
+	let splitLastAction = $state('none');
+	let splitCfg = $state({
+		label: 'Submit pitch',
+		variant: 'primary' as 'primary' | 'secondary' | 'accent' | 'danger',
+		size: 'md' as 'sm' | 'md' | 'lg',
+		placement: 'bottom-end' as 'bottom-start' | 'bottom-end',
+		torn: true,
+		loading: false,
+		disabled: false
+	});
+
+	let ratingVal = $state(4);
+	let ratingCfg = $state({
+		max: 5,
+		allowHalf: true,
+		icon: 'star' as PixelIconName,
+		size: 'md' as 'sm' | 'md' | 'lg',
+		label: 'Design polish',
+		showValue: true,
+		readonly: false,
+		disabled: false
+	});
+
+	let treeSelected = $state('Sidebar.svelte');
+	let treeExpanded = $state<string[]>(['src', 'src/ui']);
+	let treeCfg = $state({
+		compact: false,
+		guides: true,
+		paper: false
+	});
+
+	let sidebarActive = $state('pitches');
+	let sidebarCfg = $state({
+		brand: 'unenshittify',
+		brandSub: 'sheet nav',
+		offsetLeft: 20,
+		width: 244,
+		paper: true,
+		torn: true,
+		perforated: true,
+		footerNote: '100% recycled pixels'
+	});
+
 	const PALETTE_LIGHT_MAIN = [
 		{ name: 'purple', hex: '#2b0f54' },
 		{ name: 'pink', hex: '#ffbfea' },
@@ -1138,6 +1192,46 @@
 				dashed: true,
 				torn: false,
 				paper: false
+			};
+		} else if (activeId === 'split-button') {
+			splitClicks = 0;
+			splitLastAction = 'none';
+			splitCfg = {
+				label: 'Submit pitch',
+				variant: 'primary',
+				size: 'md',
+				placement: 'bottom-end',
+				torn: true,
+				loading: false,
+				disabled: false
+			};
+		} else if (activeId === 'rating') {
+			ratingVal = 4;
+			ratingCfg = {
+				max: 5,
+				allowHalf: true,
+				icon: 'star',
+				size: 'md',
+				label: 'Design polish',
+				showValue: true,
+				readonly: false,
+				disabled: false
+			};
+		} else if (activeId === 'tree-view') {
+			treeSelected = 'Sidebar.svelte';
+			treeExpanded = ['src', 'src/ui'];
+			treeCfg = { compact: false, guides: true, paper: false };
+		} else if (activeId === 'sidebar') {
+			sidebarActive = 'pitches';
+			sidebarCfg = {
+				brand: 'unenshittify',
+				brandSub: 'sheet nav',
+				offsetLeft: 20,
+				width: 244,
+				paper: true,
+				torn: true,
+				perforated: true,
+				footerNote: '100% recycled pixels'
 			};
 		}
 		setWobble(activeId, 'off');
@@ -1565,6 +1659,45 @@
 					['torn', emptyCfg.torn],
 					['paper', emptyCfg.paper]
 				])} />`;
+			case 'split-button':
+				return `<script lang="ts">\n\timport { SplitButton } from '#lib/components/ui/index.ts';\n\tconst items = [\n\t\t{ id: 'save-draft', label: 'Save as draft', icon: 'bookmark' },\n\t\t{ id: 'notify', label: 'Submit & notify', icon: 'send' }\n\t];\n<\/script>\n\n<SplitButton {items} ${attrs([
+					['label', splitCfg.label],
+					['icon', 'send'],
+					['variant', splitCfg.variant],
+					['size', splitCfg.size],
+					['placement', splitCfg.placement],
+					['torn', splitCfg.torn],
+					['loading', splitCfg.loading],
+					['disabled', splitCfg.disabled],
+					['wobble', wobbleAttr('split-button')]
+				])} />`;
+			case 'rating':
+				return `<script lang="ts">\n\timport { Rating } from '#lib/components/ui/index.ts';\n\tlet rating = $state(${ratingVal});\n<\/script>\n\n<Rating bind:value={rating} ${attrs([
+					['max', ratingCfg.max],
+					['allowHalf', ratingCfg.allowHalf],
+					['icon', ratingCfg.icon],
+					['size', ratingCfg.size],
+					['label', ratingCfg.label],
+					['showValue', ratingCfg.showValue],
+					['readonly', ratingCfg.readonly],
+					['disabled', ratingCfg.disabled]
+				])} />`;
+			case 'tree-view':
+				return `<script lang="ts">\n\timport { TreeView } from '#lib/components/ui/index.ts';\n\tlet selected = $state(${JSON.stringify(treeSelected)});\n\tlet expanded = $state(['src', 'src/ui']);\n<\/script>\n\n<TreeView {nodes} bind:selected bind:expanded ${attrs([
+					['compact', treeCfg.compact],
+					['guides', treeCfg.guides],
+					['paper', treeCfg.paper]
+				])} />`;
+			case 'sidebar':
+				return `<script lang="ts">\n\timport { Sidebar } from '#lib/components/ui/index.ts';\n\tlet activeId = $state(${JSON.stringify(sidebarActive)});\n<\/script>\n\n<Sidebar {sections} bind:activeId ${attrs([
+					['brand', sidebarCfg.brand],
+					['brandSub', sidebarCfg.brandSub],
+					['offsetLeft', sidebarCfg.offsetLeft],
+					['width', sidebarCfg.width],
+					['paper', sidebarCfg.paper],
+					['torn', sidebarCfg.torn],
+					['perforated', sidebarCfg.perforated]
+				])} floating />`;
 		}
 	});
 
@@ -3155,6 +3288,99 @@
 							/>
 						</div>
 					</article>
+
+					<article class="all-card">
+						<header>
+							<h3>Split Button</h3>
+							<div class="card-actions">
+								<button
+									type="button"
+									class="wobble-btn"
+									class:is-interact={getWobble('split-button') === 'interact'}
+									class:is-on={getWobble('split-button') === 'always'}
+									onclick={() => cycleWobble('split-button')}
+								>
+									{wobbleLabel('split-button')}
+								</button>
+								<button
+									type="button"
+									class="inspect-btn"
+									onclick={() => inspectComponent('split-button')}>Inspect →</button
+								>
+							</div>
+						</header>
+						<div class="all-demo row-wrap">
+							<SplitButton
+								label="Submit pitch"
+								icon="send"
+								items={SPLIT_BUTTON_ITEMS}
+								wobble={getWobble('split-button')}
+								onPrimaryClick={() => splitClicks++}
+								onSelect={(item) => (splitLastAction = item.id)}
+							/>
+						</div>
+					</article>
+
+					<article class="all-card">
+						<header>
+							<h3>Rating</h3>
+							<div class="card-actions">
+								<button
+									type="button"
+									class="inspect-btn"
+									onclick={() => inspectComponent('rating')}>Inspect →</button
+								>
+							</div>
+						</header>
+						<div class="all-demo row-wrap">
+							<Rating bind:value={ratingVal} allowHalf icon={ratingCfg.icon} />
+						</div>
+					</article>
+
+					<article class="all-card">
+						<header>
+							<h3>Tree View</h3>
+							<div class="card-actions">
+								<button
+									type="button"
+									class="inspect-btn"
+									onclick={() => inspectComponent('tree-view')}>Inspect →</button
+								>
+							</div>
+						</header>
+						<div class="all-demo">
+							<TreeView
+								nodes={TREE_NODES}
+								bind:selected={treeSelected}
+								bind:expanded={treeExpanded}
+								compact
+							/>
+						</div>
+					</article>
+
+					<article class="all-card">
+						<header>
+							<h3>Sidebar</h3>
+							<div class="card-actions">
+								<button
+									type="button"
+									class="inspect-btn"
+									onclick={() => inspectComponent('sidebar')}>Inspect →</button
+								>
+							</div>
+						</header>
+						<div class="all-demo">
+							<div class="sidebar-demo-canvas">
+								<Sidebar
+									sections={SIDEBAR_SECTIONS.slice(0, 2)}
+									bind:activeId={sidebarActive}
+									offsetLeft={16}
+									width={220}
+									footerNote=""
+								/>
+							</div>
+						</div>
+					</article>
 				</div>
 			{:else}
 				<!-- Single Component View -->
@@ -3934,6 +4160,59 @@
 											onAction={() => emptyClicks++}
 										/>
 									</div>
+								{:else if activeId === 'split-button'}
+									<SplitButton
+										label={splitCfg.label}
+										icon="send"
+										items={SPLIT_BUTTON_ITEMS}
+										variant={splitCfg.variant}
+										size={splitCfg.size}
+										placement={splitCfg.placement}
+										torn={splitCfg.torn}
+										loading={splitCfg.loading}
+										disabled={splitCfg.disabled}
+										wobble={getWobble('split-button')}
+										onPrimaryClick={() => splitClicks++}
+										onSelect={(item) => (splitLastAction = item.id)}
+									/>
+								{:else if activeId === 'rating'}
+									<Rating
+										bind:value={ratingVal}
+										max={ratingCfg.max}
+										allowHalf={ratingCfg.allowHalf}
+										icon={ratingCfg.icon}
+										size={ratingCfg.size}
+										label={ratingCfg.label}
+										showValue={ratingCfg.showValue}
+										readonly={ratingCfg.readonly}
+										disabled={ratingCfg.disabled}
+									/>
+								{:else if activeId === 'tree-view'}
+									<div class="demo-stack">
+										<TreeView
+											nodes={TREE_NODES}
+											bind:selected={treeSelected}
+											bind:expanded={treeExpanded}
+											compact={treeCfg.compact}
+											guides={treeCfg.guides}
+											paper={treeCfg.paper}
+										/>
+									</div>
+								{:else if activeId === 'sidebar'}
+									<div class="sidebar-demo-canvas is-full">
+										<Sidebar
+											sections={SIDEBAR_SECTIONS}
+											bind:activeId={sidebarActive}
+											brand={sidebarCfg.brand}
+											brandSub={sidebarCfg.brandSub}
+											offsetLeft={sidebarCfg.offsetLeft}
+											width={sidebarCfg.width}
+											paper={sidebarCfg.paper}
+											torn={sidebarCfg.torn}
+											perforated={sidebarCfg.perforated}
+											footerNote={sidebarCfg.footerNote}
+										/>
+									</div>
 								{/if}
 							</div>
 
@@ -4028,6 +4307,14 @@
 									state: <code>{skelRunning ? `loading (${skelCountdown.toFixed(1)}s)` : skelLoading ? 'loading' : 'revealed'}</code> · variant: <code>{skelCfg.variant}</code> · duration: <code>{skelCfg.durationSec.toFixed(1)}s</code>
 								{:else if activeId === 'empty-state'}
 									action clicks: <code>{emptyClicks}</code> · torn: <code>{emptyCfg.torn}</code>
+								{:else if activeId === 'split-button'}
+									primary clicks: <code>{splitClicks}</code> · menu: <code>{splitLastAction}</code>
+								{:else if activeId === 'rating'}
+									rating: <code>{ratingVal} / {ratingCfg.max}</code> · icon: <code>{ratingCfg.icon}</code>
+								{:else if activeId === 'tree-view'}
+									selected: <code>{treeSelected || 'none'}</code> · expanded: <code>{treeExpanded.length}</code>
+								{:else if activeId === 'sidebar'}
+									active: <code>{sidebarActive}</code> · offset: <code>{sidebarCfg.offsetLeft}px</code> · torn: <code>{sidebarCfg.torn}</code>
 								{/if}
 							</div>
 						</div>
@@ -4829,6 +5116,70 @@
 							<label class="ctrl-check"><input type="checkbox" bind:checked={emptyCfg.dashed} /> dashed</label>
 							<label class="ctrl-check"><input type="checkbox" bind:checked={emptyCfg.torn} /> torn</label>
 							<label class="ctrl-check"><input type="checkbox" bind:checked={emptyCfg.paper} /> paper</label>
+						{:else if activeId === 'split-button'}
+							<label class="ctrl"><span>Label</span><input type="text" bind:value={splitCfg.label} /></label>
+							<label class="ctrl">
+								<span>Variant</span>
+								<select bind:value={splitCfg.variant}>
+									<option value="primary">primary</option>
+									<option value="secondary">secondary</option>
+									<option value="accent">accent</option>
+									<option value="danger">danger</option>
+								</select>
+							</label>
+							<label class="ctrl">
+								<span>Size</span>
+								<select bind:value={splitCfg.size}>
+									<option value="sm">sm</option>
+									<option value="md">md</option>
+									<option value="lg">lg</option>
+								</select>
+							</label>
+							<label class="ctrl">
+								<span>Placement</span>
+								<select bind:value={splitCfg.placement}>
+									<option value="bottom-start">bottom-start</option>
+									<option value="bottom-end">bottom-end</option>
+								</select>
+							</label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={splitCfg.torn} /> torn menu</label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={splitCfg.loading} /> loading</label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={splitCfg.disabled} /> disabled</label>
+						{:else if activeId === 'rating'}
+							<label class="ctrl"><span>Label</span><input type="text" bind:value={ratingCfg.label} /></label>
+							<label class="ctrl">
+								<span>Icon</span>
+								<select bind:value={ratingCfg.icon}>
+									<option value="star">star</option>
+									<option value="heart">heart</option>
+									<option value="sparkles">sparkles</option>
+									<option value="zap">zap</option>
+								</select>
+							</label>
+							<label class="ctrl">
+								<span>Size</span>
+								<select bind:value={ratingCfg.size}>
+									<option value="sm">sm</option>
+									<option value="md">md</option>
+									<option value="lg">lg</option>
+								</select>
+							</label>
+							<label class="ctrl"><span>Max ({ratingCfg.max})</span><input type="range" min="3" max="8" step="1" bind:value={ratingCfg.max} /></label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={ratingCfg.allowHalf} /> half stars</label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={ratingCfg.showValue} /> show value</label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={ratingCfg.readonly} /> readonly</label>
+						{:else if activeId === 'tree-view'}
+							<label class="ctrl-check"><input type="checkbox" bind:checked={treeCfg.compact} /> compact</label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={treeCfg.guides} /> guide lines</label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={treeCfg.paper} /> paper</label>
+						{:else if activeId === 'sidebar'}
+							<label class="ctrl"><span>Brand</span><input type="text" bind:value={sidebarCfg.brand} /></label>
+							<label class="ctrl"><span>Subtitle</span><input type="text" bind:value={sidebarCfg.brandSub} /></label>
+							<label class="ctrl"><span>Offset left ({sidebarCfg.offsetLeft}px)</span><input type="range" min="8" max="48" step="2" bind:value={sidebarCfg.offsetLeft} /></label>
+							<label class="ctrl"><span>Width ({sidebarCfg.width}px)</span><input type="range" min="200" max="290" step="4" bind:value={sidebarCfg.width} /></label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={sidebarCfg.perforated} /> perforated squares</label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={sidebarCfg.torn} /> torn edges</label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={sidebarCfg.paper} /> crumpled paper</label>
 						{/if}
 
 						{#if supportsWobble(activeId)}
@@ -6402,6 +6753,27 @@
 		width: 100%;
 		accent-color: var(--ui-accent);
 		cursor: pointer;
+	}
+
+	.sidebar-demo-canvas {
+		width: 100%;
+		min-width: 0;
+		max-width: 100%;
+		box-sizing: border-box;
+		padding: 10px 8px 18px 0;
+		border-left: 2px dashed var(--ui-border-soft);
+		border-radius: 0 10px 10px 0;
+		background: color-mix(in srgb, var(--ui-bg) 72%, transparent);
+		display: flex;
+		align-items: flex-start;
+		overflow: visible;
+	}
+
+	.sidebar-demo-canvas.is-full {
+		padding: 18px 16px 26px 0;
+		border-radius: 10px;
+		border: 1.5px dashed var(--ui-border-soft);
+		border-left: 2.5px dashed var(--ui-border);
 	}
 
 	@media (max-width: 860px) {

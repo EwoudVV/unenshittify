@@ -41,7 +41,11 @@ export type ComponentId =
 	| 'avatar'
 	| 'sticker'
 	| 'skeleton'
-	| 'empty-state';
+	| 'empty-state'
+	| 'split-button'
+	| 'rating'
+	| 'tree-view'
+	| 'sidebar';
 
 export interface ComponentMeta {
 	id: ComponentId;
@@ -66,6 +70,13 @@ export const COMPONENTS: ComponentMeta[] = [
 		category: 'Actions',
 		description: 'Tactile action trigger with semantic variants, sizes, and loading feedback.',
 		notes: 'Supports primary, secondary, outline, ghost, and danger variants.'
+	},
+	{
+		id: 'split-button',
+		name: 'Split Button',
+		category: 'Actions',
+		description: 'Joined primary action button and dropdown menu trigger for secondary modes.',
+		notes: 'Shares Button variants and torn dropdown sheets with keyboard navigation.'
 	},
 	{
 		id: 'input',
@@ -137,6 +148,13 @@ export const COMPONENTS: ComponentMeta[] = [
 		category: 'Selection',
 		description: 'Segmented control with sliding pill drag animation in single mode and multi-paint.',
 		notes: 'Drag across or outside the tray smoothly; wobble animates the active inner pill.'
+	},
+	{
+		id: 'rating',
+		name: 'Rating',
+		category: 'Selection',
+		description: 'Interactive pixel-icon score bar supporting full steps, half steps, and keyboard nav.',
+		notes: 'Choose star, heart, or sparkles icons with optional live numeric score badge.'
 	},
 	{
 		id: 'slider',
@@ -296,6 +314,20 @@ export const COMPONENTS: ComponentMeta[] = [
 		category: 'Navigation & Layout',
 		description: 'Page switcher with sibling ellipsis collapsing, edge arrows, and wobble active button.',
 		notes: 'Binds active page cleanly and disables boundary arrows automatically.'
+	},
+	{
+		id: 'tree-view',
+		name: 'Tree View',
+		category: 'Navigation & Layout',
+		description: 'Collapsible recursive hierarchy with folder/file pixel icons, guide lines, and badges.',
+		notes: 'Supports ArrowLeft/Right expand/collapse, Enter selection, and compact density.'
+	},
+	{
+		id: 'sidebar',
+		name: 'Sidebar',
+		category: 'Navigation & Layout',
+		description: 'Floating perforated toilet-paper sheet sidebar offset from the screen edge.',
+		notes: 'Features dashed perforated tear seams between nav squares, paper texture, and torn top/bottom edges.'
 	},
 	{
 		id: 'table',
@@ -522,4 +554,76 @@ export const AVATAR_GROUP_ITEMS = [
 	{ name: 'Rowan', icon: 'code' as const, status: 'offline' as const },
 	{ name: 'Ada' },
 	{ name: 'Linus' }
+];
+
+export const SPLIT_BUTTON_ITEMS = [
+	{ id: 'save-draft', label: 'Save as draft', icon: 'bookmark' as const, shortcut: '⌘S' },
+	{ id: 'notify-slack', label: 'Submit & notify #unenshittify', icon: 'send' as const },
+	{ id: 'copy-link', label: 'Copy preview link', icon: 'copy' as const },
+	{ id: 'sep-1', separator: true },
+	{ id: 'discard', label: 'Discard pitch', icon: 'trash' as const, danger: true }
+];
+
+export const TREE_NODES = [
+	{
+		id: 'src',
+		label: 'src',
+		badge: '14',
+		children: [
+			{
+				id: 'src/ui',
+				label: 'components/ui',
+				children: [
+					{ id: 'Receipt.svelte', label: 'Receipt.svelte', icon: 'sparkles' as const, badge: 'ui' },
+					{ id: 'Sidebar.svelte', label: 'Sidebar.svelte', icon: 'bookmark' as const, badge: 'ui' },
+					{ id: 'Sticker.svelte', label: 'Sticker.svelte', icon: 'heart' as const, badge: 'ui' }
+				]
+			},
+			{
+				id: 'src/routes',
+				label: 'routes',
+				children: [
+					{ id: '+page.svelte', label: '+page.svelte', icon: 'code' as const },
+					{ id: '+layout.svelte', label: '+layout.svelte', icon: 'code' as const }
+				]
+			}
+		]
+	},
+	{
+		id: 'static',
+		label: 'static',
+		children: [
+			{ id: 'favicon.svg', label: 'favicon.svg' },
+			{ id: 'fonts', label: 'pixellari.ttf' }
+		]
+	},
+	{ id: 'package.json', label: 'package.json', icon: 'code' as const, badge: 'v2' }
+];
+
+export const SIDEBAR_SECTIONS = [
+	{
+		id: 'main',
+		title: 'Workspace',
+		items: [
+			{ id: 'overview', label: 'Overview', icon: 'home' as const },
+			{ id: 'pitches', label: 'Pitches', icon: 'sparkles' as const, badge: '4' },
+			{ id: 'ships', label: 'Shipped builds', icon: 'zap' as const, badge: '12' }
+		]
+	},
+	{
+		id: 'rolls',
+		title: 'ledger',
+		items: [
+			{ id: 'receipts', label: 'Receipts', icon: 'bookmark' as const },
+			{ id: 'alerts', label: 'Reviewer feed', icon: 'bell' as const, badge: '2' }
+		]
+	},
+	{
+		id: 'system',
+		title: 'System',
+		items: [
+			{ id: 'safety', label: 'Moderation', icon: 'shield' as const },
+			{ id: 'archived', label: 'Archived', icon: 'trash' as const, disabled: true }
+		]
+	}
 ];
