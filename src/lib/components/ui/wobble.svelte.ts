@@ -1,3 +1,5 @@
+import { prefersReducedMotion } from './motion.svelte.ts';
+
 export type WobbleMode = boolean | 'off' | 'interact' | 'always';
 
 /**
@@ -55,6 +57,7 @@ export function createWobbleState(getMode: () => WobbleMode) {
 
 	return {
 		get active() {
+			if (prefersReducedMotion()) return false;
 			const mode = getMode();
 			if (mode === true || mode === 'always') return true;
 			if (mode === 'interact') return pressing || typing;

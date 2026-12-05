@@ -2,6 +2,14 @@ import { Tween } from 'svelte/motion';
 import { cubicInOut, linear } from 'svelte/easing';
 import { untrack } from 'svelte';
 
+export function prefersReducedMotion(): boolean {
+	return (
+		typeof window !== 'undefined' &&
+		typeof window.matchMedia === 'function' &&
+		window.matchMedia('(prefers-reduced-motion: reduce)').matches
+	);
+}
+
 /**
  * Smoothly interpolates numeric progress values (such as 0..100 jumps) with cubic
  * ease-in-out while keeping tiny auto-increment ticks flowing continuously.
@@ -29,7 +37,9 @@ export function createSmoothedValue(
 
 		// Loop reset (e.g. 100 -> 0) gets a brisk ease; small auto ticks glide linearly at tick pace;
 		// sudden jumps get a smooth cubicInOut transition.
-		if (auto && delta <= 6) {
+		if (prefersReducedMotion()) {
+			void tween.set(next, { duration: 0 });
+		} else if (auto && delta <= 6) {
 			void tween.set(next, { duration: Math.max(40, tickMs), easing: linear });
 		} else {
 			const dur = Math.min(620, Math.max(260, 220 + delta * 3.5));

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Wobble from '#lib/components/Wobble.svelte';
-	import Icon from './Icon.svelte';
+	import SvgIcon from './SvgIcon.svelte';
+	import { ICON_MINUS, ICON_PLUS } from './builtin-icons.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	interface Props {
@@ -73,7 +74,7 @@
 			onclick={() => nudge(-step)}
 			aria-label="Decrease"
 		>
-			<Icon name="minus" size={16} />
+			<SvgIcon def={ICON_MINUS} size={16} />
 		</button>
 
 		<div class="ui-step-center">
@@ -108,7 +109,7 @@
 			onclick={() => nudge(step)}
 			aria-label="Increase"
 		>
-			<Icon name="plus" size={16} />
+			<SvgIcon def={ICON_PLUS} size={16} />
 		</button>
 	</div>
 
@@ -157,6 +158,11 @@
 	}
 	.ui-stepper-lg {
 		height: 52px;
+	}
+
+	.ui-stepper:has(:focus-visible):not(.is-disabled) {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: 4px;
 	}
 
 	.ui-stepper.is-invalid {

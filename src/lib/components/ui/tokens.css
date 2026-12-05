@@ -99,3 +99,14 @@
 	--ui-ring: #c2b2ff;
 	--ui-border-width: 3px;
 }
+
+@media (prefers-reduced-motion: reduce) {
+	.ui-theme *,
+	.ui-theme *::before,
+	.ui-theme *::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+}

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import Icon from './Icon.svelte';
+	import SvgIcon from './SvgIcon.svelte';
+	import { ICON_CLOSE } from './builtin-icons.ts';
+	import { focusTrap } from './focusTrap.ts';
 
 	interface Props {
 		open?: boolean;
@@ -52,6 +54,7 @@
 			aria-modal="true"
 			aria-label={title || 'Drawer'}
 			tabindex="-1"
+			use:focusTrap
 		>
 			{#if side === 'bottom'}
 				<div class="ui-drawer-handle" aria-hidden="true"></div>
@@ -63,7 +66,7 @@
 					{#if description}<p class="ui-drawer-desc">{description}</p>{/if}
 				</div>
 				<button type="button" class="ui-drawer-close" onclick={close} aria-label="Close drawer">
-					<Icon name="close" size={16} />
+					<SvgIcon def={ICON_CLOSE} size={16} />
 				</button>
 			</div>
 

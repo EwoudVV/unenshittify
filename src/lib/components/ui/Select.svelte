@@ -1,7 +1,8 @@
 <script lang="ts">
 	import Wobble from '#lib/components/Wobble.svelte';
 	import { outline } from '#lib/wobble.ts';
-	import Icon from './Icon.svelte';
+	import SvgIcon from './SvgIcon.svelte';
+	import { ICON_CHECK, ICON_CHEVRON_DOWN } from './builtin-icons.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	export interface SelectOption {
@@ -149,7 +150,7 @@
 				{selectedOption ? selectedOption.label : placeholder}
 			</span>
 			<span class="ui-chevron" aria-hidden="true">
-				<Icon name="chevron-down" size={16} />
+				<SvgIcon def={ICON_CHEVRON_DOWN} size={16} />
 			</span>
 		</button>
 
@@ -191,7 +192,7 @@
 								<span>{opt.label}</span>
 								{#if opt.value === value}
 									<span class="ui-check" aria-hidden="true">
-										<Icon name="check" size={14} />
+										<SvgIcon def={ICON_CHECK} size={14} />
 									</span>
 								{/if}
 							</button>
@@ -275,8 +276,12 @@
 	.ui-select-trigger:focus-visible {
 		--fill: var(--ui-surface, #ffffff);
 		--wobble-stroke: var(--ui-focus-border, var(--ui-border, #2b0f54));
-		outline: none;
 		box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent, #ffbfea) 40%, transparent);
+	}
+
+	.ui-select-trigger:focus-visible {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: 4px;
 	}
 
 	.ui-select-trigger.is-invalid {

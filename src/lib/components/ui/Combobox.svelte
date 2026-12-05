@@ -1,7 +1,8 @@
 <script lang="ts">
 	import Wobble from '#lib/components/Wobble.svelte';
 	import { outline } from '#lib/wobble.ts';
-	import Icon from './Icon.svelte';
+	import SvgIcon from './SvgIcon.svelte';
+	import { ICON_CHECK, ICON_CLOSE } from './builtin-icons.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	export interface ComboboxOption {
@@ -185,7 +186,7 @@
 								onclick={() => removeChip(val)}
 								aria-label="Remove {item ? item.label : val}"
 							>
-								<Icon name="close" size={13} />
+								<SvgIcon def={ICON_CLOSE} size={13} />
 							</button>
 						{/if}
 					</span>
@@ -218,7 +219,7 @@
 					onclick={clearValue}
 					aria-label="Clear selection"
 				>
-					<Icon name="close" size={14} />
+					<SvgIcon def={ICON_CLOSE} size={14} />
 				</button>
 			{/if}
 		</div>
@@ -264,7 +265,7 @@
 									<span>{opt.label}</span>
 									{#if isSelected(opt.value)}
 										<span class="ui-check" aria-hidden="true">
-											<Icon name="check" size={14} />
+											<SvgIcon def={ICON_CHECK} size={14} />
 										</span>
 									{/if}
 								</button>
@@ -324,6 +325,11 @@
 	.ui-combo-box:focus-within {
 		--wobble-stroke: var(--ui-focus-border, var(--ui-border, #2b0f54));
 		box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent, #ffbfea) 40%, transparent);
+	}
+
+	.ui-combo-box:has(:focus-visible):not(.is-disabled) {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: 4px;
 	}
 
 	.ui-combo-box.is-invalid {

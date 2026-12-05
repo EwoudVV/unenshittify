@@ -150,6 +150,11 @@
 		opacity: 0.55;
 	}
 
+	.ui-color-row:has(:focus-visible):not(.is-disabled) {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: 4px;
+	}
+
 	.ui-swatch-trigger {
 		position: relative;
 		width: 28px;

@@ -2,7 +2,9 @@
 	import Wobble from '#lib/components/Wobble.svelte';
 	import { outline } from '#lib/wobble.ts';
 	import type { Snippet } from 'svelte';
-	import Icon from './Icon.svelte';
+	import SvgIcon from './SvgIcon.svelte';
+	import { ICON_CLOSE } from './builtin-icons.ts';
+	import { focusTrap } from './focusTrap.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	interface Props {
@@ -72,6 +74,7 @@
 			aria-modal="true"
 			aria-label={title || 'Dialog'}
 			tabindex="-1"
+			use:focusTrap
 			bind:clientWidth={panelW}
 			bind:clientHeight={panelH}
 			onpointerdown={wob.onpointerdown}
@@ -100,7 +103,7 @@
 					{#if description}<p class="ui-dialog-desc">{description}</p>{/if}
 				</div>
 				<button type="button" class="ui-dialog-close" onclick={close} aria-label="Close dialog">
-					<Icon name="close" size={16} />
+					<SvgIcon def={ICON_CLOSE} size={16} />
 				</button>
 			</div>
 

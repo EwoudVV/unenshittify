@@ -143,6 +143,11 @@
 		box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent, #ffbfea) 40%, transparent);
 	}
 
+	.ui-textarea-box:has(:focus-visible):not(.is-disabled) {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: 4px;
+	}
+
 	.ui-textarea-box.is-invalid {
 		--fill: var(--ui-danger-bg, #fff0f0);
 		--wobble-stroke: var(--ui-danger, #c62828);

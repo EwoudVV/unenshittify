@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Wobble from '#lib/components/Wobble.svelte';
-	import Icon from './Icon.svelte';
+	import SvgIcon from './SvgIcon.svelte';
+	import { ICON_CLOSE } from './builtin-icons.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	interface Props {
@@ -86,7 +87,7 @@
 						onclick={() => removeAt(i)}
 						aria-label="Remove {tag}"
 					>
-						<Icon name="close" size={13} />
+						<SvgIcon def={ICON_CLOSE} size={13} />
 					</button>
 				{/if}
 			</span>
@@ -148,6 +149,11 @@
 		--fill: var(--ui-surface, #ffffff);
 		--wobble-stroke: var(--ui-focus-border, var(--ui-border, #2b0f54));
 		box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent, #ffbfea) 40%, transparent);
+	}
+
+	.ui-tag-box:has(:focus-visible):not(.is-disabled) {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: 4px;
 	}
 
 	.ui-tag-box.is-invalid {
