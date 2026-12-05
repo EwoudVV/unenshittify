@@ -1,5 +1,6 @@
 <script lang="ts">
 	import './layout.css';
+	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -22,7 +23,9 @@
 		type="font/ttf"
 		crossorigin="anonymous"
 	/>
-	<meta name="theme-color" content="#ffbfea" />
+	{#if !page.url.pathname.startsWith('/ui')}
+		<meta name="theme-color" content="#ffbfea" />
+	{/if}
 </svelte:head>
 
 {@render children()}
