@@ -1,91 +1,78 @@
-# submissions on the site
+# submissions
 
-for nilu and httperry. this is what the shipping part of the platform has to do for season 1. build it with the ui kit (pr 4). ask duck if something's unclear.
+ok so this is how submissions should work on the site. build it with httperry's ui kit. if something doesnt make sense just ask me
 
-**short version:** people sign in with hack club auth, add a project, and ship it from the site. reviewers review on the site. approved ships turn into rolls and get sent to hq's airtable so they count.
+## logging in
 
-## sign in
+people log in with hack club auth. ask for openid, profile, email, name, slack_id and verification_status. verification_status tells you if theyre ysws eligible (13-18 and id verified). only eligible people can ship, anyone can look around
 
-- hack club auth (oauth). scopes: `openid profile email name slack_id verification_status`
-- `verification_status` tells us if someone is `ysws_eligible` (13 to 18, id checked). only eligible people can ship. anyone can look around
-- birthday and address only come from hca once hq makes our app official (sophia's been asked). until then, ask for them on the site the first time someone ships, not at sign up
-- link hackatime with hackatime oauth so we can read hours per project (half life does it like this: `GET /api/v1/users/:id/stats`)
+hq also needs their birthday and address, but hca only gives us those once hq makes our app official. i asked sophia. until then just ask for them the first time someone ships
+
+they should link hackatime too (hackatime oauth) so we can get hours per project. half life does it with GET /api/v1/users/:id/stats if you want to see how
 
 ## pages
 
-- `/projects`: your projects and where each one is at
-- `/projects/new`: add a project
-- `/projects/[id]`: the project, its ships, review notes, and the ship button
-- `/review`: the queue, for team members with the `reviewer` or `admin` role (the `team_members` table already has these roles)
-- `/review/[ship]`: one ship with the review form
-- the shop comes later, in its own spec
+- /projects: your projects
+- /projects/new: add one
+- /projects/[id]: the project, its ships, review notes and the ship button
+- /review: the review queue, only for people with the reviewer or admin role in team_members
+- /review/[ship]: reviewing one ship
 
-## a project
+the shop comes later, alex and i will figure that one out
 
-- name
-- software or hardware
-- what it replaces
-- what got worse, with a source link (article, changelog)
-- repo link. public, with an open source license (osi for software, cern-ohl or similar for hardware)
-- a one or two line description
+## projects
 
-## a ship
+a project has a name, software or hardware, what it replaces, what got worse (with a link to an article or changelog about it), the repo link and a short description. the repo has to be public with an open source license
 
-every time someone submits, that's a new ship on the same project.
+## shipping
 
-- demo: a live link for web apps, a release for apps and tools, or a video. hardware: photos or a video of it working
-- at least one screenshot (an image, not a gif or video. hq needs one)
-- software: the hackatime project name(s). we read the hours, they don't type them. only hours from launch day on count
-- hardware: their journal link
-- hardware only: which stage it is, design review or final ship. design review also asks for the bom total in $
-- "i used ai" checkbox, and what for (required when ticked)
-- anything else (optional)
-- an update to an already approved project is a new ship, and only the hours since the last approved ship count
+every time someone ships its a new ship on the same project. a ship has:
+
+- a demo. live link, release or video. for hardware photos or a video of it working
+- at least one screenshot. has to be an image, hq doesnt take gifs or videos
+- for software their hackatime project name(s). dont let them type their hours, we read them. only hours after launch count
+- for hardware their journal link, and if its the design review or the final ship. the design review also needs the bom total in $
+- the ai checkbox and what they used it for
+- an optional "anything else" box
+
+if they ship an update to something thats already approved, only the hours since the last approved ship count
 
 ## reviewing
 
-- status: `pending`, then `approved`, `approved_hours_cut`, `sent_back` or `rejected`
-- sent back means they fix it and ship again (new ship, same project)
-- the reviewer fills in: approved hours, tier (1 to 4), notes to the person (required for anything but a plain approve), and a fraud flag
-- rolls = approved hours × the tier rate. tier 1 is 4.5, tier 2 is 5, tier 3 is 6.5, tier 4 is 7.5
-- hackatime already counts ai coding time as 1/3. reviewers can cut more for mostly-ai projects
-- reviews should happen within 3 days, so show how old each ship is in the queue, oldest first
-- if someone disagrees with a review, a different team member takes a second look and that answer is final. a "second look" flag on the ship is enough
-- when a ship is reviewed, wipey dms the person the result and the notes
+a ship starts as pending, then its approved, approved with hours cut, sent back or rejected. sent back just means they fix it and ship again
+
+the reviewer puts in the approved hours, the tier (1-4), notes for the person (needed unless its a plain approve) and can flag fraud
+
+rolls are approved hours times the tier rate. tier 1 is 4.5, tier 2 is 5, tier 3 is 6.5, tier 4 is 7.5. hackatime already counts ai time as 1/3 so you dont have to do anything for that, reviewers can still cut more if its mostly ai
+
+we said reviews happen within 3 days, so sort the queue oldest first and show how old each one is. if someone disagrees with a review someone else looks at it and thats final, a "second look" flag is enough for that. when a review is done wipey should dm them the result and the notes
 
 ## hardware
 
-- design review approved: the design hours earn rolls, and parts money = whichever is smaller, those rolls or the bom total. alex sends it as an hcb grant. the rest stays as rolls
-- final ship: build hours earn rolls like any other ship
-- funded but never shipped: nothing happens
+when the design review gets approved the design hours turn into rolls, and they get parts money for whichever is smaller, their rolls or their bom total. alex sends it as an hcb grant and the rest stays as rolls. if they get the money and never finish nothing happens. the final ship works like any other ship
 
 ## rolls
 
-- keep a ledger table (user, amount, reason, ship id) instead of just a balance, so every roll can be traced
-- the shop spends from it later (prices in rolls, maybe regional pricing)
+pls keep a ledger (who, how much, why, which ship) and not just one number per person, so we can always see where rolls came from. the shop spends from it later
 
-## sending approved ships to hq
+## sending stuff to hq
 
-hq counts projects in its unified ysws db. we never write there directly, we write to our own airtable base and hq's automation copies it over.
+hq counts projects in the unified ysws db but we dont write to it ourselves. sophia makes us an airtable base from hq's template (asked her already). when a ship gets approved we add a row to the "YSWS Project Submission" table, then someone else on the team checks it and ticks "Automation - Submit to Unified YSWS" and hq copies it over. they spot check rows and fine programs for bad ones so it has to be right
 
-- sophia makes our base from hq's ysws template and gives us an api key (asked her already)
-- on approval, upsert one row into the `YSWS Project Submission` table with: `Code URL` (repo), `Playable URL` (demo), `First Name`, `Last Name`, `Email`, `Description`, `Screenshot` (as `[{url}]`), `Address (Line 1)`, `Address (Line 2)`, `City`, `State / Province`, `Country`, `ZIP / Postal Code`, `Birthday`, `GitHub Username`, `Optional - Override Hours Spent` (approved hours), and the justification (hackatime project names and dates, their hackatime id, and how the ai time was counted)
-- updates get a new row with only the new hours
-- a second team member checks each row and ticks `Automation - Submit to Unified YSWS`. hq spot-checks rows and fines programs for bad ones
-- store the airtable record id on the ship
-- hours can only count for one ysws. forge reads unified with a read-only token to catch repos already shipped somewhere else, which is its biggest source of fines. worth doing the same before approving
-- good how-to: https://github.com/hackclub/battletown/blob/main/docs/unified-airtable-setup.md and hq's rules: https://hackclub.gitbook.io/ysws-project-submission-guidelines
+what goes in the row: Code URL, Playable URL, First Name, Last Name, Email, Description, Screenshot, Address (Line 1), Address (Line 2), City, State / Province, Country, ZIP / Postal Code, Birthday, GitHub Username, Optional - Override Hours Spent, and the hours justification (hackatime project names and dates, their hackatime id, and how the ai time was counted)
 
-## database, roughly
+updates get their own row with only the new hours. save the airtable record id on the ship
 
-- `users`: hca id, slack id, name, email, eligible, github username, hackatime id, and birthday and address once we have them
-- `projects`
-- `ships`
-- `rolls_ledger`
-- reuse `team_members` for reviewer access
+hours can only count for one ysws, so before approving check the repo isnt already in unified. forge does that with a read only token bc its where most of their fines came from
 
-## not in season 1
+battletown wrote a good guide for the airtable part: https://github.com/hackclub/battletown/blob/main/docs/unified-airtable-setup.md
 
-- teams (every project is solo anyway)
-- the shop (own spec, with alex)
-- a public gallery of shipped projects (maybe later)
+hq's rules: https://hackclub.gitbook.io/ysws-project-submission-guidelines
+
+## database
+
+something like users, projects, ships and rolls_ledger. reuse team_members for who can review
+
+## not for season 1
+
+teams (everythings solo anyway), the shop, and a public gallery of projects
