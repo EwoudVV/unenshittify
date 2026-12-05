@@ -16,6 +16,10 @@ export interface Shape {
 	tear: number;
 	/** which edges are torn when tear > 0 (defaults to ['bottom']) */
 	tearEdges?: readonly TornEdge[];
+	/** optional y-coordinate for left & right semicircular receipt perforation notches */
+	notchY?: number;
+	/** radius of side notches in px (defaults to 7) */
+	notchRadius?: number;
 }
 
 type Point = [x: number, y: number];
@@ -137,6 +141,11 @@ export function outline(width: number, height: number, seed: number, frame: numb
 	const blAfter: Point = leftPts ? leftPts[0] : roundBL ? j([0, h - r]) : bottomPts ? bottomPts[bottomPts.length - 1] : [0, h];
 	const tlBefore: Point = leftPts ? leftPts[leftPts.length - 1] : roundTL ? j([0, r]) : topPts ? topPts[0] : [0, 0];
 
+	const nr = Math.max(4, shape.notchRadius ?? 7);
+	const ny = shape.notchY;
+	const canNotchRight = !rightPts && typeof ny === 'number' && ny > r + nr + 6 && ny < h - r - nr - 6;
+	const canNotchLeft = !leftPts && typeof ny === 'number' && ny > r + nr + 6 && ny < h - r - nr - 6;
+
 	const drawEdge = (pts: Point[] | null, start: Point, end: Point) =>
 		pts ? pts.slice(1).map((p) => `L${xy(p)}`).join('') : traceEdge(start, end);
 
@@ -145,7 +154,13 @@ export function outline(width: number, height: number, seed: number, frame: numb
 
 	if (roundTR) path += `Q${xy(j([w, 0]))} ${xy(trAfter)}`;
 	else if (edges.has('top') && edges.has('right')) path += `L${xy(trAfter)}`;
-	path += drawEdge(rightPts, trAfter, brBefore);
+	if (canNotchRight && typeof ny === 'number') {
+		const topN: Point = [w, ny - nr];
+		const botN: Point = [w, ny + nr];
+		path += traceEdge(trAfter, topN) + `A${nr} ${nr} 0 0 0 ${xy(botN)}` + traceEdge(botN, brBefore);
+	} else {
+		path += drawEdge(rightPts, trAfter, brBefore);
+	}
 
 	if (roundBR) path += `Q${xy(j([w, h]))} ${xy(brAfter)}`;
 	else if (edges.has('right') && edges.has('bottom')) path += `L${xy(brAfter)}`;
@@ -153,7 +168,13 @@ export function outline(width: number, height: number, seed: number, frame: numb
 
 	if (roundBL) path += `Q${xy(j([0, h]))} ${xy(blAfter)}`;
 	else if (edges.has('bottom') && edges.has('left')) path += `L${xy(blAfter)}`;
-	path += drawEdge(leftPts, blAfter, tlBefore);
+	if (canNotchLeft && typeof ny === 'number') {
+		const botN: Point = [0, ny + nr];
+		const topN: Point = [0, ny - nr];
+		path += traceEdge(blAfter, botN) + `A${nr} ${nr} 0 0 0 ${xy(topN)}` + traceEdge(topN, tlBefore);
+	} else {
+		path += drawEdge(leftPts, blAfter, tlBefore);
+	}
 
 	if (roundTL) path += `Q${xy(j([0, 0]))} ${xy(tlAfter)}`;
 
