@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Wobble from '#lib/components/Wobble.svelte';
-	import Icon from './Icon.svelte';
+	import SvgIcon from './SvgIcon.svelte';
+	import { ICON_CHEVRON_DOWN } from './builtin-icons.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	export interface AccordionItem {
@@ -64,7 +65,7 @@
 			>
 				<span class="ui-acc-title">{item.title}</span>
 				<span class="ui-acc-chev" aria-hidden="true">
-					<Icon name="chevron-down" size={16} />
+					<SvgIcon def={ICON_CHEVRON_DOWN} size={16} />
 				</span>
 			</button>
 

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { outline } from '#lib/wobble.ts';
-	import Icon from './Icon.svelte';
+	import SvgIcon from './SvgIcon.svelte';
+	import { ICON_CHECK, ICON_COPY } from './builtin-icons.ts';
 
 	interface Props {
 		code: string;
@@ -75,7 +76,7 @@
 			{#if language}<span class="ui-code-lang">{language}</span>{/if}
 		</div>
 		<button type="button" class="ui-code-copy" onclick={copyCode}>
-			<Icon name={copied ? 'check' : 'copy'} size={14} />
+			<SvgIcon def={copied ? ICON_CHECK : ICON_COPY} size={14} />
 			<span>{copied ? 'Copied' : 'Copy'}</span>
 		</button>
 	</header>

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Wobble from '#lib/components/Wobble.svelte';
-	import Icon from './Icon.svelte';
+	import SvgIcon from './SvgIcon.svelte';
+	import { ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT } from './builtin-icons.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	interface Props {
@@ -63,7 +64,7 @@
 			}}
 			aria-label="Previous page"
 		>
-			<Icon name="chevron-left" size={16} />
+			<SvgIcon def={ICON_CHEVRON_LEFT} size={16} />
 		</button>
 	{/if}
 
@@ -103,7 +104,7 @@
 			}}
 			aria-label="Next page"
 		>
-			<Icon name="chevron-right" size={16} />
+			<SvgIcon def={ICON_CHEVRON_RIGHT} size={16} />
 		</button>
 	{/if}
 </nav>

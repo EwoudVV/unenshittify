@@ -1,7 +1,8 @@
 <script lang="ts">
 	import Wobble from '#lib/components/Wobble.svelte';
 	import type { Snippet } from 'svelte';
-	import Icon from './Icon.svelte';
+	import SvgIcon from './SvgIcon.svelte';
+	import { ICON_CLOSE } from './builtin-icons.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	interface Props {
@@ -60,7 +61,7 @@
 				onclick={dismiss}
 				aria-label="Dismiss notice"
 			>
-				<Icon name="close" size={14} />
+				<SvgIcon def={ICON_CLOSE} size={14} />
 			</button>
 		{/if}
 	</div>

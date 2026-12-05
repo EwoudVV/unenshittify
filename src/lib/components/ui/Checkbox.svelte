@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Wobble from '#lib/components/Wobble.svelte';
-	import Icon from './Icon.svelte';
+	import SvgIcon from './SvgIcon.svelte';
+	import { ICON_CHECK, ICON_MINUS } from './builtin-icons.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	interface Props {
@@ -73,9 +74,9 @@
 					<Wobble radius={7} jitter={wobble === 'interact' ? 0.85 : 0.6} />
 				{/if}
 				{#if indeterminate}
-					<Icon name="minus" size={15} />
+					<SvgIcon def={ICON_MINUS} size={15} />
 				{:else if checked}
-					<Icon name="check" size={15} />
+					<SvgIcon def={ICON_CHECK} size={15} />
 				{/if}
 			</span>
 		</span>

@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { getResponsiveCrumpledPaperUrl } from '#lib/paper.ts';
 	import { outline, type TornEdge } from '#lib/wobble.ts';
-	import Icon from './Icon.svelte';
+	import SvgIcon from './SvgIcon.svelte';
+	import { ICON_CHEVRON_DOWN, ICON_CHEVRON_UP } from './builtin-icons.ts';
 
 	export interface TableColumn {
 		key: string;
@@ -147,8 +148,8 @@
 										onclick={() => toggleSort(col)}
 									>
 										<span>{col.label}</span>
-										<Icon
-											name={isSorted && sortDir === 'desc' ? 'chevron-up' : 'chevron-down'}
+										<SvgIcon
+											def={isSorted && sortDir === 'desc' ? ICON_CHEVRON_UP : ICON_CHEVRON_DOWN}
 											size={13}
 										/>
 									</button>
