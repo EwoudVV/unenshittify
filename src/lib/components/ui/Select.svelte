@@ -1,0 +1,409 @@
+<script lang="ts">
+	import Wobble from '#lib/components/Wobble.svelte';
+	import { outline } from '#lib/wobble.ts';
+	import Icon from './Icon.svelte';
+	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
+
+	export interface SelectOption {
+		value: string;
+		label: string;
+		disabled?: boolean;
+	}
+
+	interface Props {
+		value?: string;
+		options: SelectOption[];
+		placeholder?: string;
+		label?: string;
+		hint?: string;
+		error?: string;
+		size?: 'sm' | 'md' | 'lg';
+		disabled?: boolean;
+		required?: boolean;
+		wobble?: WobbleMode;
+		id?: string;
+		class?: string;
+	}
+
+	let {
+		value = $bindable(''),
+		options,
+		placeholder = 'Select an option...',
+		label = '',
+		hint = '',
+		error = '',
+		size = 'md',
+		disabled = false,
+		required = false,
+		wobble = 'off',
+		id: customId,
+		class: className = ''
+	}: Props = $props();
+
+	const autoId = $props.id();
+	const selectId = $derived(customId ?? autoId);
+
+	let open = $state(false);
+	let highlighted = $state(-1);
+	let rootEl: HTMLDivElement | undefined = $state();
+	let menuW = $state(0);
+	let menuH = $state(0);
+	const wob = createWobbleState(() => wobble);
+
+	const selectedOption = $derived(options.find((o) => o.value === value));
+	const tearPath = $derived(
+		menuW && menuH ? outline(menuW, menuH, 42, 0, { jitter: 0, radius: 10, tear: 14 }) : ''
+	);
+
+	function toggle() {
+		if (disabled) return;
+		open = !open;
+		if (open) {
+			const idx = options.findIndex((o) => o.value === value && !o.disabled);
+			highlighted = idx >= 0 ? idx : options.findIndex((o) => !o.disabled);
+		}
+	}
+
+	function choose(opt: SelectOption) {
+		if (opt.disabled) return;
+		value = opt.value;
+		open = false;
+	}
+
+	function onKeyDown(e: KeyboardEvent) {
+		if (disabled) return;
+		if (e.key === 'Escape') {
+			open = false;
+			return;
+		}
+		if (e.key === 'Enter' || e.key === ' ') {
+			e.preventDefault();
+			wob.onkeydown(true);
+			if (!open) {
+				toggle();
+			} else if (highlighted >= 0 && options[highlighted] && !options[highlighted].disabled) {
+				choose(options[highlighted]);
+			}
+			return;
+		}
+		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+			e.preventDefault();
+			wob.onkeydown(false);
+			if (!open) {
+				toggle();
+				return;
+			}
+			const dir = e.key === 'ArrowDown' ? 1 : -1;
+			let next = highlighted;
+			for (let i = 0; i < options.length; i++) {
+				next = (next + dir + options.length) % options.length;
+				if (!options[next].disabled) {
+					highlighted = next;
+					break;
+				}
+			}
+		}
+	}
+
+	$effect(() => {
+		if (!open) return;
+		const onDocClick = (e: MouseEvent) => {
+			if (rootEl && !rootEl.contains(e.target as Node)) open = false;
+		};
+		document.addEventListener('mousedown', onDocClick);
+		return () => document.removeEventListener('mousedown', onDocClick);
+	});
+</script>
+
+<div class="ui-field {className}" bind:this={rootEl}>
+	{#if label}
+		<label class="ui-label" for={selectId}>
+			{label}
+			{#if required}<span class="ui-req" aria-hidden="true">*</span>{/if}
+		</label>
+	{/if}
+
+	<div class="ui-select-wrap">
+		<button
+			id={selectId}
+			type="button"
+			role="combobox"
+			aria-expanded={open}
+			aria-haspopup="listbox"
+			aria-controls="{selectId}-listbox"
+			aria-invalid={error ? 'true' : undefined}
+			{disabled}
+			class="ui-select-trigger ui-select-{size}"
+			class:is-invalid={Boolean(error)}
+			class:is-open={open}
+			class:has-wobble={wob.active}
+			onpointerdown={wob.onpointerdown}
+			onclick={toggle}
+			onkeydown={onKeyDown}
+			onkeyup={wob.onkeyup}
+		>
+			{#if wob.active}
+				<Wobble radius={10} jitter={wobble === 'interact' ? 1.0 : 0.75} />
+			{/if}
+			<span class="ui-select-text" class:is-placeholder={!selectedOption}>
+				{selectedOption ? selectedOption.label : placeholder}
+			</span>
+			<span class="ui-chevron" aria-hidden="true">
+				<Icon name="chevron-down" size={16} />
+			</span>
+		</button>
+
+		{#if open}
+			<!-- Static torn-bottom toilet paper sheet (no wobble animation, no dashed perforation) -->
+			<div
+				class="ui-tp-sheet"
+				class:drawn={Boolean(tearPath)}
+				bind:clientWidth={menuW}
+				bind:clientHeight={menuH}
+			>
+				{#if tearPath}
+					<svg
+						class="ui-tp-outline"
+						width={menuW}
+						height={menuH}
+						viewBox="0 0 {menuW} {menuH}"
+						aria-hidden="true"
+					>
+						<path d={tearPath} />
+					</svg>
+				{/if}
+				<ul id="{selectId}-listbox" class="ui-listbox" role="listbox" tabindex="-1">
+					{#each options as opt, i (opt.value)}
+						<li role="none">
+							<button
+								type="button"
+								role="option"
+								aria-selected={opt.value === value}
+								disabled={opt.disabled}
+								class="ui-option"
+								class:is-selected={opt.value === value}
+								class:is-highlighted={i === highlighted}
+								onmouseenter={() => {
+									if (!opt.disabled) highlighted = i;
+								}}
+								onclick={() => choose(opt)}
+							>
+								<span>{opt.label}</span>
+								{#if opt.value === value}
+									<span class="ui-check" aria-hidden="true">
+										<Icon name="check" size={14} />
+									</span>
+								{/if}
+							</button>
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
+	</div>
+
+	{#if error}
+		<p class="ui-msg ui-msg-error" role="alert">{error}</p>
+	{:else if hint}
+		<p class="ui-msg ui-msg-hint">{hint}</p>
+	{/if}
+</div>
+
+<style>
+	.ui-field {
+		display: grid;
+		gap: 6px;
+		width: 100%;
+		font-family: var(--ui-font, inherit);
+	}
+
+	.ui-label {
+		font-size: 0.9rem;
+		font-weight: 600;
+		color: var(--ui-ink, #2b0f54);
+	}
+
+	.ui-req {
+		color: var(--ui-danger, #c62828);
+	}
+
+	.ui-select-wrap {
+		position: relative;
+	}
+
+	.ui-select-trigger {
+		position: relative;
+		isolation: isolate;
+		--fill: var(--ui-surface-muted, #f1e6dc);
+		--wobble-stroke: var(--ui-border, #2b0f54);
+		--line: var(--ui-border-width, 2px);
+		--wobble-inset: calc(-0.5 * var(--ui-border-width, 2px));
+		width: 100%;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 0 12px;
+		background: var(--fill);
+		color: var(--ui-ink, #2b0f54);
+		border: var(--ui-border-width, 2px) solid var(--wobble-stroke);
+		border-radius: var(--ui-radius, 10px);
+		background-clip: padding-box;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+		transition:
+			background-color 0.15s ease,
+			border-color 0.15s ease,
+			box-shadow 0.15s ease;
+	}
+
+	.ui-select-sm {
+		height: 36px;
+		font-size: 0.875rem;
+	}
+	.ui-select-md {
+		height: 44px;
+		font-size: 1rem;
+	}
+	.ui-select-lg {
+		height: 52px;
+		font-size: 1.075rem;
+	}
+
+	.ui-select-trigger.is-open,
+	.ui-select-trigger:focus-visible {
+		--fill: var(--ui-surface, #ffffff);
+		--wobble-stroke: var(--ui-focus-border, var(--ui-border, #2b0f54));
+		outline: none;
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent, #ffbfea) 40%, transparent);
+	}
+
+	.ui-select-trigger.is-invalid {
+		--fill: var(--ui-danger-bg, #fff0f0);
+		--wobble-stroke: var(--ui-danger, #c62828);
+	}
+
+	.ui-select-trigger.has-wobble {
+		background: transparent;
+		border-color: transparent;
+	}
+
+	.ui-select-trigger:disabled {
+		opacity: 0.55;
+		cursor: not-allowed;
+	}
+
+	.ui-select-text {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.ui-select-text.is-placeholder {
+		color: var(--ui-muted, #6b4718);
+	}
+
+	.ui-chevron {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 16px;
+		height: 16px;
+		flex: none;
+		transition: transform 0.15s ease;
+	}
+
+	.ui-select-trigger.is-open .ui-chevron {
+		transform: rotate(180deg);
+	}
+
+	.ui-tp-sheet {
+		position: absolute;
+		top: calc(100% + 6px);
+		left: 0;
+		right: 0;
+		z-index: 40;
+		isolation: isolate;
+		padding: 5px 5px 19px;
+		background: var(--ui-surface, #ffffff);
+		border: var(--ui-border-width, 2px) solid var(--ui-border, #2b0f54);
+		border-radius: var(--ui-radius, 10px);
+		filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.2));
+	}
+
+	.ui-tp-sheet.drawn {
+		background: none;
+		border-color: transparent;
+	}
+
+	.ui-tp-outline {
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		pointer-events: none;
+		overflow: visible;
+	}
+
+	.ui-tp-outline path {
+		fill: var(--ui-surface, #ffffff);
+		stroke: var(--ui-border, #2b0f54);
+		stroke-width: var(--ui-border-width, 2px);
+		stroke-linejoin: round;
+	}
+
+	.ui-listbox {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		max-height: 220px;
+		overflow-y: auto;
+	}
+
+	.ui-option {
+		width: 100%;
+		border: 0;
+		background: transparent;
+		color: var(--ui-ink, #2b0f54);
+		font: inherit;
+		text-align: left;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 8px 10px;
+		border-radius: var(--ui-radius-sm, 7px);
+		font-size: 0.95rem;
+		cursor: pointer;
+	}
+
+	.ui-option.is-highlighted {
+		background: var(--ui-surface-muted, #f1e6dc);
+	}
+
+	.ui-option.is-selected {
+		background: var(--ui-accent, #ffbfea);
+		color: var(--ui-accent-ink, #2b0f54);
+		font-weight: 600;
+	}
+
+	.ui-option:disabled {
+		opacity: 0.45;
+		cursor: not-allowed;
+	}
+
+	.ui-check {
+		font-weight: 700;
+	}
+
+	.ui-msg {
+		margin: 0;
+		font-size: 0.82rem;
+	}
+	.ui-msg-hint {
+		color: var(--ui-muted, #6b4718);
+	}
+	.ui-msg-error {
+		color: var(--ui-danger, #c62828);
+		font-weight: 600;
+	}
+</style>

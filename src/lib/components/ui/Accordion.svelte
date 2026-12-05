@@ -1,0 +1,177 @@
+<script lang="ts">
+	import Wobble from '#lib/components/Wobble.svelte';
+	import Icon from './Icon.svelte';
+	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
+
+	export interface AccordionItem {
+		value: string;
+		title: string;
+		content: string;
+		disabled?: boolean;
+	}
+
+	interface Props {
+		items: AccordionItem[];
+		value?: string | string[];
+		multiple?: boolean;
+		wobble?: WobbleMode;
+		class?: string;
+	}
+
+	let {
+		items,
+		value = $bindable<string | string[]>(''),
+		multiple = false,
+		wobble = 'off',
+		class: className = ''
+	}: Props = $props();
+
+	const wob = createWobbleState(() => wobble);
+
+	function isOpen(val: string): boolean {
+		return Array.isArray(value) ? value.includes(val) : value === val;
+	}
+
+	function toggle(item: AccordionItem) {
+		if (item.disabled) return;
+		if (multiple) {
+			const cur = Array.isArray(value) ? value : value ? [value] : [];
+			value = cur.includes(item.value) ? cur.filter((v) => v !== item.value) : [...cur, item.value];
+		} else {
+			value = value === item.value ? '' : item.value;
+		}
+	}
+</script>
+
+<div class="ui-acc {className}">
+	{#each items as item (item.value)}
+		{@const open = isOpen(item.value)}
+		<div class="ui-acc-item" class:is-open={open} class:has-wobble={open && wob.active}>
+			{#if open && wob.active}
+				<Wobble radius={10} jitter={wobble === 'interact' ? 0.9 : 0.65} />
+			{/if}
+			<button
+				type="button"
+				class="ui-acc-trigger"
+				aria-expanded={open}
+				disabled={item.disabled}
+				onpointerdown={wob.onpointerdown}
+				onclick={() => toggle(item)}
+				onkeydown={(e) => {
+					if (e.key === ' ' || e.key === 'Enter') wob.onkeydown(true);
+				}}
+				onkeyup={wob.onkeyup}
+			>
+				<span class="ui-acc-title">{item.title}</span>
+				<span class="ui-acc-chev" aria-hidden="true">
+					<Icon name="chevron-down" size={16} />
+				</span>
+			</button>
+
+			<div class="ui-acc-collapse" class:is-open={open} aria-hidden={!open}>
+				<div class="ui-acc-body">
+					<p>{item.content}</p>
+				</div>
+			</div>
+		</div>
+	{/each}
+</div>
+
+<style>
+	.ui-acc {
+		display: grid;
+		gap: 8px;
+		width: 100%;
+		font-family: var(--ui-font, inherit);
+	}
+
+	.ui-acc-item {
+		position: relative;
+		isolation: isolate;
+		--fill: var(--ui-surface, #ffffff);
+		--wobble-stroke: var(--ui-border-soft, #d5c6bd);
+		--line: var(--ui-border-width, 2px);
+		--wobble-inset: calc(-0.5 * var(--ui-border-width, 2px));
+		background: var(--fill);
+		border: var(--ui-border-width, 2px) solid var(--wobble-stroke);
+		border-radius: var(--ui-radius, 10px);
+		background-clip: padding-box;
+		transition: border-color 0.14s ease;
+	}
+
+	.ui-acc-item.is-open {
+		--wobble-stroke: var(--ui-border, #2b0f54);
+	}
+
+	.ui-acc-item.has-wobble {
+		background: transparent;
+		border-color: transparent;
+	}
+
+	.ui-acc-trigger {
+		width: 100%;
+		border: 0;
+		background: transparent;
+		color: var(--ui-ink, #2b0f54);
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 13px 16px;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+		border-radius: var(--ui-radius-sm, 7px);
+	}
+
+	.ui-acc-title {
+		font-family: var(--ui-font-heading, inherit);
+		font-weight: var(--ui-heading-weight, 600);
+	}
+
+	.ui-acc-trigger:disabled {
+		opacity: 0.45;
+		cursor: not-allowed;
+	}
+
+	.ui-acc-trigger:focus-visible {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: -3px;
+	}
+
+	.ui-acc-chev {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 16px;
+		height: 16px;
+		flex: none;
+		transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+	}
+
+	.ui-acc-item.is-open .ui-acc-chev {
+		transform: rotate(180deg);
+	}
+
+	.ui-acc-collapse {
+		display: grid;
+		grid-template-rows: 0fr;
+		transition: grid-template-rows 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+	}
+
+	.ui-acc-collapse.is-open {
+		grid-template-rows: 1fr;
+	}
+
+	.ui-acc-body {
+		overflow: hidden;
+	}
+
+	.ui-acc-body p {
+		margin: 0;
+		padding: 0 16px 14px;
+		font-size: 0.9rem;
+		line-height: 1.5;
+		color: var(--ui-muted, #6b4718);
+	}
+</style>
