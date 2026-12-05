@@ -85,7 +85,7 @@
 				{max}
 				{step}
 				{disabled}
-				value={value}
+				{value}
 				aria-invalid={error ? 'true' : undefined}
 				oninput={(e) => {
 					const next = e.currentTarget.valueAsNumber;

@@ -30,9 +30,7 @@
 
 	let inputs: HTMLInputElement[] = [];
 
-	const cells = $derived(
-		Array.from({ length }, (_, i) => value[i] ?? '')
-	);
+	const cells = $derived(Array.from({ length }, (_, i) => value[i] ?? ''));
 
 	function updateAt(index: number, char: string) {
 		const chars = Array.from({ length }, (_, i) => value[i] ?? '');
@@ -106,11 +104,7 @@
 
 	<div class="ui-otp-row" role="group" aria-label={label || 'Verification code'}>
 		{#each cells as char, i (i)}
-			<span
-				class="ui-otp-box"
-				class:is-invalid={Boolean(error)}
-				class:has-wobble={wob.active}
-			>
+			<span class="ui-otp-box" class:is-invalid={Boolean(error)} class:has-wobble={wob.active}>
 				{#if wob.active}
 					<Wobble radius={10} jitter={wobble === 'interact' ? 0.9 : 0.6} />
 				{/if}

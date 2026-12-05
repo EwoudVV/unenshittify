@@ -45,7 +45,7 @@
 
 	const activeItem = $derived(items.find((t) => t.value === value) ?? items[0]);
 	const visualActiveValue = $derived(
-		dragging && pendingValue !== null ? pendingValue : (value || activeItem?.value)
+		dragging && pendingValue !== null ? pendingValue : value || activeItem?.value
 	);
 
 	function syncPill() {
@@ -111,7 +111,13 @@
 					dragging = true;
 				}
 				if (activeDrag && listEl) {
-					const proj = projectSlidingPill(listEl, btnEls, mv.clientX, mv.clientY, grabCenterOffsetX);
+					const proj = projectSlidingPill(
+						listEl,
+						btnEls,
+						mv.clientX,
+						mv.clientY,
+						grabCenterOffsetX
+					);
 					if (!proj) return;
 					pillX = proj.x;
 					pillY = proj.y;

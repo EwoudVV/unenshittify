@@ -66,11 +66,7 @@
 
 				{#if data.configured}
 					<form class="ui-auth-form" method="POST" action="/ui/auth" onsubmit={handleSubmit}>
-						<input
-							type="hidden"
-							name="next"
-							value={`${page.url.pathname}${page.url.search}`}
-						/>
+						<input type="hidden" name="next" value={`${page.url.pathname}${page.url.search}`} />
 						<Input
 							name="password"
 							type="password"

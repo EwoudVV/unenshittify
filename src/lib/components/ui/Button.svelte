@@ -33,7 +33,10 @@
 	{type}
 	disabled={disabled || loading}
 	aria-busy={loading || undefined}
-	class="ui-btn ui-btn-{variant} ui-btn-{size} {fullWidth ? 'ui-btn-full' : ''} {wob.active && variant !== 'ghost' ? 'has-wobble' : ''} {className}"
+	class="ui-btn ui-btn-{variant} ui-btn-{size} {fullWidth ? 'ui-btn-full' : ''} {wob.active &&
+	variant !== 'ghost'
+		? 'has-wobble'
+		: ''} {className}"
 	onpointerdown={wob.onpointerdown}
 	onkeydown={(e) => {
 		if (e.key === ' ' || e.key === 'Enter') wob.onkeydown(true);

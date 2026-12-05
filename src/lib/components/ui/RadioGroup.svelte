@@ -45,7 +45,11 @@
 		<legend class="ui-legend">{label}</legend>
 	{/if}
 
-	<div class="ui-list ui-list-{orientation}" role="radiogroup" aria-invalid={error ? 'true' : undefined}>
+	<div
+		class="ui-list ui-list-{orientation}"
+		role="radiogroup"
+		aria-invalid={error ? 'true' : undefined}
+	>
 		{#each options as opt (opt.value)}
 			{@const isDisabled = disabled || Boolean(opt.disabled)}
 			{@const isSelected = value === opt.value}
@@ -158,7 +162,10 @@
 	}
 
 	.ui-radio-item.is-card.is-selected {
-		--fill: var(--ui-selected-bg, color-mix(in srgb, var(--ui-accent, #ffbfea) 25%, var(--ui-surface, #ffffff)));
+		--fill: var(
+			--ui-selected-bg,
+			color-mix(in srgb, var(--ui-accent, #ffbfea) 25%, var(--ui-surface, #ffffff))
+		);
 		--wobble-stroke: var(--ui-selected-card-border, var(--ui-border, #2b0f54));
 	}
 

@@ -195,22 +195,76 @@ export function outline(width: number, height: number, seed: number, frame: numb
 		? tornEdgePoints(leftRawStart, leftRawEnd, 1, 0, tear, tearRand).map(j)
 		: null;
 
-	const tlAfter: Point = topPts ? topPts[0] : roundTL ? j([r, 0]) : leftPts ? leftPts[leftPts.length - 1] : [0, 0];
-	const trBefore: Point = topPts ? topPts[topPts.length - 1] : roundTR ? j([w - r, 0]) : rightPts ? rightPts[0] : [w, 0];
-	const trAfter: Point = rightPts ? rightPts[0] : roundTR ? j([w, r]) : topPts ? topPts[topPts.length - 1] : [w, 0];
-	const brBefore: Point = rightPts ? rightPts[rightPts.length - 1] : roundBR ? j([w, h - r]) : bottomPts ? bottomPts[0] : [w, h];
-	const brAfter: Point = bottomPts ? bottomPts[0] : roundBR ? j([w - r, h]) : rightPts ? rightPts[rightPts.length - 1] : [w, h];
-	const blBefore: Point = bottomPts ? bottomPts[bottomPts.length - 1] : roundBL ? j([r, h]) : leftPts ? leftPts[0] : [0, h];
-	const blAfter: Point = leftPts ? leftPts[0] : roundBL ? j([0, h - r]) : bottomPts ? bottomPts[bottomPts.length - 1] : [0, h];
-	const tlBefore: Point = leftPts ? leftPts[leftPts.length - 1] : roundTL ? j([0, r]) : topPts ? topPts[0] : [0, 0];
+	const tlAfter: Point = topPts
+		? topPts[0]
+		: roundTL
+			? j([r, 0])
+			: leftPts
+				? leftPts[leftPts.length - 1]
+				: [0, 0];
+	const trBefore: Point = topPts
+		? topPts[topPts.length - 1]
+		: roundTR
+			? j([w - r, 0])
+			: rightPts
+				? rightPts[0]
+				: [w, 0];
+	const trAfter: Point = rightPts
+		? rightPts[0]
+		: roundTR
+			? j([w, r])
+			: topPts
+				? topPts[topPts.length - 1]
+				: [w, 0];
+	const brBefore: Point = rightPts
+		? rightPts[rightPts.length - 1]
+		: roundBR
+			? j([w, h - r])
+			: bottomPts
+				? bottomPts[0]
+				: [w, h];
+	const brAfter: Point = bottomPts
+		? bottomPts[0]
+		: roundBR
+			? j([w - r, h])
+			: rightPts
+				? rightPts[rightPts.length - 1]
+				: [w, h];
+	const blBefore: Point = bottomPts
+		? bottomPts[bottomPts.length - 1]
+		: roundBL
+			? j([r, h])
+			: leftPts
+				? leftPts[0]
+				: [0, h];
+	const blAfter: Point = leftPts
+		? leftPts[0]
+		: roundBL
+			? j([0, h - r])
+			: bottomPts
+				? bottomPts[bottomPts.length - 1]
+				: [0, h];
+	const tlBefore: Point = leftPts
+		? leftPts[leftPts.length - 1]
+		: roundTL
+			? j([0, r])
+			: topPts
+				? topPts[0]
+				: [0, 0];
 
 	const nr = Math.max(4, shape.notchRadius ?? 7);
 	const ny = shape.notchY;
-	const canNotchRight = !rightPts && typeof ny === 'number' && ny > r + nr + 6 && ny < h - r - nr - 6;
+	const canNotchRight =
+		!rightPts && typeof ny === 'number' && ny > r + nr + 6 && ny < h - r - nr - 6;
 	const canNotchLeft = !leftPts && typeof ny === 'number' && ny > r + nr + 6 && ny < h - r - nr - 6;
 
 	const drawEdge = (pts: Point[] | null, start: Point, end: Point) =>
-		pts ? pts.slice(1).map((p) => `L${xy(p)}`).join('') : traceEdge(start, end);
+		pts
+			? pts
+					.slice(1)
+					.map((p) => `L${xy(p)}`)
+					.join('')
+			: traceEdge(start, end);
 
 	let path = `M${xy(tlAfter)}`;
 	path += drawEdge(topPts, tlAfter, trBefore);

@@ -73,10 +73,7 @@
 		<div class="ui-diecut-frame">
 			<img src={resolvedSrc} alt={resolvedAlt} loading="lazy" />
 			{#if resolvedShiny}
-				<span
-					class="ui-foil-gleam"
-					style:--mask-url={`url("${resolvedSrc}")`}
-					aria-hidden="true"
+				<span class="ui-foil-gleam" style:--mask-url={`url("${resolvedSrc}")`} aria-hidden="true"
 				></span>
 			{/if}
 		</div>
@@ -153,11 +150,8 @@
 		object-fit: contain;
 		display: block;
 		/* Crisp die-cut white vinyl outline + lifted drop shadow */
-		filter:
-			drop-shadow(1.5px 0 0 #ffffff)
-			drop-shadow(-1.5px 0 0 #ffffff)
-			drop-shadow(0 1.5px 0 #ffffff)
-			drop-shadow(0 -1.5px 0 #ffffff)
+		filter: drop-shadow(1.5px 0 0 #ffffff) drop-shadow(-1.5px 0 0 #ffffff)
+			drop-shadow(0 1.5px 0 #ffffff) drop-shadow(0 -1.5px 0 #ffffff)
 			drop-shadow(0 6px 10px rgba(35, 11, 71, 0.24));
 	}
 

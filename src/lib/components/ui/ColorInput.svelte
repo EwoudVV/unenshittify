@@ -55,11 +55,7 @@
 		<label class="ui-label" for={colorId}>{label}</label>
 	{/if}
 
-	<div
-		class="ui-color-row"
-		class:is-disabled={disabled}
-		class:has-wobble={wob.active}
-	>
+	<div class="ui-color-row" class:is-disabled={disabled} class:has-wobble={wob.active}>
 		{#if wob.active}
 			<Wobble radius={10} jitter={wobble === 'interact' ? 1.0 : 0.75} />
 		{/if}

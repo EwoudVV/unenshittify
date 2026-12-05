@@ -66,7 +66,7 @@
 				const a = (2 * Math.PI * c) / COLS;
 				const rawWave =
 					0.45 * Math.sin(a + p1) +
-					0.30 * Math.sin(2 * a + p2) +
+					0.3 * Math.sin(2 * a + p2) +
 					0.17 * Math.sin(3 * a + p3) +
 					0.08 * Math.sin(5 * a + p1 * 0.7);
 				const center = 0.5 + 0.14 * rawWave;

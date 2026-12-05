@@ -81,8 +81,7 @@
 			aria-describedby={describedBy}
 			onpointerdown={() => !disabled && wob.onpointerdown()}
 			onkeydown={() => wob.onkeydown(false)}
-			{...rest}
-		></textarea>
+			{...rest}></textarea>
 	</div>
 
 	<div class="ui-footer">
@@ -96,7 +95,8 @@
 
 		{#if showCount}
 			<span class="ui-count">
-				{value.length}{#if maxlength} / {maxlength}{/if}
+				{value.length}{#if maxlength}
+					/ {maxlength}{/if}
 			</span>
 		{/if}
 	</div>

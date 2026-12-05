@@ -71,7 +71,8 @@
 		border-radius: 10px;
 		background: linear-gradient(var(--fill), var(--fill)) top / 100% calc(100% - var(--tear))
 			no-repeat;
-		box-shadow: inset 0 0 0 var(--line, 3px) var(--wobble-stroke, var(--ui-border, var(--color-ink)));
+		box-shadow: inset 0 0 0 var(--line, 3px)
+			var(--wobble-stroke, var(--ui-border, var(--color-ink)));
 	}
 
 	.drawn {

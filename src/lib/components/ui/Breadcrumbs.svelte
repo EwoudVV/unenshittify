@@ -54,11 +54,7 @@
 						<span>{item.label}</span>
 					</a>
 				{:else}
-					<button
-						type="button"
-						class="ui-crumb-link"
-						onclick={() => onNavigate?.(item, i)}
-					>
+					<button type="button" class="ui-crumb-link" onclick={() => onNavigate?.(item, i)}>
 						{#if item.icon}
 							<Icon name={item.icon} size={14} />
 						{/if}

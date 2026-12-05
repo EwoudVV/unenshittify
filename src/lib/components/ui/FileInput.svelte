@@ -102,8 +102,13 @@
 			onchange={(e) => addFiles(e.currentTarget.files)}
 		/>
 
-		<span class="ui-drop-title">{dragging ? 'Drop to attach' : 'Choose file' + (multiple ? 's' : '')}</span>
-		<span class="ui-drop-sub">{hint}{#if accept} · {accept}{/if}</span>
+		<span class="ui-drop-title">
+			{dragging ? 'Drop to attach' : 'Choose file' + (multiple ? 's' : '')}
+		</span>
+		<span class="ui-drop-sub">
+			{hint}{#if accept}
+				· {accept}{/if}
+		</span>
 	</div>
 
 	{#if files.length > 0}
@@ -172,7 +177,10 @@
 
 	.ui-dropzone:hover:not(.is-disabled),
 	.ui-dropzone.is-dragging {
-		--fill: var(--ui-selected-bg, color-mix(in srgb, var(--ui-accent, #ffbfea) 26%, var(--ui-surface, #ffffff)));
+		--fill: var(
+			--ui-selected-bg,
+			color-mix(in srgb, var(--ui-accent, #ffbfea) 26%, var(--ui-surface, #ffffff))
+		);
 		--wobble-stroke: var(--ui-focus-border, var(--ui-border, #2b0f54));
 	}
 

@@ -37,7 +37,9 @@
 	const autoId = $props.id();
 	const sliderId = $derived(customId ?? autoId);
 	const wob = createWobbleState(() => wobble);
-	const pct = $derived(max > min ? Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100)) : 0);
+	const pct = $derived(
+		max > min ? Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100)) : 0
+	);
 </script>
 
 <div class="ui-slider-wrap {className}" class:is-disabled={disabled}>

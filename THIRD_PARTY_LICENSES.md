@@ -37,9 +37,10 @@ SOFTWARE.
 
 ## 2. Memory Icons (`memory:*`) — Apache License 2.0
 
-- **Source:** https://github.com/Pictogrammers/Memory
+- **Source:** https://github.com/Pictogrammers/Memory (`@iconify-json/memory`)
 - **Author:** Pictogrammers
 - **License:** Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+- **Changes Made:** Icons prefixed with `memory:` in `src/lib/components/ui/pixelarticons.ts` were modified from the original Iconify/SVG files by extracting `<path>` elements and converting them into standalone SVG `d` path (and optional opacity) strings on a `22x22` viewBox.
 
 ```text
 Licensed under the Apache License, Version 2.0 (the "License");
@@ -59,6 +60,7 @@ limitations under the License.
 
 ## 3. Pixel Icon (`pixel:*`) — CC BY 4.0
 
-- **Credit:** Pixel Icon library by **HackerNoon** (https://github.com/hackernoon/pixel-icon-library)
+- **Credit:** Pixel Icon library by **HackerNoon** (https://github.com/hackernoon/pixel-icon-library, packaged via `@iconify-json/pixel`)
 - **License:** Creative Commons Attribution 4.0 International (CC BY 4.0) — https://creativecommons.org/licenses/by/4.0/
-- **Attribution Notice:** Icons prefixed with `pixel:` are derived from the HackerNoon Pixel Icon Library, used under CC BY 4.0 without endorsement by the licensor.
+- **Changes Made:** Icons prefixed with `pixel:` in `src/lib/components/ui/pixelarticons.ts` were modified from the original Iconify/SVG files by extracting `<path>` elements and converting them into standalone SVG `d` path (and optional opacity) strings on a `24x24` viewBox.
+- **Attribution Notice:** Icons prefixed with `pixel:` are derived from the HackerNoon Pixel Icon Library, used and modified as described above under CC BY 4.0 without endorsement by the licensor.

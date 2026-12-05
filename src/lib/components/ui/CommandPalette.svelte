@@ -107,12 +107,7 @@
 			onclick={() => (open = false)}
 		></button>
 
-		<div
-			class="ui-cmd {className}"
-			role="dialog"
-			aria-modal="true"
-			aria-label="Command palette"
-		>
+		<div class="ui-cmd {className}" role="dialog" aria-modal="true" aria-label="Command palette">
 			<div class="ui-cmd-search">
 				<Icon name="search" size={18} />
 				<input

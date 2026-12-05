@@ -39,11 +39,7 @@ export { default as Rating } from './Rating.svelte';
 export { default as Receipt, type ReceiptLine } from './Receipt.svelte';
 export { default as Select } from './Select.svelte';
 export { default as Separator } from './Separator.svelte';
-export {
-	default as Sidebar,
-	type SidebarNavItem,
-	type SidebarSection
-} from './Sidebar.svelte';
+export { default as Sidebar, type SidebarNavItem, type SidebarSection } from './Sidebar.svelte';
 export { default as Skeleton } from './Skeleton.svelte';
 export { default as Slider } from './Slider.svelte';
 export { default as SplitButton } from './SplitButton.svelte';

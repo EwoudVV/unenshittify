@@ -64,7 +64,13 @@
 	const dashOffset = $derived(circumference * (1 - pct / 100));
 	const resolvedCenter = $derived(centerMode === 'value' && !showValue ? 'empty' : centerMode);
 
-	function arcSweepPath(centerX: number, centerY: number, r: number, startDeg: number, sweepDeg: number): string {
+	function arcSweepPath(
+		centerX: number,
+		centerY: number,
+		r: number,
+		startDeg: number,
+		sweepDeg: number
+	): string {
 		const s = Math.min(359.99, Math.max(0.01, sweepDeg));
 		const a0 = (startDeg * Math.PI) / 180;
 		const a1 = ((startDeg + s) * Math.PI) / 180;
@@ -196,25 +202,14 @@
 				{#each segData as seg (seg.i)}
 					<path class="ui-seg-bg" d={seg.capsuleD} />
 					{#if seg.fillArcD}
-						<path
-							class="ui-seg-fill"
-							d={seg.fillArcD}
-							clip-path="url(#{uid}-seg-{seg.i})"
-						/>
+						<path class="ui-seg-fill" d={seg.fillArcD} clip-path="url(#{uid}-seg-{seg.i})" />
 					{/if}
 					<path class="ui-seg-border" d={seg.capsuleD} />
 				{/each}
 			{:else}
 				<defs>
 					<mask id="{uid}-ring-mask">
-						<circle
-							cx={c}
-							cy={c}
-							r={rMid}
-							fill="none"
-							stroke="#ffffff"
-							stroke-width={ringW}
-						/>
+						<circle cx={c} cy={c} r={rMid} fill="none" stroke="#ffffff" stroke-width={ringW} />
 					</mask>
 				</defs>
 
@@ -246,7 +241,10 @@
 		{:else if variant !== 'indeterminate' && resolvedCenter !== 'empty'}
 			<span
 				class="ui-ring-val"
-				style:font-size="{Math.max(11, Math.round(clampedSize * (resolvedCenter === 'text' ? 0.14 : 0.2)))}px"
+				style:font-size="{Math.max(
+					11,
+					Math.round(clampedSize * (resolvedCenter === 'text' ? 0.14 : 0.2))
+				)}px"
 			>
 				{resolvedCenter === 'text' ? centerText : `${Math.round(pct)}%`}
 			</span>

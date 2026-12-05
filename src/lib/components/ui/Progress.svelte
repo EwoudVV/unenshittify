@@ -41,9 +41,7 @@
 		() => autoIntervalMs
 	);
 
-	const pct = $derived(
-		max > 0 ? Math.min(100, Math.max(0, (smooth.current / max) * 100)) : 0
-	);
+	const pct = $derived(max > 0 ? Math.min(100, Math.max(0, (smooth.current / max) * 100)) : 0);
 	const segCount = $derived(Math.min(20, Math.max(2, Math.round(segments))));
 
 	// Auto-increment timer when enabled (skipped in indeterminate mode)

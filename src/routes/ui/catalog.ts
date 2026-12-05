@@ -118,14 +118,16 @@ export const COMPONENTS: ComponentMeta[] = [
 		id: 'combobox',
 		name: 'Combobox',
 		category: 'Selection',
-		description: 'Searchable single or multi-select dropdown with live filtering and removable chips.',
+		description:
+			'Searchable single or multi-select dropdown with live filtering and removable chips.',
 		notes: 'Pairs text query filtering with Select’s static torn paper sheet.'
 	},
 	{
 		id: 'checkbox',
 		name: 'Checkbox',
 		category: 'Selection',
-		description: 'Binary or tri-state selection control with checked, unchecked, and indeterminate.',
+		description:
+			'Binary or tri-state selection control with checked, unchecked, and indeterminate.',
 		notes: 'Syncs native input indeterminate property and pairs with optional description copy.'
 	},
 	{
@@ -139,21 +141,24 @@ export const COMPONENTS: ComponentMeta[] = [
 		id: 'switch',
 		name: 'Switch',
 		category: 'Selection',
-		description: 'Accessible role="switch" binary toggle with tap and click-and-drag thumb sliding.',
+		description:
+			'Accessible role="switch" binary toggle with tap and click-and-drag thumb sliding.',
 		notes: 'Available in sm, md, and lg track dimensions.'
 	},
 	{
 		id: 'toggle-group',
 		name: 'Toggle Group',
 		category: 'Selection',
-		description: 'Segmented control with sliding pill drag animation in single mode and multi-paint.',
+		description:
+			'Segmented control with sliding pill drag animation in single mode and multi-paint.',
 		notes: 'Drag across or outside the tray smoothly; wobble animates the active inner pill.'
 	},
 	{
 		id: 'rating',
 		name: 'Rating',
 		category: 'Selection',
-		description: 'Interactive pixel-icon score bar supporting full steps, half steps, and keyboard nav.',
+		description:
+			'Interactive pixel-icon score bar supporting full steps, half steps, and keyboard nav.',
 		notes: 'Choose star, heart, or sparkles icons with optional live numeric score badge.'
 	},
 	{
@@ -218,7 +223,8 @@ export const COMPONENTS: ComponentMeta[] = [
 		id: 'separator',
 		name: 'Separator',
 		category: 'Navigation & Layout',
-		description: 'Crisp divider line with solid or perforated paper tear-strip variants and optional label.',
+		description:
+			'Crisp divider line with solid or perforated paper tear-strip variants and optional label.',
 		notes: 'Works horizontally or vertically between sections.'
 	},
 	{
@@ -227,13 +233,15 @@ export const COMPONENTS: ComponentMeta[] = [
 		category: 'Navigation & Layout',
 		description:
 			'Standalone 3-tone Floyd-Steinberg pixel-art dither dissolve band for section transitions and card rims.',
-		notes: 'Configurable side orientation, pixel cell size, row depth, custom colors, and paper texture.'
+		notes:
+			'Configurable side orientation, pixel cell size, row depth, custom colors, and paper texture.'
 	},
 	{
 		id: 'dialog',
 		name: 'Dialog',
 		category: 'Overlays',
-		description: 'Accessible modal overlay with backdrop blur, Escape dismissal, and optional torn sheet.',
+		description:
+			'Accessible modal overlay with backdrop blur, Escape dismissal, and optional torn sheet.',
 		notes: 'Supports sm, md, lg widths and custom footer action buttons.'
 	},
 	{
@@ -247,7 +255,8 @@ export const COMPONENTS: ComponentMeta[] = [
 		id: 'popover',
 		name: 'Popover',
 		category: 'Overlays',
-		description: 'Click-triggered anchored floating card with placement/alignment and optional torn edge.',
+		description:
+			'Click-triggered anchored floating card with placement/alignment and optional torn edge.',
 		notes: 'Closes on Escape key or clicking outside the trigger/panel.'
 	},
 	{
@@ -284,7 +293,8 @@ export const COMPONENTS: ComponentMeta[] = [
 		category: 'Feedback & Progress',
 		description:
 			'Linear progress indicator supporting solid, segmented (splitted), striped, and indeterminate modes.',
-		notes: 'Includes xs-to-xl thickness, tone presets, rounded/square corners, and autoIncrement loop.'
+		notes:
+			'Includes xs-to-xl thickness, tone presets, rounded/square corners, and autoIncrement loop.'
 	},
 	{
 		id: 'progress-ring',
@@ -312,14 +322,16 @@ export const COMPONENTS: ComponentMeta[] = [
 		id: 'pagination',
 		name: 'Pagination',
 		category: 'Navigation & Layout',
-		description: 'Page switcher with sibling ellipsis collapsing, edge arrows, and wobble active button.',
+		description:
+			'Page switcher with sibling ellipsis collapsing, edge arrows, and wobble active button.',
 		notes: 'Binds active page cleanly and disables boundary arrows automatically.'
 	},
 	{
 		id: 'tree-view',
 		name: 'Tree View',
 		category: 'Navigation & Layout',
-		description: 'Collapsible recursive hierarchy with folder/file pixel icons, guide lines, and badges.',
+		description:
+			'Collapsible recursive hierarchy with folder/file pixel icons, guide lines, and badges.',
 		notes: 'Supports ArrowLeft/Right expand/collapse, Enter selection, and compact density.'
 	},
 	{
@@ -327,20 +339,23 @@ export const COMPONENTS: ComponentMeta[] = [
 		name: 'Sidebar',
 		category: 'Navigation & Layout',
 		description: 'Floating perforated toilet-paper sheet sidebar offset from the screen edge.',
-		notes: 'Features dashed perforated tear seams between nav squares, paper texture, and torn top/bottom edges.'
+		notes:
+			'Features dashed perforated tear seams between nav squares, paper texture, and torn top/bottom edges.'
 	},
 	{
 		id: 'table',
 		name: 'Table',
 		category: 'Data & Display',
-		description: 'Ledger table with dashed row dividers, sortable headers, paper texture, and torn edge.',
+		description:
+			'Ledger table with dashed row dividers, sortable headers, paper texture, and torn edge.',
 		notes: 'Ideal for tier tables, hardware BOMs, and payout breakdowns.'
 	},
 	{
 		id: 'receipt',
 		name: 'Receipt',
 		category: 'Data & Display',
-		description: 'Perforated paper claim slip with torn top/bottom silhouette, notches, and status stamp.',
+		description:
+			'Perforated paper claim slip with torn top/bottom silhouette, notches, and status stamp.',
 		notes: 'Combines crumpled paper texture, monospace amounts, and approval stamps.'
 	},
 	{
@@ -354,22 +369,26 @@ export const COMPONENTS: ComponentMeta[] = [
 		id: 'code-block',
 		name: 'Code Block',
 		category: 'Data & Display',
-		description: 'Framed code viewer with filename badge, optional line numbers, torn edge, and copy button.',
+		description:
+			'Framed code viewer with filename badge, optional line numbers, torn edge, and copy button.',
 		notes: 'Swaps copy to check pixel icon when copied to clipboard.'
 	},
 	{
 		id: 'avatar',
 		name: 'Avatar & Group',
 		category: 'Data & Display',
-		description: 'Pixel-framed builder portraits with initials/icon fallback, status badges, and stacked groups.',
+		description:
+			'Pixel-framed builder portraits with initials/icon fallback, status badges, and stacked groups.',
 		notes: 'Supports square, rounded, and circle shapes plus overflow +N count.'
 	},
 	{
 		id: 'sticker',
 		name: 'Sticker',
 		category: 'Data & Display',
-		description: 'Die-cut Hack Club catalog stickers with foil shimmer or tilted masking-tape paper callouts.',
-		notes: 'Bundles 294 stickers from stickers.hackclub.com/catalog alongside tape & paper badge mode.'
+		description:
+			'Die-cut Hack Club catalog stickers with foil shimmer or tilted masking-tape paper callouts.',
+		notes:
+			'Bundles 294 stickers from stickers.hackclub.com/catalog alongside tape & paper badge mode.'
 	},
 	{
 		id: 'dropdown-menu',
@@ -389,14 +408,16 @@ export const COMPONENTS: ComponentMeta[] = [
 		id: 'skeleton',
 		name: 'Skeleton',
 		category: 'Feedback & Progress',
-		description: 'Smooth warm-shimmer loading placeholders for text lines, rects, avatars, and cards.',
+		description:
+			'Smooth warm-shimmer loading placeholders for text lines, rects, avatars, and cards.',
 		notes: 'Staggered diagonal sheen sweep over soft rounded surfaces matching light & dark themes.'
 	},
 	{
 		id: 'empty-state',
 		name: 'Empty State',
 		category: 'Feedback & Progress',
-		description: 'Centered placeholder card with pixel icon badge, heading, copy, and primary action.',
+		description:
+			'Centered placeholder card with pixel icon badge, heading, copy, and primary action.',
 		notes: 'Supports dashed outline, torn bottom edge, and crumpled paper texture.'
 	}
 ];
@@ -462,17 +483,20 @@ export const ACCORDION_ITEMS = [
 	{
 		value: 'palette',
 		title: 'Why violet in dark mode?',
-		content: 'Dark charcoal surfaces swap pastel pink (#ffbfea) for vibrant violet (#7655f2) with luminous lavender rims (#c2b2ff).'
+		content:
+			'Dark charcoal surfaces swap pastel pink (#ffbfea) for vibrant violet (#7655f2) with luminous lavender rims (#c2b2ff).'
 	},
 	{
 		value: 'paper',
 		title: 'How does the torn sheet work?',
-		content: 'Select, Combobox, Card, Dialog, and Popover optionally draw a static torn toilet-paper silhouette via #lib/wobble.ts.'
+		content:
+			'Select, Combobox, Card, Dialog, and Popover optionally draw a static torn toilet-paper silhouette via #lib/wobble.ts.'
 	},
 	{
 		value: 'wobble',
 		title: 'When should wobble be enabled?',
-		content: 'Keep wobble off by default, use "interact" for press/key tactile feedback, and restrict continuous wobble to at most a couple focal elements.'
+		content:
+			'Keep wobble off by default, use "interact" for press/key tactile feedback, and restrict continuous wobble to at most a couple focal elements.'
 	}
 ];
 
@@ -491,10 +515,34 @@ export const BREADCRUMB_ITEMS = [
 ];
 
 export const COMMAND_ITEMS = [
-	{ id: 'new-log', label: 'New build journal entry', group: 'Journal', icon: 'plus' as const, shortcut: 'N' },
-	{ id: 'upload-bom', label: 'Upload BOM CSV', group: 'Hardware', icon: 'upload' as const, shortcut: 'U' },
-	{ id: 'view-receipt', label: 'Open latest roll slip', group: 'Rolls', icon: 'file' as const, shortcut: 'R' },
-	{ id: 'toggle-mode', label: 'Switch Light / Dark preview', group: 'Theme', icon: 'sun' as const, shortcut: 'T' },
+	{
+		id: 'new-log',
+		label: 'New build journal entry',
+		group: 'Journal',
+		icon: 'plus' as const,
+		shortcut: 'N'
+	},
+	{
+		id: 'upload-bom',
+		label: 'Upload BOM CSV',
+		group: 'Hardware',
+		icon: 'upload' as const,
+		shortcut: 'U'
+	},
+	{
+		id: 'view-receipt',
+		label: 'Open latest roll slip',
+		group: 'Rolls',
+		icon: 'file' as const,
+		shortcut: 'R'
+	},
+	{
+		id: 'toggle-mode',
+		label: 'Switch Light / Dark preview',
+		group: 'Theme',
+		icon: 'sun' as const,
+		shortcut: 'T'
+	},
 	{ id: 'open-icons', label: 'Browse 2,265 pixel icons', group: 'Theme', icon: 'sparkles' as const }
 ];
 

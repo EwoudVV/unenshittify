@@ -78,12 +78,22 @@
 </script>
 
 {#snippet renderBranch(items: TreeNode[], depth: number)}
-	<ul class="ui-tree-list" class:is-nested={depth > 0} class:has-guides={guides && depth > 0} role={depth === 0 ? undefined : 'group'}>
+	<ul
+		class="ui-tree-list"
+		class:is-nested={depth > 0}
+		class:has-guides={guides && depth > 0}
+		role={depth === 0 ? undefined : 'group'}
+	>
 		{#each items as node (node.id)}
 			{@const hasKids = Boolean(node.children && node.children.length > 0)}
 			{@const open = hasKids && isExpanded(node.id)}
 			{@const active = selected === node.id}
-			<li class="ui-tree-item" role="treeitem" aria-expanded={hasKids ? open : undefined} aria-selected={active}>
+			<li
+				class="ui-tree-item"
+				role="treeitem"
+				aria-expanded={hasKids ? open : undefined}
+				aria-selected={active}
+			>
 				<div class="ui-tree-row" class:is-active={active} class:is-disabled={node.disabled}>
 					{#if hasKids}
 						<button
@@ -110,10 +120,7 @@
 						onclick={() => selectNode(node)}
 						onkeydown={(e) => handleRowKey(e, node)}
 					>
-						<Icon
-							name={node.icon ?? (hasKids ? 'folder' : 'file')}
-							size={compact ? 14 : 15}
-						/>
+						<Icon name={node.icon ?? (hasKids ? 'folder' : 'file')} size={compact ? 14 : 15} />
 						<span class="ui-tree-label">{node.label}</span>
 						{#if node.badge}
 							<span class="ui-tree-badge">{node.badge}</span>
@@ -131,7 +138,11 @@
 
 <div class="ui-tree-shell {compact ? 'is-compact' : ''} {className}" role="tree">
 	{#if paper && paperUrl}
-		<div class="ui-tree-paper" style:background-image={`url("${paperUrl}")`} aria-hidden="true"></div>
+		<div
+			class="ui-tree-paper"
+			style:background-image={`url("${paperUrl}")`}
+			aria-hidden="true"
+		></div>
 	{/if}
 	<div class="ui-tree-inner">
 		{@render renderBranch(nodes, 0)}

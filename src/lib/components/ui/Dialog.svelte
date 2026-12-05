@@ -80,11 +80,7 @@
 			onpointerdown={wob.onpointerdown}
 		>
 			{#if wob.active}
-				<Wobble
-					radius={12}
-					jitter={wobble === 'interact' ? 0.9 : 0.65}
-					tear={torn ? 14 : 0}
-				/>
+				<Wobble radius={12} jitter={wobble === 'interact' ? 0.9 : 0.65} tear={torn ? 14 : 0} />
 			{:else if tearPath}
 				<svg
 					class="ui-dialog-tear-svg"

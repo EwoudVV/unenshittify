@@ -118,11 +118,7 @@
 			out:genieSlide={{ dir: 'out', placement, align, motion }}
 		>
 			{#if wob.active}
-				<Wobble
-					radius={10}
-					jitter={wobble === 'interact' ? 0.9 : 0.65}
-					tear={torn ? 14 : 0}
-				/>
+				<Wobble radius={10} jitter={wobble === 'interact' ? 0.9 : 0.65} tear={torn ? 14 : 0} />
 			{:else if tearPath}
 				<svg
 					class="ui-pop-tear-svg"

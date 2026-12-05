@@ -55,12 +55,7 @@
 			{/if}
 		</div>
 		{#if dismissible}
-			<button
-				type="button"
-				class="ui-alert-close"
-				onclick={dismiss}
-				aria-label="Dismiss notice"
-			>
+			<button type="button" class="ui-alert-close" onclick={dismiss} aria-label="Dismiss notice">
 				<SvgIcon def={ICON_CLOSE} size={14} />
 			</button>
 		{/if}

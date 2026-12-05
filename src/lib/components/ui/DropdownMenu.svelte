@@ -87,9 +87,7 @@
 			const curPos = selectableIndices.indexOf(highlighted);
 			const dir = e.key === 'ArrowDown' ? 1 : -1;
 			const nextPos =
-				curPos === -1
-					? 0
-					: (curPos + dir + selectableIndices.length) % selectableIndices.length;
+				curPos === -1 ? 0 : (curPos + dir + selectableIndices.length) % selectableIndices.length;
 			highlighted = selectableIndices[nextPos];
 			return;
 		}

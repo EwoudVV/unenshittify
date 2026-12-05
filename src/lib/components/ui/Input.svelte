@@ -43,9 +43,7 @@
 	let showPassword = $state(false);
 	const wob = createWobbleState(() => wobble);
 	const resolvedType = $derived(type === 'password' && showPassword ? 'text' : type);
-	const describedBy = $derived(
-		error ? `${inputId}-error` : hint ? `${inputId}-hint` : undefined
-	);
+	const describedBy = $derived(error ? `${inputId}-error` : hint ? `${inputId}-hint` : undefined);
 </script>
 
 <div class="ui-field {className}">

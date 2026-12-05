@@ -1251,453 +1251,552 @@
 
 		switch (activeId) {
 			case 'button':
-				return `<script lang="ts">\n\timport { Button } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Button ${attrs([
-					['variant', btnCfg.variant],
-					['size', btnCfg.size],
-					['loading', btnCfg.loading],
-					['disabled', btnCfg.disabled],
-					['fullWidth', btnCfg.fullWidth],
-					['wobble', wobbleAttr('button')]
-				])}>\n\t${btnCfg.text}\n</Button>`;
+				return `<script lang="ts">\n\timport { Button } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Button ${attrs(
+					[
+						['variant', btnCfg.variant],
+						['size', btnCfg.size],
+						['loading', btnCfg.loading],
+						['disabled', btnCfg.disabled],
+						['fullWidth', btnCfg.fullWidth],
+						['wobble', wobbleAttr('button')]
+					]
+				)}>\n\t${btnCfg.text}\n</Button>`;
 			case 'input':
-				return `<script lang="ts">\n\timport { Input } from '#lib/components/ui/index.ts';\n\tlet value = $state('');\n<\/script>\n\n<Input bind:value ${attrs([
-					['type', inputCfg.type],
-					['label', inputCfg.label],
-					['placeholder', inputCfg.placeholder],
-					['hint', inputCfg.hint],
-					['error', inputCfg.error],
-					['prefix', inputCfg.prefix],
-					['suffix', inputCfg.suffix],
-					['size', inputCfg.size],
-					['clearable', inputCfg.clearable],
-					['required', inputCfg.required],
-					['disabled', inputCfg.disabled],
-					['readonly', inputCfg.readonly],
-					['wobble', wobbleAttr('input')]
-				])} />`;
+				return `<script lang="ts">\n\timport { Input } from '#lib/components/ui/index.ts';\n\tlet value = $state('');\n<\/script>\n\n<Input bind:value ${attrs(
+					[
+						['type', inputCfg.type],
+						['label', inputCfg.label],
+						['placeholder', inputCfg.placeholder],
+						['hint', inputCfg.hint],
+						['error', inputCfg.error],
+						['prefix', inputCfg.prefix],
+						['suffix', inputCfg.suffix],
+						['size', inputCfg.size],
+						['clearable', inputCfg.clearable],
+						['required', inputCfg.required],
+						['disabled', inputCfg.disabled],
+						['readonly', inputCfg.readonly],
+						['wobble', wobbleAttr('input')]
+					]
+				)} />`;
 			case 'textarea':
-				return `<script lang="ts">\n\timport { Textarea } from '#lib/components/ui/index.ts';\n\tlet value = $state('');\n<\/script>\n\n<Textarea bind:value ${attrs([
-					['label', textareaCfg.label],
-					['placeholder', textareaCfg.placeholder],
-					['hint', textareaCfg.hint],
-					['error', textareaCfg.error],
-					['rows', textareaCfg.rows],
-					['maxlength', textareaCfg.maxlength],
-					['showCount', textareaCfg.showCount],
-					['autoResize', textareaCfg.autoResize],
-					['disabled', textareaCfg.disabled],
-					['readonly', textareaCfg.readonly],
-					['wobble', wobbleAttr('textarea')]
-				])} />`;
+				return `<script lang="ts">\n\timport { Textarea } from '#lib/components/ui/index.ts';\n\tlet value = $state('');\n<\/script>\n\n<Textarea bind:value ${attrs(
+					[
+						['label', textareaCfg.label],
+						['placeholder', textareaCfg.placeholder],
+						['hint', textareaCfg.hint],
+						['error', textareaCfg.error],
+						['rows', textareaCfg.rows],
+						['maxlength', textareaCfg.maxlength],
+						['showCount', textareaCfg.showCount],
+						['autoResize', textareaCfg.autoResize],
+						['disabled', textareaCfg.disabled],
+						['readonly', textareaCfg.readonly],
+						['wobble', wobbleAttr('textarea')]
+					]
+				)} />`;
 			case 'select':
-				return `<script lang="ts">\n\timport { Select } from '#lib/components/ui/index.ts';\n\tlet value = $state('');\n\tconst options = [...];\n<\/script>\n\n<Select bind:value {options} ${attrs([
-					['label', selectCfg.label],
-					['placeholder', selectCfg.placeholder],
-					['hint', selectCfg.hint],
-					['error', selectCfg.error],
-					['size', selectCfg.size],
-					['disabled', selectCfg.disabled],
-					['wobble', wobbleAttr('select')]
-				])} />`;
+				return `<script lang="ts">\n\timport { Select } from '#lib/components/ui/index.ts';\n\tlet value = $state('');\n\tconst options = [...];\n<\/script>\n\n<Select bind:value {options} ${attrs(
+					[
+						['label', selectCfg.label],
+						['placeholder', selectCfg.placeholder],
+						['hint', selectCfg.hint],
+						['error', selectCfg.error],
+						['size', selectCfg.size],
+						['disabled', selectCfg.disabled],
+						['wobble', wobbleAttr('select')]
+					]
+				)} />`;
 			case 'checkbox':
-				return `<script lang="ts">\n\timport { Checkbox } from '#lib/components/ui/index.ts';\n\tlet checked = $state(true);\n<\/script>\n\n<Checkbox bind:checked ${attrs([
-					['label', checkCfg.label],
-					['description', checkCfg.description],
-					['indeterminate', checkCfg.indeterminate],
-					['error', checkCfg.error],
-					['disabled', checkCfg.disabled],
-					['wobble', wobbleAttr('checkbox')]
-				])} />`;
+				return `<script lang="ts">\n\timport { Checkbox } from '#lib/components/ui/index.ts';\n\tlet checked = $state(true);\n<\/script>\n\n<Checkbox bind:checked ${attrs(
+					[
+						['label', checkCfg.label],
+						['description', checkCfg.description],
+						['indeterminate', checkCfg.indeterminate],
+						['error', checkCfg.error],
+						['disabled', checkCfg.disabled],
+						['wobble', wobbleAttr('checkbox')]
+					]
+				)} />`;
 			case 'radio-group':
-				return `<script lang="ts">\n\timport { RadioGroup } from '#lib/components/ui/index.ts';\n\tlet value = $state('solo');\n\tconst options = [...];\n<\/script>\n\n<RadioGroup bind:value {options} ${attrs([
-					['label', radioCfg.label],
-					['orientation', radioCfg.orientation],
-					['variant', radioCfg.variant],
-					['error', radioCfg.error],
-					['disabled', radioCfg.disabled],
-					['wobble', wobbleAttr('radio-group')]
-				])} />`;
+				return `<script lang="ts">\n\timport { RadioGroup } from '#lib/components/ui/index.ts';\n\tlet value = $state('solo');\n\tconst options = [...];\n<\/script>\n\n<RadioGroup bind:value {options} ${attrs(
+					[
+						['label', radioCfg.label],
+						['orientation', radioCfg.orientation],
+						['variant', radioCfg.variant],
+						['error', radioCfg.error],
+						['disabled', radioCfg.disabled],
+						['wobble', wobbleAttr('radio-group')]
+					]
+				)} />`;
 			case 'switch':
-				return `<script lang="ts">\n\timport { Switch } from '#lib/components/ui/index.ts';\n\tlet checked = $state(true);\n<\/script>\n\n<Switch bind:checked ${attrs([
-					['label', switchCfg.label],
-					['description', switchCfg.description],
-					['size', switchCfg.size],
-					['disabled', switchCfg.disabled]
-				])} />`;
+				return `<script lang="ts">\n\timport { Switch } from '#lib/components/ui/index.ts';\n\tlet checked = $state(true);\n<\/script>\n\n<Switch bind:checked ${attrs(
+					[
+						['label', switchCfg.label],
+						['description', switchCfg.description],
+						['size', switchCfg.size],
+						['disabled', switchCfg.disabled]
+					]
+				)} />`;
 			case 'slider':
-				return `<script lang="ts">\n\timport { Slider } from '#lib/components/ui/index.ts';\n\tlet value = $state(42);\n<\/script>\n\n<Slider bind:value ${attrs([
-					['label', sliderCfg.label],
-					['hint', sliderCfg.hint],
-					['unit', sliderCfg.unit],
-					['min', sliderCfg.min],
-					['max', sliderCfg.max],
-					['step', sliderCfg.step],
-					['showValue', sliderCfg.showValue],
-					['showTicks', sliderCfg.showTicks],
-					['disabled', sliderCfg.disabled],
-					['wobble', wobbleAttr('slider')]
-				])} />`;
+				return `<script lang="ts">\n\timport { Slider } from '#lib/components/ui/index.ts';\n\tlet value = $state(42);\n<\/script>\n\n<Slider bind:value ${attrs(
+					[
+						['label', sliderCfg.label],
+						['hint', sliderCfg.hint],
+						['unit', sliderCfg.unit],
+						['min', sliderCfg.min],
+						['max', sliderCfg.max],
+						['step', sliderCfg.step],
+						['showValue', sliderCfg.showValue],
+						['showTicks', sliderCfg.showTicks],
+						['disabled', sliderCfg.disabled],
+						['wobble', wobbleAttr('slider')]
+					]
+				)} />`;
 			case 'otp-input':
-				return `<script lang="ts">\n\timport { OtpInput } from '#lib/components/ui/index.ts';\n\tlet value = $state('');\n<\/script>\n\n<OtpInput bind:value ${attrs([
-					['label', otpCfg.label],
-					['hint', otpCfg.hint],
-					['error', otpCfg.error],
-					['length', otpCfg.length],
-					['mask', otpCfg.mask],
-					['disabled', otpCfg.disabled],
-					['wobble', wobbleAttr('otp-input')]
-				])} />`;
+				return `<script lang="ts">\n\timport { OtpInput } from '#lib/components/ui/index.ts';\n\tlet value = $state('');\n<\/script>\n\n<OtpInput bind:value ${attrs(
+					[
+						['label', otpCfg.label],
+						['hint', otpCfg.hint],
+						['error', otpCfg.error],
+						['length', otpCfg.length],
+						['mask', otpCfg.mask],
+						['disabled', otpCfg.disabled],
+						['wobble', wobbleAttr('otp-input')]
+					]
+				)} />`;
 			case 'file-input':
-				return `<script lang="ts">\n\timport { FileInput } from '#lib/components/ui/index.ts';\n\tlet files = $state<File[]>([]);\n<\/script>\n\n<FileInput bind:files ${attrs([
-					['label', fileCfg.label],
-					['hint', fileCfg.hint],
-					['accept', fileCfg.accept],
-					['error', fileCfg.error],
-					['multiple', fileCfg.multiple],
-					['disabled', fileCfg.disabled],
-					['wobble', wobbleAttr('file-input')]
-				])} />`;
+				return `<script lang="ts">\n\timport { FileInput } from '#lib/components/ui/index.ts';\n\tlet files = $state<File[]>([]);\n<\/script>\n\n<FileInput bind:files ${attrs(
+					[
+						['label', fileCfg.label],
+						['hint', fileCfg.hint],
+						['accept', fileCfg.accept],
+						['error', fileCfg.error],
+						['multiple', fileCfg.multiple],
+						['disabled', fileCfg.disabled],
+						['wobble', wobbleAttr('file-input')]
+					]
+				)} />`;
 			case 'date-input':
-				return `<script lang="ts">\n\timport { DateInput } from '#lib/components/ui/index.ts';\n\tlet value = $state('2026-12-04');\n<\/script>\n\n<DateInput bind:value ${attrs([
-					['label', dateCfg.label],
-					['mode', dateCfg.mode],
-					['hint', dateCfg.hint],
-					['error', dateCfg.error],
-					['clearable', dateCfg.clearable],
-					['disabled', dateCfg.disabled],
-					['wobble', wobbleAttr('date-input')]
-				])} />`;
+				return `<script lang="ts">\n\timport { DateInput } from '#lib/components/ui/index.ts';\n\tlet value = $state('2026-12-04');\n<\/script>\n\n<DateInput bind:value ${attrs(
+					[
+						['label', dateCfg.label],
+						['mode', dateCfg.mode],
+						['hint', dateCfg.hint],
+						['error', dateCfg.error],
+						['clearable', dateCfg.clearable],
+						['disabled', dateCfg.disabled],
+						['wobble', wobbleAttr('date-input')]
+					]
+				)} />`;
 			case 'color-input':
-				return `<script lang="ts">\n\timport { ColorInput } from '#lib/components/ui/index.ts';\n\tlet value = $state('#ffbfea');\n<\/script>\n\n<ColorInput bind:value ${attrs([
-					['label', colorCfg.label],
-					['hint', colorCfg.hint],
-					['showPresets', colorCfg.showPresets],
-					['disabled', colorCfg.disabled],
-					['wobble', wobbleAttr('color-input')]
-				])} />`;
+				return `<script lang="ts">\n\timport { ColorInput } from '#lib/components/ui/index.ts';\n\tlet value = $state('#ffbfea');\n<\/script>\n\n<ColorInput bind:value ${attrs(
+					[
+						['label', colorCfg.label],
+						['hint', colorCfg.hint],
+						['showPresets', colorCfg.showPresets],
+						['disabled', colorCfg.disabled],
+						['wobble', wobbleAttr('color-input')]
+					]
+				)} />`;
 			case 'toggle-group':
-				return `<script lang="ts">\n\timport { ToggleGroup } from '#lib/components/ui/index.ts';\n\tlet value = $state(${toggleCfg.type === 'multiple' ? "['web', 'cli']" : "'web'"});\n\tconst options = [...];\n<\/script>\n\n<ToggleGroup bind:value {options} ${attrs([
-					['label', toggleCfg.label],
-					['type', toggleCfg.type],
-					['size', toggleCfg.size],
-					['disabled', toggleCfg.disabled],
-					['wobble', wobbleAttr('toggle-group')]
-				])} />`;
+				return `<script lang="ts">\n\timport { ToggleGroup } from '#lib/components/ui/index.ts';\n\tlet value = $state(${toggleCfg.type === 'multiple' ? "['web', 'cli']" : "'web'"});\n\tconst options = [...];\n<\/script>\n\n<ToggleGroup bind:value {options} ${attrs(
+					[
+						['label', toggleCfg.label],
+						['type', toggleCfg.type],
+						['size', toggleCfg.size],
+						['disabled', toggleCfg.disabled],
+						['wobble', wobbleAttr('toggle-group')]
+					]
+				)} />`;
 			case 'tag-input':
-				return `<script lang="ts">\n\timport { TagInput } from '#lib/components/ui/index.ts';\n\tlet tags = $state(['open-source', 'local-first']);\n<\/script>\n\n<TagInput bind:tags ${attrs([
-					['label', tagCfg.label],
-					['placeholder', tagCfg.placeholder],
-					['hint', tagCfg.hint],
-					['error', tagCfg.error],
-					['maxTags', tagCfg.maxTags],
-					['disabled', tagCfg.disabled],
-					['wobble', wobbleAttr('tag-input')]
-				])} />`;
+				return `<script lang="ts">\n\timport { TagInput } from '#lib/components/ui/index.ts';\n\tlet tags = $state(['open-source', 'local-first']);\n<\/script>\n\n<TagInput bind:tags ${attrs(
+					[
+						['label', tagCfg.label],
+						['placeholder', tagCfg.placeholder],
+						['hint', tagCfg.hint],
+						['error', tagCfg.error],
+						['maxTags', tagCfg.maxTags],
+						['disabled', tagCfg.disabled],
+						['wobble', wobbleAttr('tag-input')]
+					]
+				)} />`;
 			case 'combobox':
-				return `<script lang="ts">\n\timport { Combobox } from '#lib/components/ui/index.ts';\n\tlet value = $state(${comboCfg.multiple ? "['svelte', 'vite']" : "'svelte'"});\n\tconst options = [...];\n<\/script>\n\n<Combobox bind:value {options} ${attrs([
-					['multiple', comboCfg.multiple],
-					['label', comboCfg.label],
-					['placeholder', comboCfg.placeholder],
-					['hint', comboCfg.hint],
-					['error', comboCfg.error],
-					['clearable', comboCfg.clearable],
-					['disabled', comboCfg.disabled],
-					['wobble', wobbleAttr('combobox')]
-				])} />`;
+				return `<script lang="ts">\n\timport { Combobox } from '#lib/components/ui/index.ts';\n\tlet value = $state(${comboCfg.multiple ? "['svelte', 'vite']" : "'svelte'"});\n\tconst options = [...];\n<\/script>\n\n<Combobox bind:value {options} ${attrs(
+					[
+						['multiple', comboCfg.multiple],
+						['label', comboCfg.label],
+						['placeholder', comboCfg.placeholder],
+						['hint', comboCfg.hint],
+						['error', comboCfg.error],
+						['clearable', comboCfg.clearable],
+						['disabled', comboCfg.disabled],
+						['wobble', wobbleAttr('combobox')]
+					]
+				)} />`;
 			case 'tabs':
-				return `<script lang="ts">\n\timport { Tabs } from '#lib/components/ui/index.ts';\n\tlet value = $state('overview');\n\tconst items = [...];\n<\/script>\n\n<Tabs bind:value {items} ${attrs([
-					['size', tabsCfg.size],
-					['fullWidth', tabsCfg.fullWidth],
-					['wobble', wobbleAttr('tabs')]
-				])} />`;
+				return `<script lang="ts">\n\timport { Tabs } from '#lib/components/ui/index.ts';\n\tlet value = $state('overview');\n\tconst items = [...];\n<\/script>\n\n<Tabs bind:value {items} ${attrs(
+					[
+						['size', tabsCfg.size],
+						['fullWidth', tabsCfg.fullWidth],
+						['wobble', wobbleAttr('tabs')]
+					]
+				)} />`;
 			case 'card': {
 				const extra =
 					cardCfg.torn && !(cardCfg.tornEdges.length === 1 && cardCfg.tornEdges[0] === 'bottom')
 						? ` tornEdges={${JSON.stringify(cardCfg.tornEdges)}}`
 						: '';
-				return `<script lang="ts">\n\timport { Card } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Card ${attrs([
-					['title', cardCfg.title],
-					['subtitle', cardCfg.subtitle],
-					['variant', cardCfg.variant],
-					['padding', cardCfg.padding],
-					['bg', cardCfg.bg],
-					['backdrop', cardCfg.torn ? cardCfg.backdrop : undefined],
-					['borderColor', cardCfg.borderColor],
-					['textColor', cardCfg.textColor],
-					['torn', cardCfg.torn],
-					['tornIntensity', cardCfg.torn && cardCfg.tornIntensity !== 12 ? cardCfg.tornIntensity : undefined],
-					['seed', cardCfg.torn && cardCfg.seed !== 77 ? cardCfg.seed : undefined],
-					['paper', cardCfg.paper],
-					['layered', cardCfg.layered],
-					['wobble', wobbleAttr('card')]
-				])}${extra}>\n\t<p>${cardCfg.body}</p>\n</Card>`;
+				return `<script lang="ts">\n\timport { Card } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Card ${attrs(
+					[
+						['title', cardCfg.title],
+						['subtitle', cardCfg.subtitle],
+						['variant', cardCfg.variant],
+						['padding', cardCfg.padding],
+						['bg', cardCfg.bg],
+						['backdrop', cardCfg.torn ? cardCfg.backdrop : undefined],
+						['borderColor', cardCfg.borderColor],
+						['textColor', cardCfg.textColor],
+						['torn', cardCfg.torn],
+						[
+							'tornIntensity',
+							cardCfg.torn && cardCfg.tornIntensity !== 12 ? cardCfg.tornIntensity : undefined
+						],
+						['seed', cardCfg.torn && cardCfg.seed !== 77 ? cardCfg.seed : undefined],
+						['paper', cardCfg.paper],
+						['layered', cardCfg.layered],
+						['wobble', wobbleAttr('card')]
+					]
+				)}${extra}>\n\t<p>${cardCfg.body}</p>\n</Card>`;
 			}
 			case 'decision-box':
-				return `<script lang="ts">\n\timport { DecisionBox } from '#lib/components/ui/index.ts';\n<\/script>\n\n<DecisionBox ${attrs([
-					['title', decisionCfg.title],
-					['subtitle', decisionCfg.subtitle],
-					['variant', decisionCfg.variant],
-					['confirmLabel', decisionCfg.confirmLabel],
-					['cancelLabel', decisionCfg.cancelLabel],
-					['confirmVariant', decisionCfg.confirmVariant],
-					['torn', decisionCfg.torn],
+				return `<script lang="ts">\n\timport { DecisionBox } from '#lib/components/ui/index.ts';\n<\/script>\n\n<DecisionBox ${attrs(
 					[
-						'tornIntensity',
-						decisionCfg.torn && decisionCfg.tornIntensity !== 12 ? decisionCfg.tornIntensity : undefined
-					],
-					['seed', decisionCfg.torn && decisionCfg.seed !== 77 ? decisionCfg.seed : undefined],
-					['paper', decisionCfg.paper],
-					['wobble', wobbleAttr('decision-box')]
-				])}>\n\t<p>${decisionCfg.body}</p>\n</DecisionBox>`;
+						['title', decisionCfg.title],
+						['subtitle', decisionCfg.subtitle],
+						['variant', decisionCfg.variant],
+						['confirmLabel', decisionCfg.confirmLabel],
+						['cancelLabel', decisionCfg.cancelLabel],
+						['confirmVariant', decisionCfg.confirmVariant],
+						['torn', decisionCfg.torn],
+						[
+							'tornIntensity',
+							decisionCfg.torn && decisionCfg.tornIntensity !== 12
+								? decisionCfg.tornIntensity
+								: undefined
+						],
+						['seed', decisionCfg.torn && decisionCfg.seed !== 77 ? decisionCfg.seed : undefined],
+						['paper', decisionCfg.paper],
+						['wobble', wobbleAttr('decision-box')]
+					]
+				)}>\n\t<p>${decisionCfg.body}</p>\n</DecisionBox>`;
 			case 'accordion':
-				return `<script lang="ts">\n\timport { Accordion } from '#lib/components/ui/index.ts';\n\tlet value = $state('palette');\n\tconst items = [...];\n<\/script>\n\n<Accordion bind:value {items} ${attrs([
-					['multiple', accCfg.multiple],
-					['wobble', wobbleAttr('accordion')]
-				])} />`;
+				return `<script lang="ts">\n\timport { Accordion } from '#lib/components/ui/index.ts';\n\tlet value = $state('palette');\n\tconst items = [...];\n<\/script>\n\n<Accordion bind:value {items} ${attrs(
+					[
+						['multiple', accCfg.multiple],
+						['wobble', wobbleAttr('accordion')]
+					]
+				)} />`;
 			case 'separator':
-				return `<script lang="ts">\n\timport { Separator } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Separator ${attrs([
-					['orientation', sepCfg.orientation],
-					['variant', sepCfg.variant],
-					['label', sepCfg.orientation === 'horizontal' ? sepCfg.label : '']
-				])} />`;
+				return `<script lang="ts">\n\timport { Separator } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Separator ${attrs(
+					[
+						['orientation', sepCfg.orientation],
+						['variant', sepCfg.variant],
+						['label', sepCfg.orientation === 'horizontal' ? sepCfg.label : '']
+					]
+				)} />`;
 			case 'dither-edge':
-				return `<script lang="ts">\n\timport { DitherEdge } from '#lib/components/ui/index.ts';\n<\/script>\n\n<DitherEdge ${attrs([
-					['side', ditherCfg.side],
-					['tone', ditherCfg.tone !== 'auto' ? ditherCfg.tone : undefined],
-					['bgColor', ditherCfg.bgColor],
-					['color', ditherCfg.color],
-					['midColor', ditherCfg.midColor],
-					['cellSize', ditherCfg.cellSize !== 5 ? ditherCfg.cellSize : undefined],
-					['rows', ditherCfg.rows !== 22 ? ditherCfg.rows : undefined],
-					['seed', ditherCfg.seed !== 77 ? ditherCfg.seed : undefined],
-					['paper', ditherCfg.paper]
-				])} />`;
+				return `<script lang="ts">\n\timport { DitherEdge } from '#lib/components/ui/index.ts';\n<\/script>\n\n<DitherEdge ${attrs(
+					[
+						['side', ditherCfg.side],
+						['tone', ditherCfg.tone !== 'auto' ? ditherCfg.tone : undefined],
+						['bgColor', ditherCfg.bgColor],
+						['color', ditherCfg.color],
+						['midColor', ditherCfg.midColor],
+						['cellSize', ditherCfg.cellSize !== 5 ? ditherCfg.cellSize : undefined],
+						['rows', ditherCfg.rows !== 22 ? ditherCfg.rows : undefined],
+						['seed', ditherCfg.seed !== 77 ? ditherCfg.seed : undefined],
+						['paper', ditherCfg.paper]
+					]
+				)} />`;
 			case 'dialog':
-				return `<script lang="ts">\n\timport { Dialog, Button } from '#lib/components/ui/index.ts';\n\tlet open = $state(false);\n<\/script>\n\n<Button onclick={() => (open = true)}>Open Dialog</Button>\n<Dialog bind:open ${attrs([
-					['title', dialogCfg.title],
-					['description', dialogCfg.description],
-					['size', dialogCfg.size],
-					['torn', dialogCfg.torn],
-					['closeOnBackdrop', dialogCfg.closeOnBackdrop],
-					['wobble', wobbleAttr('dialog')]
-				])}>\n\t<p>Modal content</p>\n</Dialog>`;
+				return `<script lang="ts">\n\timport { Dialog, Button } from '#lib/components/ui/index.ts';\n\tlet open = $state(false);\n<\/script>\n\n<Button onclick={() => (open = true)}>Open Dialog</Button>\n<Dialog bind:open ${attrs(
+					[
+						['title', dialogCfg.title],
+						['description', dialogCfg.description],
+						['size', dialogCfg.size],
+						['torn', dialogCfg.torn],
+						['closeOnBackdrop', dialogCfg.closeOnBackdrop],
+						['wobble', wobbleAttr('dialog')]
+					]
+				)}>\n\t<p>Modal content</p>\n</Dialog>`;
 			case 'drawer':
-				return `<script lang="ts">\n\timport { Drawer, Button } from '#lib/components/ui/index.ts';\n\tlet open = $state(false);\n<\/script>\n\n<Button onclick={() => (open = true)}>Open Drawer</Button>\n<Drawer bind:open ${attrs([
-					['side', drawerCfg.side],
-					['title', drawerCfg.title],
-					['description', drawerCfg.description],
-					['closeOnBackdrop', drawerCfg.closeOnBackdrop]
-				])}>\n\t<p>Drawer sheet content</p>\n</Drawer>`;
+				return `<script lang="ts">\n\timport { Drawer, Button } from '#lib/components/ui/index.ts';\n\tlet open = $state(false);\n<\/script>\n\n<Button onclick={() => (open = true)}>Open Drawer</Button>\n<Drawer bind:open ${attrs(
+					[
+						['side', drawerCfg.side],
+						['title', drawerCfg.title],
+						['description', drawerCfg.description],
+						['closeOnBackdrop', drawerCfg.closeOnBackdrop]
+					]
+				)}>\n\t<p>Drawer sheet content</p>\n</Drawer>`;
 			case 'popover':
-				return `<script lang="ts">\n\timport { Popover, Button } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Popover ${attrs([
-					['placement', popCfg.placement],
-					['align', popCfg.align],
-					['effect', popCfg.effect],
-					['torn', popCfg.torn],
-					['wobble', wobbleAttr('popover')]
-				])}>\n\t{#snippet trigger({ toggle })}\n\t\t<Button onclick={toggle}>Toggle</Button>\n\t{/snippet}\n\t<p>Anchored popover content</p>\n</Popover>`;
+				return `<script lang="ts">\n\timport { Popover, Button } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Popover ${attrs(
+					[
+						['placement', popCfg.placement],
+						['align', popCfg.align],
+						['effect', popCfg.effect],
+						['torn', popCfg.torn],
+						['wobble', wobbleAttr('popover')]
+					]
+				)}>\n\t{#snippet trigger({ toggle })}\n\t\t<Button onclick={toggle}>Toggle</Button>\n\t{/snippet}\n\t<p>Anchored popover content</p>\n</Popover>`;
 			case 'tooltip':
-				return `<script lang="ts">\n\timport { Tooltip, Button } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Tooltip ${attrs([
-					['text', tipCfg.text],
-					['placement', tipCfg.placement],
-					['delay', tipCfg.delay]
-				])}>\n\t<Button>Hover me</Button>\n</Tooltip>`;
+				return `<script lang="ts">\n\timport { Tooltip, Button } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Tooltip ${attrs(
+					[
+						['text', tipCfg.text],
+						['placement', tipCfg.placement],
+						['delay', tipCfg.delay]
+					]
+				)}>\n\t<Button>Hover me</Button>\n</Tooltip>`;
 			case 'badge':
-				return `<script lang="ts">\n\timport { Badge } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Badge ${attrs([
-					['variant', badgeCfg.variant],
-					['size', badgeCfg.size],
-					['dot', badgeCfg.dot],
-					['wobble', wobbleAttr('badge')]
-				])}>${badgeCfg.text}</Badge>`;
+				return `<script lang="ts">\n\timport { Badge } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Badge ${attrs(
+					[
+						['variant', badgeCfg.variant],
+						['size', badgeCfg.size],
+						['dot', badgeCfg.dot],
+						['wobble', wobbleAttr('badge')]
+					]
+				)}>${badgeCfg.text}</Badge>`;
 			case 'alert':
-				return `<script lang="ts">\n\timport { Alert } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Alert ${attrs([
-					['variant', alertCfg.variant],
-					['title', alertCfg.title],
-					['description', alertCfg.description],
-					['dismissible', alertCfg.dismissible],
-					['wobble', wobbleAttr('alert')]
-				])} />`;
+				return `<script lang="ts">\n\timport { Alert } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Alert ${attrs(
+					[
+						['variant', alertCfg.variant],
+						['title', alertCfg.title],
+						['description', alertCfg.description],
+						['dismissible', alertCfg.dismissible],
+						['wobble', wobbleAttr('alert')]
+					]
+				)} />`;
 			case 'toast':
-				return `<script lang="ts">\n\timport { Toast, Button } from '#lib/components/ui/index.ts';\n\tlet open = $state(false);\n<\/script>\n\n<Button onclick={() => (open = true)}>Show Toast</Button>\n<Toast bind:open ${attrs([
-					['title', toastCfg.title],
-					['description', toastCfg.description],
-					['variant', toastCfg.variant],
-					['position', toastCfg.position],
-					['duration', toastCfg.duration],
-					['wobble', wobbleAttr('toast')]
-				])} />`;
+				return `<script lang="ts">\n\timport { Toast, Button } from '#lib/components/ui/index.ts';\n\tlet open = $state(false);\n<\/script>\n\n<Button onclick={() => (open = true)}>Show Toast</Button>\n<Toast bind:open ${attrs(
+					[
+						['title', toastCfg.title],
+						['description', toastCfg.description],
+						['variant', toastCfg.variant],
+						['position', toastCfg.position],
+						['duration', toastCfg.duration],
+						['wobble', wobbleAttr('toast')]
+					]
+				)} />`;
 			case 'progress':
-				return `<script lang="ts">\n\timport { Progress } from '#lib/components/ui/index.ts';\n\tlet value = $state(${Math.round(progVal)});\n<\/script>\n\n<Progress bind:value ${attrs([
-					['label', progCfg.label],
-					['variant', progCfg.variant],
-					['segments', progCfg.variant === 'segmented' ? progCfg.segments : undefined],
-					['thickness', progCfg.thickness],
-					['tone', progCfg.tone],
-					['rounded', progCfg.rounded],
-					['showValue', progCfg.showValue],
-					['autoIncrement', progCfg.autoIncrement]
-				])} />`;
+				return `<script lang="ts">\n\timport { Progress } from '#lib/components/ui/index.ts';\n\tlet value = $state(${Math.round(progVal)});\n<\/script>\n\n<Progress bind:value ${attrs(
+					[
+						['label', progCfg.label],
+						['variant', progCfg.variant],
+						['segments', progCfg.variant === 'segmented' ? progCfg.segments : undefined],
+						['thickness', progCfg.thickness],
+						['tone', progCfg.tone],
+						['rounded', progCfg.rounded],
+						['showValue', progCfg.showValue],
+						['autoIncrement', progCfg.autoIncrement]
+					]
+				)} />`;
 			case 'progress-ring':
-				return `<script lang="ts">\n\timport { ProgressRing } from '#lib/components/ui/index.ts';\n\tlet value = $state(${Math.round(ringVal)});\n<\/script>\n\n<ProgressRing bind:value ${attrs([
-					['label', ringCfg.label],
-					['size', ringCfg.size],
-					['thickness', ringCfg.thickness],
-					['variant', ringCfg.variant],
-					['segments', ringCfg.variant === 'segmented' ? ringCfg.segments : undefined],
-					['tone', ringCfg.tone],
-					['rounded', ringCfg.rounded],
-					['centerMode', ringCfg.centerMode !== 'value' ? ringCfg.centerMode : undefined],
-					['centerText', ringCfg.centerMode === 'text' ? ringCfg.centerText : undefined],
-					['autoIncrement', ringCfg.autoIncrement]
-				])} />`;
+				return `<script lang="ts">\n\timport { ProgressRing } from '#lib/components/ui/index.ts';\n\tlet value = $state(${Math.round(ringVal)});\n<\/script>\n\n<ProgressRing bind:value ${attrs(
+					[
+						['label', ringCfg.label],
+						['size', ringCfg.size],
+						['thickness', ringCfg.thickness],
+						['variant', ringCfg.variant],
+						['segments', ringCfg.variant === 'segmented' ? ringCfg.segments : undefined],
+						['tone', ringCfg.tone],
+						['rounded', ringCfg.rounded],
+						['centerMode', ringCfg.centerMode !== 'value' ? ringCfg.centerMode : undefined],
+						['centerText', ringCfg.centerMode === 'text' ? ringCfg.centerText : undefined],
+						['autoIncrement', ringCfg.autoIncrement]
+					]
+				)} />`;
 			case 'number-stepper':
-				return `<script lang="ts">\n\timport { NumberStepper } from '#lib/components/ui/index.ts';\n\tlet value = $state(${stepperVal});\n<\/script>\n\n<NumberStepper bind:value ${attrs([
-					['label', stepperCfg.label],
-					['unit', stepperCfg.unit],
-					['min', stepperCfg.min],
-					['max', stepperCfg.max],
-					['step', stepperCfg.step],
-					['size', stepperCfg.size],
-					['disabled', stepperCfg.disabled],
-					['wobble', wobbleAttr('number-stepper')]
-				])} />`;
+				return `<script lang="ts">\n\timport { NumberStepper } from '#lib/components/ui/index.ts';\n\tlet value = $state(${stepperVal});\n<\/script>\n\n<NumberStepper bind:value ${attrs(
+					[
+						['label', stepperCfg.label],
+						['unit', stepperCfg.unit],
+						['min', stepperCfg.min],
+						['max', stepperCfg.max],
+						['step', stepperCfg.step],
+						['size', stepperCfg.size],
+						['disabled', stepperCfg.disabled],
+						['wobble', wobbleAttr('number-stepper')]
+					]
+				)} />`;
 			case 'dropdown-menu':
-				return `<script lang="ts">\n\timport { DropdownMenu } from '#lib/components/ui/index.ts';\n\tconst items = [{ id: 'copy', label: 'Copy link', icon: 'copy' }];\n<\/script>\n\n<DropdownMenu {items} ${attrs([
-					['label', menuCfg.label],
-					['placement', menuCfg.placement],
-					['size', menuCfg.size],
-					['torn', menuCfg.torn],
-					['wobble', wobbleAttr('dropdown-menu')]
-				])} />`;
+				return `<script lang="ts">\n\timport { DropdownMenu } from '#lib/components/ui/index.ts';\n\tconst items = [{ id: 'copy', label: 'Copy link', icon: 'copy' }];\n<\/script>\n\n<DropdownMenu {items} ${attrs(
+					[
+						['label', menuCfg.label],
+						['placement', menuCfg.placement],
+						['size', menuCfg.size],
+						['torn', menuCfg.torn],
+						['wobble', wobbleAttr('dropdown-menu')]
+					]
+				)} />`;
 			case 'breadcrumbs':
-				return `<script lang="ts">\n\timport { Breadcrumbs } from '#lib/components/ui/index.ts';\n\tconst items = [{ label: 'Home', href: '/', icon: 'home' }, { label: 'Docs', href: '/docs' }, { label: 'Tiers' }];\n<\/script>\n\n<Breadcrumbs {items} ${attrs([
-					['separator', crumbCfg.separator],
-					['framed', crumbCfg.framed]
-				])} />`;
+				return `<script lang="ts">\n\timport { Breadcrumbs } from '#lib/components/ui/index.ts';\n\tconst items = [{ label: 'Home', href: '/', icon: 'home' }, { label: 'Docs', href: '/docs' }, { label: 'Tiers' }];\n<\/script>\n\n<Breadcrumbs {items} ${attrs(
+					[
+						['separator', crumbCfg.separator],
+						['framed', crumbCfg.framed]
+					]
+				)} />`;
 			case 'pagination':
-				return `<script lang="ts">\n\timport { Pagination } from '#lib/components/ui/index.ts';\n\tlet page = $state(${pagPage});\n<\/script>\n\n<Pagination bind:page ${attrs([
-					['totalPages', pagCfg.totalPages],
-					['siblingCount', pagCfg.siblingCount],
-					['showEdges', pagCfg.showEdges],
-					['size', pagCfg.size],
-					['wobble', wobbleAttr('pagination')]
-				])} />`;
+				return `<script lang="ts">\n\timport { Pagination } from '#lib/components/ui/index.ts';\n\tlet page = $state(${pagPage});\n<\/script>\n\n<Pagination bind:page ${attrs(
+					[
+						['totalPages', pagCfg.totalPages],
+						['siblingCount', pagCfg.siblingCount],
+						['showEdges', pagCfg.showEdges],
+						['size', pagCfg.size],
+						['wobble', wobbleAttr('pagination')]
+					]
+				)} />`;
 			case 'command-palette':
-				return `<script lang="ts">\n\timport { CommandPalette, Button } from '#lib/components/ui/index.ts';\n\tlet open = $state(false);\n\tconst items = [{ id: 'log', label: 'New build journal entry', group: 'Journal', icon: 'plus', shortcut: 'N' }];\n<\/script>\n\n<Button onclick={() => (open = true)}>Open Command Palette</Button>\n<CommandPalette bind:open {items} ${attrs([
-					['placeholder', cmdCfg.placeholder],
-					['enableShortcut', cmdCfg.enableShortcut]
-				])} />`;
+				return `<script lang="ts">\n\timport { CommandPalette, Button } from '#lib/components/ui/index.ts';\n\tlet open = $state(false);\n\tconst items = [{ id: 'log', label: 'New build journal entry', group: 'Journal', icon: 'plus', shortcut: 'N' }];\n<\/script>\n\n<Button onclick={() => (open = true)}>Open Command Palette</Button>\n<CommandPalette bind:open {items} ${attrs(
+					[
+						['placeholder', cmdCfg.placeholder],
+						['enableShortcut', cmdCfg.enableShortcut]
+					]
+				)} />`;
 			case 'table':
-				return `<script lang="ts">\n\timport { Table } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Table {columns} {rows} ${attrs([
-					['caption', tableCfg.caption],
-					['striped', tableCfg.striped],
-					['compact', tableCfg.compact],
-					['paper', tableCfg.paper],
-					['torn', tableCfg.torn]
-				])} />`;
+				return `<script lang="ts">\n\timport { Table } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Table {columns} {rows} ${attrs(
+					[
+						['caption', tableCfg.caption],
+						['striped', tableCfg.striped],
+						['compact', tableCfg.compact],
+						['paper', tableCfg.paper],
+						['torn', tableCfg.torn]
+					]
+				)} />`;
 			case 'receipt':
-				return `<script lang="ts">\n\timport { Receipt } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Receipt {items} ${attrs([
-					['title', receiptCfg.title],
-					['subtitle', receiptCfg.subtitle],
-					['ticketId', receiptCfg.ticketId],
-					['totalLabel', receiptCfg.totalLabel],
-					['totalValue', receiptCfg.totalValue],
-					['stamp', receiptCfg.stamp],
-					['perforated', receiptCfg.perforated],
-					['torn', receiptCfg.torn],
-					['paper', receiptCfg.paper]
-				])} />`;
+				return `<script lang="ts">\n\timport { Receipt } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Receipt {items} ${attrs(
+					[
+						['title', receiptCfg.title],
+						['subtitle', receiptCfg.subtitle],
+						['ticketId', receiptCfg.ticketId],
+						['totalLabel', receiptCfg.totalLabel],
+						['totalValue', receiptCfg.totalValue],
+						['stamp', receiptCfg.stamp],
+						['perforated', receiptCfg.perforated],
+						['torn', receiptCfg.torn],
+						['paper', receiptCfg.paper]
+					]
+				)} />`;
 			case 'timeline':
 				return `<script lang="ts">\n\timport { Timeline } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Timeline {items} ${attrs([['compact', timelineCfg.compact]])} />`;
 			case 'code-block':
-				return `<script lang="ts">\n\timport { CodeBlock } from '#lib/components/ui/index.ts';\n<\/script>\n\n<CodeBlock {code} ${attrs([
-					['filename', codeBlockCfg.filename],
-					['language', codeBlockCfg.language],
-					['lineNumbers', codeBlockCfg.lineNumbers],
-					['torn', codeBlockCfg.torn]
-				])} />`;
+				return `<script lang="ts">\n\timport { CodeBlock } from '#lib/components/ui/index.ts';\n<\/script>\n\n<CodeBlock {code} ${attrs(
+					[
+						['filename', codeBlockCfg.filename],
+						['language', codeBlockCfg.language],
+						['lineNumbers', codeBlockCfg.lineNumbers],
+						['torn', codeBlockCfg.torn]
+					]
+				)} />`;
 			case 'avatar':
-				return `<script lang="ts">\n\timport { Avatar, AvatarGroup } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Avatar ${attrs([
-					['name', avatarCfg.name],
-					['icon', avatarCfg.useIcon ? 'sparkles' : undefined],
-					['size', avatarCfg.size],
-					['shape', avatarCfg.shape],
-					['status', avatarCfg.status !== 'none' ? avatarCfg.status : undefined],
-					['wobble', wobbleAttr('avatar')]
-				])} />\n<AvatarGroup {items} max={4} size="md" shape="${avatarCfg.shape}" />`;
+				return `<script lang="ts">\n\timport { Avatar, AvatarGroup } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Avatar ${attrs(
+					[
+						['name', avatarCfg.name],
+						['icon', avatarCfg.useIcon ? 'sparkles' : undefined],
+						['size', avatarCfg.size],
+						['shape', avatarCfg.shape],
+						['status', avatarCfg.status !== 'none' ? avatarCfg.status : undefined],
+						['wobble', wobbleAttr('avatar')]
+					]
+				)} />\n<AvatarGroup {items} max={4} size="md" shape="${avatarCfg.shape}" />`;
 			case 'sticker':
 				return stickerCfg.mode === 'hackclub' && activeHackClubSticker
-					? `<script lang="ts">\n\timport { Sticker } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Sticker ${attrs([
-							['name', activeHackClubSticker.slug],
-							['size', stickerCfg.size],
-							['shiny', stickerCfg.shiny],
-							['tilt', stickerCfg.tilt],
-							['wobble', wobbleAttr('sticker')]
-						])} />`
-					: `<script lang="ts">\n\timport { Sticker } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Sticker ${attrs([
-							['variant', stickerCfg.variant],
-							['tape', stickerCfg.tape],
-							['tilt', stickerCfg.tilt],
-							['icon', 'sparkles'],
-							['paper', stickerCfg.paper],
-							['wobble', wobbleAttr('sticker')]
-						])}>${stickerCfg.text}</Sticker>`;
+					? `<script lang="ts">\n\timport { Sticker } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Sticker ${attrs(
+							[
+								['name', activeHackClubSticker.slug],
+								['size', stickerCfg.size],
+								['shiny', stickerCfg.shiny],
+								['tilt', stickerCfg.tilt],
+								['wobble', wobbleAttr('sticker')]
+							]
+						)} />`
+					: `<script lang="ts">\n\timport { Sticker } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Sticker ${attrs(
+							[
+								['variant', stickerCfg.variant],
+								['tape', stickerCfg.tape],
+								['tilt', stickerCfg.tilt],
+								['icon', 'sparkles'],
+								['paper', stickerCfg.paper],
+								['wobble', wobbleAttr('sticker')]
+							]
+						)}>${stickerCfg.text}</Sticker>`;
 			case 'skeleton':
-				return `<script lang="ts">\n\timport { Skeleton } from '#lib/components/ui/index.ts';\n\n\tlet loading = $state(true);\n<\/script>\n\n<Skeleton {loading} ${attrs([
-					['variant', skelCfg.variant],
-					['lines', skelCfg.variant === 'line' ? skelCfg.lines : undefined],
-					['revealDuration', skelCfg.revealMs !== 910 ? skelCfg.revealMs : undefined],
-					['animated', skelCfg.animated]
-				])}>\n\t<!-- Content waits for next shimmer wave and unmasks diagonally along it -->\n\t<div class="card">Ship #42 — Tactile UI Kit</div>\n</Skeleton>`;
+				return `<script lang="ts">\n\timport { Skeleton } from '#lib/components/ui/index.ts';\n\n\tlet loading = $state(true);\n<\/script>\n\n<Skeleton {loading} ${attrs(
+					[
+						['variant', skelCfg.variant],
+						['lines', skelCfg.variant === 'line' ? skelCfg.lines : undefined],
+						['revealDuration', skelCfg.revealMs !== 910 ? skelCfg.revealMs : undefined],
+						['animated', skelCfg.animated]
+					]
+				)}>\n\t<!-- Content waits for next shimmer wave and unmasks diagonally along it -->\n\t<div class="card">Ship #42 — Tactile UI Kit</div>\n</Skeleton>`;
 			case 'empty-state':
-				return `<script lang="ts">\n\timport { EmptyState } from '#lib/components/ui/index.ts';\n<\/script>\n\n<EmptyState ${attrs([
-					['icon', 'sparkles'],
-					['title', emptyCfg.title],
-					['description', emptyCfg.description],
-					['actionLabel', emptyCfg.actionLabel],
-					['dashed', emptyCfg.dashed],
-					['torn', emptyCfg.torn],
-					['paper', emptyCfg.paper]
-				])} />`;
+				return `<script lang="ts">\n\timport { EmptyState } from '#lib/components/ui/index.ts';\n<\/script>\n\n<EmptyState ${attrs(
+					[
+						['icon', 'sparkles'],
+						['title', emptyCfg.title],
+						['description', emptyCfg.description],
+						['actionLabel', emptyCfg.actionLabel],
+						['dashed', emptyCfg.dashed],
+						['torn', emptyCfg.torn],
+						['paper', emptyCfg.paper]
+					]
+				)} />`;
 			case 'split-button':
-				return `<script lang="ts">\n\timport { SplitButton } from '#lib/components/ui/index.ts';\n\tconst items = [\n\t\t{ id: 'save-draft', label: 'Save as draft', icon: 'bookmark' },\n\t\t{ id: 'notify', label: 'Submit & notify', icon: 'send' }\n\t];\n<\/script>\n\n<SplitButton {items} ${attrs([
-					['label', splitCfg.label],
-					['icon', 'send'],
-					['variant', splitCfg.variant],
-					['size', splitCfg.size],
-					['placement', splitCfg.placement],
-					['torn', splitCfg.torn],
-					['loading', splitCfg.loading],
-					['disabled', splitCfg.disabled],
-					['wobble', wobbleAttr('split-button')]
-				])} />`;
+				return `<script lang="ts">\n\timport { SplitButton } from '#lib/components/ui/index.ts';\n\tconst items = [\n\t\t{ id: 'save-draft', label: 'Save as draft', icon: 'bookmark' },\n\t\t{ id: 'notify', label: 'Submit & notify', icon: 'send' }\n\t];\n<\/script>\n\n<SplitButton {items} ${attrs(
+					[
+						['label', splitCfg.label],
+						['icon', 'send'],
+						['variant', splitCfg.variant],
+						['size', splitCfg.size],
+						['placement', splitCfg.placement],
+						['torn', splitCfg.torn],
+						['loading', splitCfg.loading],
+						['disabled', splitCfg.disabled],
+						['wobble', wobbleAttr('split-button')]
+					]
+				)} />`;
 			case 'rating':
-				return `<script lang="ts">\n\timport { Rating } from '#lib/components/ui/index.ts';\n\tlet rating = $state(${ratingVal});\n<\/script>\n\n<Rating bind:value={rating} ${attrs([
-					['max', ratingCfg.max],
-					['allowHalf', ratingCfg.allowHalf],
-					['icon', ratingCfg.icon],
-					['size', ratingCfg.size],
-					['label', ratingCfg.label],
-					['showValue', ratingCfg.showValue],
-					['readonly', ratingCfg.readonly],
-					['disabled', ratingCfg.disabled]
-				])} />`;
+				return `<script lang="ts">\n\timport { Rating } from '#lib/components/ui/index.ts';\n\tlet rating = $state(${ratingVal});\n<\/script>\n\n<Rating bind:value={rating} ${attrs(
+					[
+						['max', ratingCfg.max],
+						['allowHalf', ratingCfg.allowHalf],
+						['icon', ratingCfg.icon],
+						['size', ratingCfg.size],
+						['label', ratingCfg.label],
+						['showValue', ratingCfg.showValue],
+						['readonly', ratingCfg.readonly],
+						['disabled', ratingCfg.disabled]
+					]
+				)} />`;
 			case 'tree-view':
-				return `<script lang="ts">\n\timport { TreeView } from '#lib/components/ui/index.ts';\n\tlet selected = $state(${JSON.stringify(treeSelected)});\n\tlet expanded = $state(['src', 'src/ui']);\n<\/script>\n\n<TreeView {nodes} bind:selected bind:expanded ${attrs([
-					['compact', treeCfg.compact],
-					['guides', treeCfg.guides],
-					['paper', treeCfg.paper]
-				])} />`;
+				return `<script lang="ts">\n\timport { TreeView } from '#lib/components/ui/index.ts';\n\tlet selected = $state(${JSON.stringify(treeSelected)});\n\tlet expanded = $state(['src', 'src/ui']);\n<\/script>\n\n<TreeView {nodes} bind:selected bind:expanded ${attrs(
+					[
+						['compact', treeCfg.compact],
+						['guides', treeCfg.guides],
+						['paper', treeCfg.paper]
+					]
+				)} />`;
 			case 'sidebar':
-				return `<script lang="ts">\n\timport { Sidebar } from '#lib/components/ui/index.ts';\n\tlet activeId = $state(${JSON.stringify(sidebarActive)});\n<\/script>\n\n<Sidebar {sections} bind:activeId ${attrs([
-					['brand', sidebarCfg.brand],
-					['brandSub', sidebarCfg.brandSub],
-					['offsetLeft', sidebarCfg.offsetLeft],
-					['width', sidebarCfg.width],
-					['paper', sidebarCfg.paper],
-					['torn', sidebarCfg.torn],
-					['perforated', sidebarCfg.perforated]
-				])} floating />`;
+				return `<script lang="ts">\n\timport { Sidebar } from '#lib/components/ui/index.ts';\n\tlet activeId = $state(${JSON.stringify(sidebarActive)});\n<\/script>\n\n<Sidebar {sections} bind:activeId ${attrs(
+					[
+						['brand', sidebarCfg.brand],
+						['brandSub', sidebarCfg.brandSub],
+						['offsetLeft', sidebarCfg.offsetLeft],
+						['width', sidebarCfg.width],
+						['paper', sidebarCfg.paper],
+						['torn', sidebarCfg.torn],
+						['perforated', sidebarCfg.perforated]
+					]
+				)} floating />`;
 		}
 	});
 
@@ -1745,37 +1844,19 @@
 			</a>
 			<div class="topbar-navs">
 				<nav class="top-nav" aria-label="Components">
-					<a
-						href="/ui/{activeId}"
-						class="nav-pill"
-						class:is-active={viewMode === 'single'}
-					>
+					<a href="/ui/{activeId}" class="nav-pill" class:is-active={viewMode === 'single'}>
 						Component
 					</a>
-					<a
-						href="/ui/all"
-						class="nav-pill"
-						class:is-active={viewMode === 'all'}
-					>
+					<a href="/ui/all" class="nav-pill" class:is-active={viewMode === 'all'}>
 						All Elements ({COMPONENTS.length})
 					</a>
 				</nav>
 
 				<nav class="top-nav" aria-label="Foundations">
-					<a
-						href="/ui/palette"
-						class="nav-pill"
-						class:is-active={viewMode === 'palette'}
-					>
+					<a href="/ui/palette" class="nav-pill" class:is-active={viewMode === 'palette'}>
 						Palette &amp; Fonts
 					</a>
-					<a
-						href="/ui/icons"
-						class="nav-pill"
-						class:is-active={viewMode === 'icons'}
-					>
-						Icons
-					</a>
+					<a href="/ui/icons" class="nav-pill" class:is-active={viewMode === 'icons'}> Icons </a>
 				</nav>
 			</div>
 		</div>
@@ -1833,7 +1914,10 @@
 		<main class="content">
 			<!-- Shared stage controls bar -->
 			<div class="stage-controls">
-				<div class="palette-legend" title={previewMode === 'dark' ? 'Dark palette' : 'Light mascot palette'}>
+				<div
+					class="palette-legend"
+					title={previewMode === 'dark' ? 'Dark palette' : 'Light mascot palette'}
+				>
 					{#if previewMode === 'dark'}
 						<span class="swatch" style:background="#141414" title="Ground #141414"></span>
 						<span class="swatch" style:background="#1c1c1c" title="Surface #1c1c1c"></span>
@@ -1915,7 +1999,8 @@
 					<div class="crumb">Foundations · Colours &amp; Typography</div>
 					<h1>Palette &amp; Fonts</h1>
 					<p class="doc-desc">
-						Light mascot colours, dark charcoal &amp; violet substitutes, and the 16px pixel typefaces. Click any colour card to copy its hex value.
+						Light mascot colours, dark charcoal &amp; violet substitutes, and the 16px pixel
+						typefaces. Click any colour card to copy its hex value.
 					</p>
 				</div>
 
@@ -1958,7 +2043,9 @@
 					>
 						<header class="pal-sheet-head">
 							<h2 class="pal-sheet-title">dark mode colours</h2>
-							<p class="pal-sheet-sub">charcoal surfaces, luminous rim &amp; violet substituting pink</p>
+							<p class="pal-sheet-sub">
+								charcoal surfaces, luminous rim &amp; violet substituting pink
+							</p>
 						</header>
 
 						<div class="pal-swatches">
@@ -2011,21 +2098,21 @@
 									<div class="font-scale">
 										<div class="font-scale-row">
 											<span class="font-px">48px</span>
-											<span class="font-scale-text font-is-{f.id}" style:font-size="48px"
-												>Aa Bb</span
-											>
+											<span class="font-scale-text font-is-{f.id}" style:font-size="48px">
+												Aa Bb
+											</span>
 										</div>
 										<div class="font-scale-row">
 											<span class="font-px">32px</span>
-											<span class="font-scale-text font-is-{f.id}" style:font-size="32px"
-												>Aa Bb Cc 123</span
-											>
+											<span class="font-scale-text font-is-{f.id}" style:font-size="32px">
+												Aa Bb Cc 123
+											</span>
 										</div>
 										<div class="font-scale-row">
 											<span class="font-px">16px</span>
-											<span class="font-scale-text font-is-{f.id}" style:font-size="16px"
-												>{f.alphabet}</span
-											>
+											<span class="font-scale-text font-is-{f.id}" style:font-size="16px">
+												{f.alphabet}
+											</span>
 										</div>
 									</div>
 
@@ -2145,7 +2232,7 @@
 										class="icon-tile"
 										class:is-selected={iconCfg.name === iconName}
 										onclick={() => copyIconUsage(iconName)}
-										title='Click to copy <Icon name="{iconName}" />'
+										title={'Click to copy <Icon name="' + iconName + '" />'}
 									>
 										<Icon name={iconName} size={iconCfg.size} crisp={iconCfg.crisp} />
 										<span class="icon-tile-name">
@@ -2162,10 +2249,11 @@
 					<div class="crumb">Overview · UI Library</div>
 					<h1>All UI Elements</h1>
 					<p class="doc-desc">
-						Every input, container, overlay, feedback, and progress component rendered together inside
-						the <strong>{previewMode}</strong> template theme. Interactive elements support
-						<code>wobble</code> on pointer press / key events (<code>interact</code>) or
-						forced <code>always</code> (capped at {MAX_ALWAYS_WOBBLE} elements).
+						Every input, container, overlay, feedback, and progress component rendered together
+						inside the <strong>{previewMode}</strong> template theme. Interactive elements support
+						<code>wobble</code> on pointer press / key events (<code>interact</code>) or forced
+						<code>always</code>
+						(capped at {MAX_ALWAYS_WOBBLE} elements).
 					</p>
 				</div>
 
@@ -2188,15 +2276,19 @@
 								>
 									{wobbleLabel('button')}
 								</button>
-								<button type="button" class="inspect-btn" onclick={() => inspectComponent('button')}
-									>Inspect →</button
+								<button
+									type="button"
+									class="inspect-btn"
+									onclick={() => inspectComponent('button')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo row-wrap">
-							<Button variant="primary" wobble={getWobble('button')} onclick={() => btnClicks++}
-								>Primary ({btnClicks})</Button
-							>
+							<Button variant="primary" wobble={getWobble('button')} onclick={() => btnClicks++}>
+								Primary ({btnClicks})
+							</Button>
 							<Button variant="secondary" wobble={getWobble('button')}>Secondary</Button>
 							<Button variant="outline" wobble={getWobble('button')}>Outline</Button>
 							<Button variant="ghost">Ghost</Button>
@@ -2217,9 +2309,9 @@
 								>
 									{wobbleLabel('input')}
 								</button>
-								<button type="button" class="inspect-btn" onclick={() => inspectComponent('input')}
-									>Inspect →</button
-								>
+								<button type="button" class="inspect-btn" onclick={() => inspectComponent('input')}>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -2250,8 +2342,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('textarea')}>Inspect →</button
+									onclick={() => inspectComponent('textarea')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -2280,9 +2374,13 @@
 								>
 									{wobbleLabel('select')}
 								</button>
-								<button type="button" class="inspect-btn" onclick={() => inspectComponent('select')}
-									>Inspect →</button
+								<button
+									type="button"
+									class="inspect-btn"
+									onclick={() => inspectComponent('select')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -2312,8 +2410,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('checkbox')}>Inspect →</button
+									onclick={() => inspectComponent('checkbox')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -2342,8 +2442,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('radio-group')}>Inspect →</button
+									onclick={() => inspectComponent('radio-group')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -2361,9 +2463,13 @@
 						<header>
 							<h3>Switch</h3>
 							<div class="card-actions">
-								<button type="button" class="inspect-btn" onclick={() => inspectComponent('switch')}
-									>Inspect →</button
+								<button
+									type="button"
+									class="inspect-btn"
+									onclick={() => inspectComponent('switch')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -2391,8 +2497,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('toggle-group')}>Inspect →</button
+									onclick={() => inspectComponent('toggle-group')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -2418,9 +2526,13 @@
 								>
 									{wobbleLabel('slider')}
 								</button>
-								<button type="button" class="inspect-btn" onclick={() => inspectComponent('slider')}
-									>Inspect →</button
+								<button
+									type="button"
+									class="inspect-btn"
+									onclick={() => inspectComponent('slider')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -2450,8 +2562,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('otp-input')}>Inspect →</button
+									onclick={() => inspectComponent('otp-input')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -2480,12 +2594,18 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('date-input')}>Inspect →</button
+									onclick={() => inspectComponent('date-input')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
-							<DateInput bind:value={dateVal} label="Launch date" wobble={getWobble('date-input')} />
+							<DateInput
+								bind:value={dateVal}
+								label="Launch date"
+								wobble={getWobble('date-input')}
+							/>
 						</div>
 					</article>
 
@@ -2505,8 +2625,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('color-input')}>Inspect →</button
+									onclick={() => inspectComponent('color-input')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -2534,8 +2656,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('tag-input')}>Inspect →</button
+									onclick={() => inspectComponent('tag-input')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -2559,8 +2683,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('file-input')}>Inspect →</button
+									onclick={() => inspectComponent('file-input')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -2589,8 +2715,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('combobox')}>Inspect →</button
+									onclick={() => inspectComponent('combobox')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -2617,9 +2745,9 @@
 								>
 									{wobbleLabel('tabs')}
 								</button>
-								<button type="button" class="inspect-btn" onclick={() => inspectComponent('tabs')}
-									>Inspect →</button
-								>
+								<button type="button" class="inspect-btn" onclick={() => inspectComponent('tabs')}>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -2640,9 +2768,9 @@
 								>
 									{wobbleLabel('card')}
 								</button>
-								<button type="button" class="inspect-btn" onclick={() => inspectComponent('card')}
-									>Inspect →</button
-								>
+								<button type="button" class="inspect-btn" onclick={() => inspectComponent('card')}>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -2676,8 +2804,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('decision-box')}>Inspect →</button
+									onclick={() => inspectComponent('decision-box')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -2710,8 +2840,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('accordion')}>Inspect →</button
+									onclick={() => inspectComponent('accordion')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -2730,8 +2862,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('separator')}>Inspect →</button
+									onclick={() => inspectComponent('separator')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -2747,15 +2881,23 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('dither-edge')}>Inspect →</button
+									onclick={() => inspectComponent('dither-edge')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
 							<div style="width:100%; border-radius:8px; overflow:hidden;">
-								<div style="padding:10px 14px; font-size:0.84rem; background:var(--ui-bg); color:var(--ui-ink);">Top page section</div>
+								<div
+									style="padding:10px 14px; font-size:0.84rem; background:var(--ui-bg); color:var(--ui-ink);"
+								>
+									Top page section
+								</div>
 								<DitherEdge tone="auto" rows={12} cellSize={4} />
-								<div style="padding:10px 14px; font-size:0.84rem; background:var(--ui-border); color:var(--ui-ink-inverse);">
+								<div
+									style="padding:10px 14px; font-size:0.84rem; background:var(--ui-border); color:var(--ui-ink-inverse);"
+								>
 									Next landing band
 								</div>
 							</div>
@@ -2775,9 +2917,13 @@
 								>
 									{wobbleLabel('dialog')}
 								</button>
-								<button type="button" class="inspect-btn" onclick={() => inspectComponent('dialog')}
-									>Inspect →</button
+								<button
+									type="button"
+									class="inspect-btn"
+									onclick={() => inspectComponent('dialog')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo row-wrap">
@@ -2791,7 +2937,9 @@
 							>
 								<p style="margin:0">Modal overlay inheriting active preview theme.</p>
 								{#snippet footer()}
-									<Button size="sm" variant="outline" onclick={() => (dialogOpen = false)}>Close</Button>
+									<Button size="sm" variant="outline" onclick={() => (dialogOpen = false)}>
+										Close
+									</Button>
 								{/snippet}
 							</Dialog>
 						</div>
@@ -2801,15 +2949,19 @@
 						<header>
 							<h3>Drawer</h3>
 							<div class="card-actions">
-								<button type="button" class="inspect-btn" onclick={() => inspectComponent('drawer')}
-									>Inspect →</button
+								<button
+									type="button"
+									class="inspect-btn"
+									onclick={() => inspectComponent('drawer')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo row-wrap">
-							<Button size="sm" variant="secondary" onclick={() => (drawerOpen = true)}
-								>Open Drawer</Button
-							>
+							<Button size="sm" variant="secondary" onclick={() => (drawerOpen = true)}>
+								Open Drawer
+							</Button>
 							<Drawer
 								bind:open={drawerOpen}
 								side={drawerCfg.side}
@@ -2837,8 +2989,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('popover')}>Inspect →</button
+									onclick={() => inspectComponent('popover')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo row-wrap">
@@ -2858,8 +3012,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('tooltip')}>Inspect →</button
+									onclick={() => inspectComponent('tooltip')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo row-wrap">
@@ -2882,9 +3038,9 @@
 								>
 									{wobbleLabel('badge')}
 								</button>
-								<button type="button" class="inspect-btn" onclick={() => inspectComponent('badge')}
-									>Inspect →</button
-								>
+								<button type="button" class="inspect-btn" onclick={() => inspectComponent('badge')}>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo row-wrap">
@@ -2908,9 +3064,9 @@
 								>
 									{wobbleLabel('alert')}
 								</button>
-								<button type="button" class="inspect-btn" onclick={() => inspectComponent('alert')}
-									>Inspect →</button
-								>
+								<button type="button" class="inspect-btn" onclick={() => inspectComponent('alert')}>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -2936,9 +3092,9 @@
 								>
 									{wobbleLabel('toast')}
 								</button>
-								<button type="button" class="inspect-btn" onclick={() => inspectComponent('toast')}
-									>Inspect →</button
-								>
+								<button type="button" class="inspect-btn" onclick={() => inspectComponent('toast')}>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo row-wrap">
@@ -2962,17 +3118,14 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('progress')}>Inspect →</button
+									onclick={() => inspectComponent('progress')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
-							<Progress
-								bind:value={progVal}
-								label="Auto build"
-								thickness="sm"
-								autoIncrement
-							/>
+							<Progress bind:value={progVal} label="Auto build" thickness="sm" autoIncrement />
 							<Progress
 								value={68}
 								label="Splitted (8)"
@@ -2998,8 +3151,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('progress-ring')}>Inspect →</button
+									onclick={() => inspectComponent('progress-ring')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo row-wrap">
@@ -3037,8 +3192,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('number-stepper')}>Inspect →</button
+									onclick={() => inspectComponent('number-stepper')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -3059,12 +3216,17 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('breadcrumbs')}>Inspect →</button
+									onclick={() => inspectComponent('breadcrumbs')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
-							<Breadcrumbs items={BREADCRUMB_ITEMS} onNavigate={(item) => (crumbLast = item.label)} />
+							<Breadcrumbs
+								items={BREADCRUMB_ITEMS}
+								onNavigate={(item) => (crumbLast = item.label)}
+							/>
 							<Breadcrumbs items={BREADCRUMB_ITEMS} separator="arrow" framed />
 						</div>
 					</article>
@@ -3076,8 +3238,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('pagination')}>Inspect →</button
+									onclick={() => inspectComponent('pagination')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -3097,8 +3261,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('dropdown-menu')}>Inspect →</button
+									onclick={() => inspectComponent('dropdown-menu')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo row-wrap">
@@ -3118,8 +3284,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('command-palette')}>Inspect →</button
+									onclick={() => inspectComponent('command-palette')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo row-wrap">
@@ -3138,11 +3306,9 @@
 						<header>
 							<h3>Table</h3>
 							<div class="card-actions">
-								<button
-									type="button"
-									class="inspect-btn"
-									onclick={() => inspectComponent('table')}>Inspect →</button
-								>
+								<button type="button" class="inspect-btn" onclick={() => inspectComponent('table')}>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -3163,8 +3329,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('receipt')}>Inspect →</button
+									onclick={() => inspectComponent('receipt')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -3184,8 +3352,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('timeline')}>Inspect →</button
+									onclick={() => inspectComponent('timeline')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -3200,8 +3370,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('code-block')}>Inspect →</button
+									onclick={() => inspectComponent('code-block')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -3216,8 +3388,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('avatar')}>Inspect →</button
+									onclick={() => inspectComponent('avatar')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo row-wrap">
@@ -3239,15 +3413,17 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('sticker')}>Inspect →</button
+									onclick={() => inspectComponent('sticker')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo row-wrap" style="padding-top:10px">
 							<Sticker name="trashbeard" size={84} tilt={-4} shiny />
-							<Sticker icon="sparkles" tilt={2} wobble={getWobble('sticker')}
-								>Zero dark patterns!</Sticker
-							>
+							<Sticker icon="sparkles" tilt={2} wobble={getWobble('sticker')}>
+								Zero dark patterns!
+							</Sticker>
 						</div>
 					</article>
 
@@ -3258,8 +3434,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('skeleton')}>Inspect →</button
+									onclick={() => inspectComponent('skeleton')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -3274,8 +3452,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('empty-state')}>Inspect →</button
+									onclick={() => inspectComponent('empty-state')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -3305,8 +3485,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('split-button')}>Inspect →</button
+									onclick={() => inspectComponent('split-button')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo row-wrap">
@@ -3328,8 +3510,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('rating')}>Inspect →</button
+									onclick={() => inspectComponent('rating')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo row-wrap">
@@ -3344,8 +3528,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('tree-view')}>Inspect →</button
+									onclick={() => inspectComponent('tree-view')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -3365,8 +3551,10 @@
 								<button
 									type="button"
 									class="inspect-btn"
-									onclick={() => inspectComponent('sidebar')}>Inspect →</button
+									onclick={() => inspectComponent('sidebar')}
 								>
+									Inspect →
+								</button>
 							</div>
 						</header>
 						<div class="all-demo">
@@ -3712,13 +3900,20 @@
 												? 'var(--ui-muted)'
 												: 'var(--ui-border)')}
 									<div
-										style="position:relative; width:100%; border-radius:10px; overflow:hidden; display:flex; flex-direction:{ditherCfg.side === 'left' || ditherCfg.side === 'right' ? 'row' : 'column'}; box-shadow: 0 2px 12px rgba(0,0,0,0.08);"
+										style="position:relative; width:100%; border-radius:10px; overflow:hidden; display:flex; flex-direction:{ditherCfg.side ===
+											'left' || ditherCfg.side === 'right'
+											? 'row'
+											: 'column'}; box-shadow: 0 2px 12px rgba(0,0,0,0.08);"
 									>
 										{#if ditherCfg.side === 'bottom' || ditherCfg.side === 'right'}
 											<div
-												style="padding:26px 24px; flex:1; background:{ditherCfg.bgColor || 'var(--ui-bg)'}; color:{contrastInk(ditherCfg.bgColor) || 'var(--ui-ink)'};"
+												style="padding:26px 24px; flex:1; background:{ditherCfg.bgColor ||
+													'var(--ui-bg)'}; color:{contrastInk(ditherCfg.bgColor) ||
+													'var(--ui-ink)'};"
 											>
-												<div style="font-family:var(--ui-font-heading); font-size:1.25rem;">Hero landing section</div>
+												<div style="font-family:var(--ui-font-heading); font-size:1.25rem;">
+													Hero landing section
+												</div>
 												<p style="margin:6px 0 0; font-size:0.86rem; opacity:0.82;">
 													Dissolves seamlessly across the page seam into the next section below.
 												</p>
@@ -3734,18 +3929,26 @@
 												seed={ditherCfg.seed}
 											/>
 											<div
-												style="padding:26px 24px; flex:1; background:{endFill}; color:{contrastInk(ditherCfg.color) || 'var(--ui-ink-inverse)'};"
+												style="padding:26px 24px; flex:1; background:{endFill}; color:{contrastInk(
+													ditherCfg.color
+												) || 'var(--ui-ink-inverse)'};"
 											>
-												<div style="font-family:var(--ui-font-heading); font-size:1.15rem;">Next page band</div>
+												<div style="font-family:var(--ui-font-heading); font-size:1.15rem;">
+													Next page band
+												</div>
 												<p style="margin:6px 0 0; font-size:0.84rem; opacity:0.86;">
 													Continuous solid section matching the dithered foreground edge.
 												</p>
 											</div>
 										{:else}
 											<div
-												style="padding:26px 24px; flex:1; background:{endFill}; color:{contrastInk(ditherCfg.color) || 'var(--ui-ink-inverse)'};"
+												style="padding:26px 24px; flex:1; background:{endFill}; color:{contrastInk(
+													ditherCfg.color
+												) || 'var(--ui-ink-inverse)'};"
 											>
-												<div style="font-family:var(--ui-font-heading); font-size:1.15rem;">Feature page band</div>
+												<div style="font-family:var(--ui-font-heading); font-size:1.15rem;">
+													Feature page band
+												</div>
 												<p style="margin:6px 0 0; font-size:0.84rem; opacity:0.86;">
 													Transitions out cleanly across the {ditherCfg.side} dither seam.
 												</p>
@@ -3761,9 +3964,13 @@
 												seed={ditherCfg.seed}
 											/>
 											<div
-												style="padding:26px 24px; flex:1; background:{ditherCfg.bgColor || 'var(--ui-bg)'}; color:{contrastInk(ditherCfg.bgColor) || 'var(--ui-ink)'};"
+												style="padding:26px 24px; flex:1; background:{ditherCfg.bgColor ||
+													'var(--ui-bg)'}; color:{contrastInk(ditherCfg.bgColor) ||
+													'var(--ui-ink)'};"
 											>
-												<div style="font-family:var(--ui-font-heading); font-size:1.25rem;">Lower page section</div>
+												<div style="font-family:var(--ui-font-heading); font-size:1.25rem;">
+													Lower page section
+												</div>
 												<p style="margin:6px 0 0; font-size:0.86rem; opacity:0.82;">
 													Background color cleanly meets the dithered band edge.
 												</p>
@@ -3772,7 +3979,10 @@
 										{#if ditherPaperUrl}
 											<div
 												aria-hidden="true"
-												style="position:absolute; inset:0; pointer-events:none; background-image:url(&quot;{ditherPaperUrl}&quot;); background-size:480px 600px; background-repeat:repeat; opacity:{previewMode === 'dark' ? 0.55 : 0.92};"
+												style="position:absolute; inset:0; pointer-events:none; background-image:url(&quot;{ditherPaperUrl}&quot;); background-size:480px 600px; background-repeat:repeat; opacity:{previewMode ===
+												'dark'
+													? 0.55
+													: 0.92};"
 											></div>
 										{/if}
 									</div>
@@ -3788,15 +3998,22 @@
 										wobble={getWobble('dialog')}
 									>
 										<p style="margin:0">
-											Press Escape or click outside to dismiss. Supports an optional static torn bottom edge.
+											Press Escape or click outside to dismiss. Supports an optional static torn
+											bottom edge.
 										</p>
 										{#snippet footer()}
-											<Button variant="outline" size="sm" onclick={() => (dialogOpen = false)}>Close</Button>
-											<Button variant="primary" size="sm" onclick={() => (dialogOpen = false)}>Confirm</Button>
+											<Button variant="outline" size="sm" onclick={() => (dialogOpen = false)}>
+												Close
+											</Button>
+											<Button variant="primary" size="sm" onclick={() => (dialogOpen = false)}>
+												Confirm
+											</Button>
 										{/snippet}
 									</Dialog>
 								{:else if activeId === 'drawer'}
-									<Button onclick={() => (drawerOpen = true)}>Open Drawer ({drawerCfg.side})</Button>
+									<Button onclick={() => (drawerOpen = true)}>
+										Open Drawer ({drawerCfg.side})
+									</Button>
 									<Drawer
 										bind:open={drawerOpen}
 										side={drawerCfg.side}
@@ -3808,7 +4025,9 @@
 											Slide-out sheet anchored to the {drawerCfg.side} viewport edge.
 										</p>
 										{#snippet footer()}
-											<Button variant="primary" size="sm" onclick={() => (drawerOpen = false)}>Done</Button>
+											<Button variant="primary" size="sm" onclick={() => (drawerOpen = false)}>
+												Done
+											</Button>
 										{/snippet}
 									</Drawer>
 								{:else if activeId === 'popover'}
@@ -3825,7 +4044,10 @@
 												{open ? 'Hide Popover' : 'Toggle Popover'}
 											</Button>
 										{/snippet}
-										<p class="pop-copy">Anchored helper sheet. Try toggling Genie vs Fade or torn bottom edge in Settings.</p>
+										<p class="pop-copy">
+											Anchored helper sheet. Try toggling Genie vs Fade or torn bottom edge in
+											Settings.
+										</p>
 										<Button size="sm" onclick={() => (popOpen = false)}>Got it</Button>
 									</Popover>
 								{:else if activeId === 'tooltip'}
@@ -4052,11 +4274,14 @@
 														</div>
 														<div class="skel-demo-rect">
 															<span>
-																Wait for the next shimmer sweep, ease the container height & border smoothly, and unmask real content diagonally.
+																Wait for the next shimmer sweep, ease the container height & border
+																smoothly, and unmask real content diagonally.
 															</span>
 															{#if skelCfg.largerContent}
 																<span class="skel-demo-extra">
-																	Checks: <strong>0 Svelte errors</strong> · <strong>9 tests passing</strong> · Sticker & component assets cached locally.
+																	Checks: <strong>0 Svelte errors</strong> ·
+																	<strong>9 tests passing</strong> · Sticker & component assets cached
+																	locally.
 																</span>
 															{/if}
 														</div>
@@ -4071,10 +4296,13 @@
 												{:else if skelCfg.variant === 'rect'}
 													<div class="skel-demo-rect skel-demo-rect-standalone">
 														<strong>Preview ready</strong>
-														<span>Container shape and border ease smoothly to fit larger loaded panels.</span>
+														<span>
+															Container shape and border ease smoothly to fit larger loaded panels.
+														</span>
 														{#if skelCfg.largerContent}
 															<span class="skel-demo-extra">
-																Extra telemetry row: build passed in 1.1s across all UI showcase routes.
+																Extra telemetry row: build passed in 1.1s across all UI showcase
+																routes.
 															</span>
 														{/if}
 													</div>
@@ -4097,7 +4325,8 @@
 														{#each Array.from({ length: Math.max(1, Math.min(6, Math.round(skelCfg.lines))) + (skelCfg.largerContent ? 2 : 0) }, (_, idx) => idx) as idx (idx)}
 															<p
 																class="skel-demo-line"
-																style:width={idx === Math.round(skelCfg.lines) + (skelCfg.largerContent ? 2 : 0) - 1
+																style:width={idx ===
+																Math.round(skelCfg.lines) + (skelCfg.largerContent ? 2 : 0) - 1
 																	? '64%'
 																	: '100%'}
 															>
@@ -4118,11 +4347,7 @@
 										</div>
 
 										<div class="skel-demo-bar">
-											<Button
-												size="sm"
-												variant="primary"
-												onclick={() => triggerSkeletonLoad()}
-											>
+											<Button size="sm" variant="primary" onclick={() => triggerSkeletonLoad()}>
 												{skelRunning
 													? `Loading… ${skelCountdown.toFixed(1)}s`
 													: `Trigger skeleton (${skelCfg.durationSec.toFixed(1)}s)`}
@@ -4130,8 +4355,7 @@
 											<Button
 												size="sm"
 												variant="secondary"
-												onclick={() =>
-													skelLoading ? revealSkeletonNow() : resetSkeletonLoading()}
+												onclick={() => (skelLoading ? revealSkeletonNow() : resetSkeletonLoading())}
 											>
 												{skelLoading ? 'Reveal now' : 'Back to skeleton'}
 											</Button>
@@ -4226,7 +4450,8 @@
 								{:else if activeId === 'select'}
 									selected: <code>{JSON.stringify(selectVal)}</code>
 								{:else if activeId === 'checkbox'}
-									checked: <code>{checkVal}</code> · indeterminate: <code>{checkCfg.indeterminate}</code>
+									checked: <code>{checkVal}</code> · indeterminate:
+									<code>{checkCfg.indeterminate}</code>
 								{:else if activeId === 'radio-group'}
 									selected: <code>{JSON.stringify(radioVal)}</code>
 								{:else if activeId === 'switch'}
@@ -4242,23 +4467,35 @@
 								{:else if activeId === 'color-input'}
 									hex: <code>{colorVal}</code>
 								{:else if activeId === 'toggle-group'}
-									value: <code>{JSON.stringify(toggleCfg.type === 'multiple' ? toggleMultiVal : toggleSingleVal)}</code>
+									value: <code>
+										{JSON.stringify(
+											toggleCfg.type === 'multiple' ? toggleMultiVal : toggleSingleVal
+										)}
+									</code>
 								{:else if activeId === 'tag-input'}
 									tags: <code>{JSON.stringify(tagsVal)}</code>
 								{:else if activeId === 'combobox'}
-									value: <code>{JSON.stringify(comboCfg.multiple ? comboMultiVal : comboSingleVal)}</code>
+									value: <code>
+										{JSON.stringify(comboCfg.multiple ? comboMultiVal : comboSingleVal)}
+									</code>
 								{:else if activeId === 'tabs'}
 									active tab: <code>{JSON.stringify(tabsVal)}</code>
 								{:else if activeId === 'card'}
-									variant: <code>{cardCfg.variant}</code> · torn: <code>{cardCfg.torn ? cardCfg.tornEdges.join(',') : 'false'}</code> · paper: <code>{cardCfg.paper}</code> · layered: <code>{cardCfg.layered}</code>
+									variant: <code>{cardCfg.variant}</code> · torn:
+									<code>{cardCfg.torn ? cardCfg.tornEdges.join(',') : 'false'}</code>
+									· paper: <code>{cardCfg.paper}</code> · layered: <code>{cardCfg.layered}</code>
 								{:else if activeId === 'decision-box'}
-									variant: <code>{decisionCfg.variant}</code> · last action: <code>{decisionAction}</code>
+									variant: <code>{decisionCfg.variant}</code> · last action:
+									<code>{decisionAction}</code>
 								{:else if activeId === 'accordion'}
 									open: <code>{JSON.stringify(accVal)}</code>
 								{:else if activeId === 'separator'}
-									orientation: <code>{sepCfg.orientation}</code> · variant: <code>{sepCfg.variant}</code>
+									orientation: <code>{sepCfg.orientation}</code> · variant:
+									<code>{sepCfg.variant}</code>
 								{:else if activeId === 'dither-edge'}
-									side: <code>{ditherCfg.side}</code> · tone: <code>{ditherCfg.tone}</code> · cell: <code>{ditherCfg.cellSize}px</code> · rows: <code>{ditherCfg.rows}</code>
+									side: <code>{ditherCfg.side}</code> · tone: <code>{ditherCfg.tone}</code> · cell:
+									<code>{ditherCfg.cellSize}px</code>
+									· rows: <code>{ditherCfg.rows}</code>
 								{:else if activeId === 'dialog'}
 									open: <code>{dialogOpen}</code> · torn: <code>{dialogCfg.torn}</code>
 								{:else if activeId === 'drawer'}
@@ -4270,19 +4507,25 @@
 								{:else if activeId === 'badge'}
 									variant: <code>{badgeCfg.variant}</code> · size: <code>{badgeCfg.size}</code>
 								{:else if activeId === 'alert'}
-									variant: <code>{alertCfg.variant}</code> · dismissible: <code>{alertCfg.dismissible}</code>
+									variant: <code>{alertCfg.variant}</code> · dismissible:
+									<code>{alertCfg.dismissible}</code>
 								{:else if activeId === 'toast'}
 									open: <code>{toastOpen}</code> · variant: <code>{toastCfg.variant}</code>
 								{:else if activeId === 'progress'}
-									value: <code>{Math.round(progVal)}%</code> · variant: <code>{progCfg.variant}</code> · auto: <code>{progCfg.autoIncrement}</code>
+									value: <code>{Math.round(progVal)}%</code> · variant:
+									<code>{progCfg.variant}</code>
+									· auto: <code>{progCfg.autoIncrement}</code>
 								{:else if activeId === 'progress-ring'}
-									value: <code>{Math.round(ringVal)}%</code> · variant: <code>{ringCfg.variant}</code> · size: <code>{ringCfg.size}px</code>
+									value: <code>{Math.round(ringVal)}%</code> · variant:
+									<code>{ringCfg.variant}</code>
+									· size: <code>{ringCfg.size}px</code>
 								{:else if activeId === 'number-stepper'}
 									value: <code>{stepperVal} {stepperCfg.unit}</code>
 								{:else if activeId === 'dropdown-menu'}
 									last selected: <code>{menuLastAction}</code>
 								{:else if activeId === 'breadcrumbs'}
-									clicked crumb: <code>{crumbLast}</code> · separator: <code>{crumbCfg.separator}</code>
+									clicked crumb: <code>{crumbLast}</code> · separator:
+									<code>{crumbCfg.separator}</code>
 								{:else if activeId === 'pagination'}
 									page: <code>{pagPage} / {pagCfg.totalPages}</code>
 								{:else if activeId === 'command-palette'}
@@ -4290,31 +4533,50 @@
 								{:else if activeId === 'table'}
 									sort: <code>{tableSortKey || 'none'} ({tableSortDir})</code>
 								{:else if activeId === 'receipt'}
-									ticket: <code>{receiptCfg.ticketId}</code> · stamp: <code>{receiptCfg.stamp || 'none'}</code>
+									ticket: <code>{receiptCfg.ticketId}</code> · stamp:
+									<code>{receiptCfg.stamp || 'none'}</code>
 								{:else if activeId === 'timeline'}
-									compact: <code>{timelineCfg.compact}</code> · steps: <code>{TIMELINE_ITEMS.length}</code>
+									compact: <code>{timelineCfg.compact}</code> · steps:
+									<code>{TIMELINE_ITEMS.length}</code>
 								{:else if activeId === 'code-block'}
-									file: <code>{codeBlockCfg.filename}</code> · torn: <code>{codeBlockCfg.torn}</code>
+									file: <code>{codeBlockCfg.filename}</code> · torn:
+									<code>{codeBlockCfg.torn}</code>
 								{:else if activeId === 'avatar'}
-									size: <code>{avatarCfg.size}</code> · shape: <code>{avatarCfg.shape}</code> · status: <code>{avatarCfg.status}</code>
+									size: <code>{avatarCfg.size}</code> · shape: <code>{avatarCfg.shape}</code> ·
+									status: <code>{avatarCfg.status}</code>
 								{:else if activeId === 'sticker'}
 									{#if stickerCfg.mode === 'hackclub' && activeHackClubSticker}
-										<code>name="{activeHackClubSticker.slug}"</code> · size: <code>{stickerCfg.size}px</code> · tilt: <code>{stickerCfg.tilt}deg</code>
+										<code>name="{activeHackClubSticker.slug}"</code> · size:
+										<code>{stickerCfg.size}px</code>
+										· tilt: <code>{stickerCfg.tilt}deg</code>
 									{:else}
-										mode: <code>callout</code> · variant: <code>{stickerCfg.variant}</code> · tilt: <code>{stickerCfg.tilt}deg</code>
+										mode: <code>callout</code> · variant: <code>{stickerCfg.variant}</code> · tilt:
+										<code>{stickerCfg.tilt}deg</code>
 									{/if}
 								{:else if activeId === 'skeleton'}
-									state: <code>{skelRunning ? `loading (${skelCountdown.toFixed(1)}s)` : skelLoading ? 'loading' : 'revealed'}</code> · variant: <code>{skelCfg.variant}</code> · duration: <code>{skelCfg.durationSec.toFixed(1)}s</code>
+									state: <code>
+										{skelRunning
+											? `loading (${skelCountdown.toFixed(1)}s)`
+											: skelLoading
+												? 'loading'
+												: 'revealed'}
+									</code>
+									· variant: <code>{skelCfg.variant}</code> · duration:
+									<code>{skelCfg.durationSec.toFixed(1)}s</code>
 								{:else if activeId === 'empty-state'}
 									action clicks: <code>{emptyClicks}</code> · torn: <code>{emptyCfg.torn}</code>
 								{:else if activeId === 'split-button'}
 									primary clicks: <code>{splitClicks}</code> · menu: <code>{splitLastAction}</code>
 								{:else if activeId === 'rating'}
-									rating: <code>{ratingVal} / {ratingCfg.max}</code> · icon: <code>{ratingCfg.icon}</code>
+									rating: <code>{ratingVal} / {ratingCfg.max}</code> · icon:
+									<code>{ratingCfg.icon}</code>
 								{:else if activeId === 'tree-view'}
-									selected: <code>{treeSelected || 'none'}</code> · expanded: <code>{treeExpanded.length}</code>
+									selected: <code>{treeSelected || 'none'}</code> · expanded:
+									<code>{treeExpanded.length}</code>
 								{:else if activeId === 'sidebar'}
-									active: <code>{sidebarActive}</code> · offset: <code>{sidebarCfg.offsetLeft}px</code> · torn: <code>{sidebarCfg.torn}</code>
+									active: <code>{sidebarActive}</code> · offset:
+									<code>{sidebarCfg.offsetLeft}px</code>
+									· torn: <code>{sidebarCfg.torn}</code>
 								{/if}
 							</div>
 						</div>
@@ -4354,9 +4616,15 @@
 									<option value="lg">lg</option>
 								</select>
 							</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={btnCfg.loading} /> loading</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={btnCfg.disabled} /> disabled</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={btnCfg.fullWidth} /> fullWidth</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={btnCfg.loading} /> loading
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={btnCfg.disabled} /> disabled
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={btnCfg.fullWidth} /> fullWidth
+							</label>
 						{:else if activeId === 'input'}
 							<label class="ctrl">
 								<span>Type</span>
@@ -4378,30 +4646,88 @@
 									<option value="lg">lg</option>
 								</select>
 							</label>
-							<label class="ctrl"><span>Label</span><input type="text" bind:value={inputCfg.label} /></label>
-							<label class="ctrl"><span>Placeholder</span><input type="text" bind:value={inputCfg.placeholder} /></label>
-							<label class="ctrl"><span>Prefix</span><input type="text" bind:value={inputCfg.prefix} /></label>
-							<label class="ctrl"><span>Suffix</span><input type="text" bind:value={inputCfg.suffix} /></label>
-							<label class="ctrl"><span>Hint</span><input type="text" bind:value={inputCfg.hint} /></label>
-							<label class="ctrl"><span>Error</span><input type="text" bind:value={inputCfg.error} placeholder="Leave empty for valid" /></label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={inputCfg.clearable} /> clearable</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={inputCfg.required} /> required</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={inputCfg.disabled} /> disabled</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={inputCfg.readonly} /> readonly</label>
+							<label class="ctrl">
+								<span>Label</span><input type="text" bind:value={inputCfg.label} />
+							</label>
+							<label class="ctrl">
+								<span>Placeholder</span><input type="text" bind:value={inputCfg.placeholder} />
+							</label>
+							<label class="ctrl">
+								<span>Prefix</span><input type="text" bind:value={inputCfg.prefix} />
+							</label>
+							<label class="ctrl">
+								<span>Suffix</span><input type="text" bind:value={inputCfg.suffix} />
+							</label>
+							<label class="ctrl">
+								<span>Hint</span><input type="text" bind:value={inputCfg.hint} />
+							</label>
+							<label class="ctrl">
+								<span>Error</span><input
+									type="text"
+									bind:value={inputCfg.error}
+									placeholder="Leave empty for valid"
+								/>
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={inputCfg.clearable} /> clearable
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={inputCfg.required} /> required
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={inputCfg.disabled} /> disabled
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={inputCfg.readonly} /> readonly
+							</label>
 						{:else if activeId === 'textarea'}
-							<label class="ctrl"><span>Label</span><input type="text" bind:value={textareaCfg.label} /></label>
-							<label class="ctrl"><span>Placeholder</span><input type="text" bind:value={textareaCfg.placeholder} /></label>
-							<label class="ctrl"><span>Rows</span><input type="number" min="2" max="10" bind:value={textareaCfg.rows} /></label>
-							<label class="ctrl"><span>Max length</span><input type="number" min="0" max="1000" bind:value={textareaCfg.maxlength} /></label>
-							<label class="ctrl"><span>Hint</span><input type="text" bind:value={textareaCfg.hint} /></label>
-							<label class="ctrl"><span>Error</span><input type="text" bind:value={textareaCfg.error} /></label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={textareaCfg.showCount} /> showCount</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={textareaCfg.autoResize} /> autoResize</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={textareaCfg.disabled} /> disabled</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={textareaCfg.readonly} /> readonly</label>
+							<label class="ctrl">
+								<span>Label</span><input type="text" bind:value={textareaCfg.label} />
+							</label>
+							<label class="ctrl">
+								<span>Placeholder</span><input type="text" bind:value={textareaCfg.placeholder} />
+							</label>
+							<label class="ctrl">
+								<span>Rows</span><input
+									type="number"
+									min="2"
+									max="10"
+									bind:value={textareaCfg.rows}
+								/>
+							</label>
+							<label class="ctrl">
+								<span>Max length</span><input
+									type="number"
+									min="0"
+									max="1000"
+									bind:value={textareaCfg.maxlength}
+								/>
+							</label>
+							<label class="ctrl">
+								<span>Hint</span><input type="text" bind:value={textareaCfg.hint} />
+							</label>
+							<label class="ctrl">
+								<span>Error</span><input type="text" bind:value={textareaCfg.error} />
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={textareaCfg.showCount} /> showCount
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={textareaCfg.autoResize} /> autoResize
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={textareaCfg.disabled} /> disabled
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={textareaCfg.readonly} /> readonly
+							</label>
 						{:else if activeId === 'select'}
-							<label class="ctrl"><span>Label</span><input type="text" bind:value={selectCfg.label} /></label>
-							<label class="ctrl"><span>Placeholder</span><input type="text" bind:value={selectCfg.placeholder} /></label>
+							<label class="ctrl">
+								<span>Label</span><input type="text" bind:value={selectCfg.label} />
+							</label>
+							<label class="ctrl">
+								<span>Placeholder</span><input type="text" bind:value={selectCfg.placeholder} />
+							</label>
 							<label class="ctrl">
 								<span>Size</span>
 								<select bind:value={selectCfg.size}>
@@ -4410,17 +4736,35 @@
 									<option value="lg">lg</option>
 								</select>
 							</label>
-							<label class="ctrl"><span>Hint</span><input type="text" bind:value={selectCfg.hint} /></label>
-							<label class="ctrl"><span>Error</span><input type="text" bind:value={selectCfg.error} /></label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={selectCfg.disabled} /> disabled</label>
+							<label class="ctrl">
+								<span>Hint</span><input type="text" bind:value={selectCfg.hint} />
+							</label>
+							<label class="ctrl">
+								<span>Error</span><input type="text" bind:value={selectCfg.error} />
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={selectCfg.disabled} /> disabled
+							</label>
 						{:else if activeId === 'checkbox'}
-							<label class="ctrl"><span>Label</span><input type="text" bind:value={checkCfg.label} /></label>
-							<label class="ctrl"><span>Description</span><input type="text" bind:value={checkCfg.description} /></label>
-							<label class="ctrl"><span>Error</span><input type="text" bind:value={checkCfg.error} /></label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={checkCfg.indeterminate} /> indeterminate</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={checkCfg.disabled} /> disabled</label>
+							<label class="ctrl">
+								<span>Label</span><input type="text" bind:value={checkCfg.label} />
+							</label>
+							<label class="ctrl">
+								<span>Description</span><input type="text" bind:value={checkCfg.description} />
+							</label>
+							<label class="ctrl">
+								<span>Error</span><input type="text" bind:value={checkCfg.error} />
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={checkCfg.indeterminate} /> indeterminate
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={checkCfg.disabled} /> disabled
+							</label>
 						{:else if activeId === 'radio-group'}
-							<label class="ctrl"><span>Label</span><input type="text" bind:value={radioCfg.label} /></label>
+							<label class="ctrl">
+								<span>Label</span><input type="text" bind:value={radioCfg.label} />
+							</label>
 							<label class="ctrl">
 								<span>Orientation</span>
 								<select bind:value={radioCfg.orientation}>
@@ -4435,11 +4779,19 @@
 									<option value="card">card</option>
 								</select>
 							</label>
-							<label class="ctrl"><span>Error</span><input type="text" bind:value={radioCfg.error} /></label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={radioCfg.disabled} /> disabled</label>
+							<label class="ctrl">
+								<span>Error</span><input type="text" bind:value={radioCfg.error} />
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={radioCfg.disabled} /> disabled
+							</label>
 						{:else if activeId === 'switch'}
-							<label class="ctrl"><span>Label</span><input type="text" bind:value={switchCfg.label} /></label>
-							<label class="ctrl"><span>Description</span><input type="text" bind:value={switchCfg.description} /></label>
+							<label class="ctrl">
+								<span>Label</span><input type="text" bind:value={switchCfg.label} />
+							</label>
+							<label class="ctrl">
+								<span>Description</span><input type="text" bind:value={switchCfg.description} />
+							</label>
 							<label class="ctrl">
 								<span>Size</span>
 								<select bind:value={switchCfg.size}>
@@ -4448,19 +4800,41 @@
 									<option value="lg">lg</option>
 								</select>
 							</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={switchCfg.disabled} /> disabled</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={switchCfg.disabled} /> disabled
+							</label>
 						{:else if activeId === 'slider'}
-							<label class="ctrl"><span>Label</span><input type="text" bind:value={sliderCfg.label} /></label>
-							<label class="ctrl"><span>Unit</span><input type="text" bind:value={sliderCfg.unit} /></label>
-							<label class="ctrl"><span>Min</span><input type="number" bind:value={sliderCfg.min} /></label>
-							<label class="ctrl"><span>Max</span><input type="number" bind:value={sliderCfg.max} /></label>
-							<label class="ctrl"><span>Step</span><input type="number" min="1" bind:value={sliderCfg.step} /></label>
-							<label class="ctrl"><span>Hint</span><input type="text" bind:value={sliderCfg.hint} /></label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={sliderCfg.showValue} /> showValue</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={sliderCfg.showTicks} /> showTicks</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={sliderCfg.disabled} /> disabled</label>
+							<label class="ctrl">
+								<span>Label</span><input type="text" bind:value={sliderCfg.label} />
+							</label>
+							<label class="ctrl">
+								<span>Unit</span><input type="text" bind:value={sliderCfg.unit} />
+							</label>
+							<label class="ctrl">
+								<span>Min</span><input type="number" bind:value={sliderCfg.min} />
+							</label>
+							<label class="ctrl">
+								<span>Max</span><input type="number" bind:value={sliderCfg.max} />
+							</label>
+							<label class="ctrl">
+								<span>Step</span><input type="number" min="1" bind:value={sliderCfg.step} />
+							</label>
+							<label class="ctrl">
+								<span>Hint</span><input type="text" bind:value={sliderCfg.hint} />
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={sliderCfg.showValue} /> showValue
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={sliderCfg.showTicks} /> showTicks
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={sliderCfg.disabled} /> disabled
+							</label>
 						{:else if activeId === 'otp-input'}
-							<label class="ctrl"><span>Label</span><input type="text" bind:value={otpCfg.label} /></label>
+							<label class="ctrl">
+								<span>Label</span><input type="text" bind:value={otpCfg.label} />
+							</label>
 							<label class="ctrl">
 								<span>Length</span>
 								<select bind:value={otpCfg.length}>
@@ -4468,19 +4842,41 @@
 									<option value={6}>6 digits</option>
 								</select>
 							</label>
-							<label class="ctrl"><span>Hint</span><input type="text" bind:value={otpCfg.hint} /></label>
-							<label class="ctrl"><span>Error</span><input type="text" bind:value={otpCfg.error} /></label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={otpCfg.mask} /> mask</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={otpCfg.disabled} /> disabled</label>
+							<label class="ctrl">
+								<span>Hint</span><input type="text" bind:value={otpCfg.hint} />
+							</label>
+							<label class="ctrl">
+								<span>Error</span><input type="text" bind:value={otpCfg.error} />
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={otpCfg.mask} /> mask
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={otpCfg.disabled} /> disabled
+							</label>
 						{:else if activeId === 'file-input'}
-							<label class="ctrl"><span>Label</span><input type="text" bind:value={fileCfg.label} /></label>
-							<label class="ctrl"><span>Accept</span><input type="text" bind:value={fileCfg.accept} /></label>
-							<label class="ctrl"><span>Hint</span><input type="text" bind:value={fileCfg.hint} /></label>
-							<label class="ctrl"><span>Error</span><input type="text" bind:value={fileCfg.error} /></label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={fileCfg.multiple} /> multiple</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={fileCfg.disabled} /> disabled</label>
+							<label class="ctrl">
+								<span>Label</span><input type="text" bind:value={fileCfg.label} />
+							</label>
+							<label class="ctrl">
+								<span>Accept</span><input type="text" bind:value={fileCfg.accept} />
+							</label>
+							<label class="ctrl">
+								<span>Hint</span><input type="text" bind:value={fileCfg.hint} />
+							</label>
+							<label class="ctrl">
+								<span>Error</span><input type="text" bind:value={fileCfg.error} />
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={fileCfg.multiple} /> multiple
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={fileCfg.disabled} /> disabled
+							</label>
 						{:else if activeId === 'date-input'}
-							<label class="ctrl"><span>Label</span><input type="text" bind:value={dateCfg.label} /></label>
+							<label class="ctrl">
+								<span>Label</span><input type="text" bind:value={dateCfg.label} />
+							</label>
 							<label class="ctrl">
 								<span>Mode</span>
 								<select bind:value={dateCfg.mode}>
@@ -4489,17 +4885,35 @@
 									<option value="datetime-local">datetime-local</option>
 								</select>
 							</label>
-							<label class="ctrl"><span>Hint</span><input type="text" bind:value={dateCfg.hint} /></label>
-							<label class="ctrl"><span>Error</span><input type="text" bind:value={dateCfg.error} /></label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={dateCfg.clearable} /> clearable</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={dateCfg.disabled} /> disabled</label>
+							<label class="ctrl">
+								<span>Hint</span><input type="text" bind:value={dateCfg.hint} />
+							</label>
+							<label class="ctrl">
+								<span>Error</span><input type="text" bind:value={dateCfg.error} />
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={dateCfg.clearable} /> clearable
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={dateCfg.disabled} /> disabled
+							</label>
 						{:else if activeId === 'color-input'}
-							<label class="ctrl"><span>Label</span><input type="text" bind:value={colorCfg.label} /></label>
-							<label class="ctrl"><span>Hint</span><input type="text" bind:value={colorCfg.hint} /></label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={colorCfg.showPresets} /> showPresets</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={colorCfg.disabled} /> disabled</label>
+							<label class="ctrl">
+								<span>Label</span><input type="text" bind:value={colorCfg.label} />
+							</label>
+							<label class="ctrl">
+								<span>Hint</span><input type="text" bind:value={colorCfg.hint} />
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={colorCfg.showPresets} /> showPresets
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={colorCfg.disabled} /> disabled
+							</label>
 						{:else if activeId === 'toggle-group'}
-							<label class="ctrl"><span>Label</span><input type="text" bind:value={toggleCfg.label} /></label>
+							<label class="ctrl">
+								<span>Label</span><input type="text" bind:value={toggleCfg.label} />
+							</label>
 							<label class="ctrl">
 								<span>Selection type</span>
 								<select bind:value={toggleCfg.type}>
@@ -4515,22 +4929,55 @@
 									<option value="lg">lg</option>
 								</select>
 							</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={toggleCfg.disabled} /> disabled</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={toggleCfg.disabled} /> disabled
+							</label>
 						{:else if activeId === 'tag-input'}
-							<label class="ctrl"><span>Label</span><input type="text" bind:value={tagCfg.label} /></label>
-							<label class="ctrl"><span>Placeholder</span><input type="text" bind:value={tagCfg.placeholder} /></label>
-							<label class="ctrl"><span>Max tags</span><input type="number" min="1" max="20" bind:value={tagCfg.maxTags} /></label>
-							<label class="ctrl"><span>Hint</span><input type="text" bind:value={tagCfg.hint} /></label>
-							<label class="ctrl"><span>Error</span><input type="text" bind:value={tagCfg.error} /></label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={tagCfg.disabled} /> disabled</label>
+							<label class="ctrl">
+								<span>Label</span><input type="text" bind:value={tagCfg.label} />
+							</label>
+							<label class="ctrl">
+								<span>Placeholder</span><input type="text" bind:value={tagCfg.placeholder} />
+							</label>
+							<label class="ctrl">
+								<span>Max tags</span><input
+									type="number"
+									min="1"
+									max="20"
+									bind:value={tagCfg.maxTags}
+								/>
+							</label>
+							<label class="ctrl">
+								<span>Hint</span><input type="text" bind:value={tagCfg.hint} />
+							</label>
+							<label class="ctrl">
+								<span>Error</span><input type="text" bind:value={tagCfg.error} />
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={tagCfg.disabled} /> disabled
+							</label>
 						{:else if activeId === 'combobox'}
-							<label class="ctrl"><span>Label</span><input type="text" bind:value={comboCfg.label} /></label>
-							<label class="ctrl"><span>Placeholder</span><input type="text" bind:value={comboCfg.placeholder} /></label>
-							<label class="ctrl"><span>Hint</span><input type="text" bind:value={comboCfg.hint} /></label>
-							<label class="ctrl"><span>Error</span><input type="text" bind:value={comboCfg.error} /></label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={comboCfg.multiple} /> multiple chips</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={comboCfg.clearable} /> clearable</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={comboCfg.disabled} /> disabled</label>
+							<label class="ctrl">
+								<span>Label</span><input type="text" bind:value={comboCfg.label} />
+							</label>
+							<label class="ctrl">
+								<span>Placeholder</span><input type="text" bind:value={comboCfg.placeholder} />
+							</label>
+							<label class="ctrl">
+								<span>Hint</span><input type="text" bind:value={comboCfg.hint} />
+							</label>
+							<label class="ctrl">
+								<span>Error</span><input type="text" bind:value={comboCfg.error} />
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={comboCfg.multiple} /> multiple chips
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={comboCfg.clearable} /> clearable
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={comboCfg.disabled} /> disabled
+							</label>
 						{:else if activeId === 'tabs'}
 							<label class="ctrl">
 								<span>Size</span>
@@ -4540,11 +4987,19 @@
 									<option value="lg">lg</option>
 								</select>
 							</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={tabsCfg.fullWidth} /> fullWidth</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={tabsCfg.fullWidth} /> fullWidth
+							</label>
 						{:else if activeId === 'card'}
-							<label class="ctrl"><span>Title</span><input type="text" bind:value={cardCfg.title} /></label>
-							<label class="ctrl"><span>Subtitle</span><input type="text" bind:value={cardCfg.subtitle} /></label>
-							<label class="ctrl"><span>Body</span><input type="text" bind:value={cardCfg.body} /></label>
+							<label class="ctrl">
+								<span>Title</span><input type="text" bind:value={cardCfg.title} />
+							</label>
+							<label class="ctrl">
+								<span>Subtitle</span><input type="text" bind:value={cardCfg.subtitle} />
+							</label>
+							<label class="ctrl">
+								<span>Body</span><input type="text" bind:value={cardCfg.body} />
+							</label>
 							<label class="ctrl">
 								<span>Variant</span>
 								<select bind:value={cardCfg.variant}>
@@ -4562,7 +5017,9 @@
 									<option value="lg">lg</option>
 								</select>
 							</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={cardCfg.torn} /> torn edge</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={cardCfg.torn} /> torn edge
+							</label>
 							{#if cardCfg.torn}
 								<div class="ctrl">
 									<span>Torn side(s)</span>
@@ -4579,7 +5036,14 @@
 										{/each}
 									</div>
 								</div>
-								<label class="ctrl"><span>Tear intensity ({cardCfg.tornIntensity}px)</span><input type="range" min="4" max="26" bind:value={cardCfg.tornIntensity} /></label>
+								<label class="ctrl">
+									<span>Tear intensity ({cardCfg.tornIntensity}px)</span><input
+										type="range"
+										min="4"
+										max="26"
+										bind:value={cardCfg.tornIntensity}
+									/>
+								</label>
 								<div class="ctrl">
 									<span>Seed</span>
 									<div class="color-row">
@@ -4596,54 +5060,125 @@
 								<div class="ctrl">
 									<span>Torn foreground (card)</span>
 									<div class="color-row">
-										<input type="color" value={cardCfg.bg || '#ffffff'} oninput={(e) => (cardCfg.bg = e.currentTarget.value)} />
+										<input
+											type="color"
+											value={cardCfg.bg || '#ffffff'}
+											oninput={(e) => (cardCfg.bg = e.currentTarget.value)}
+										/>
 										<input type="text" placeholder="card surface" bind:value={cardCfg.bg} />
-										{#if cardCfg.bg}<button type="button" class="color-clear" onclick={() => (cardCfg.bg = '')}>Reset</button>{/if}
+										{#if cardCfg.bg}<button
+												type="button"
+												class="color-clear"
+												onclick={() => (cardCfg.bg = '')}
+											>
+												Reset
+											</button>{/if}
 									</div>
 								</div>
 								<div class="ctrl">
 									<span>Torn background (underneath)</span>
 									<div class="color-row">
-										<input type="color" value={cardCfg.backdrop || '#fff5ed'} oninput={(e) => (cardCfg.backdrop = e.currentTarget.value)} />
+										<input
+											type="color"
+											value={cardCfg.backdrop || '#fff5ed'}
+											oninput={(e) => (cardCfg.backdrop = e.currentTarget.value)}
+										/>
 										<input type="text" placeholder="stage default" bind:value={cardCfg.backdrop} />
-										{#if cardCfg.backdrop}<button type="button" class="color-clear" onclick={() => (cardCfg.backdrop = '')}>Reset</button>{/if}
+										{#if cardCfg.backdrop}<button
+												type="button"
+												class="color-clear"
+												onclick={() => (cardCfg.backdrop = '')}
+											>
+												Reset
+											</button>{/if}
 									</div>
 								</div>
 							{/if}
-							<label class="ctrl-check"><input type="checkbox" bind:checked={cardCfg.paper} /> paper texture</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={cardCfg.layered} /> layered sheets</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={cardCfg.paper} /> paper texture
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={cardCfg.layered} /> layered sheets
+							</label>
 							{#if !cardCfg.torn}
 								<div class="ctrl">
 									<span>Background (custom)</span>
 									<div class="color-row">
-										<input type="color" value={cardCfg.bg || '#ffffff'} oninput={(e) => (cardCfg.bg = e.currentTarget.value)} />
+										<input
+											type="color"
+											value={cardCfg.bg || '#ffffff'}
+											oninput={(e) => (cardCfg.bg = e.currentTarget.value)}
+										/>
 										<input type="text" placeholder="variant default" bind:value={cardCfg.bg} />
-										{#if cardCfg.bg}<button type="button" class="color-clear" onclick={() => (cardCfg.bg = '')}>Reset</button>{/if}
+										{#if cardCfg.bg}<button
+												type="button"
+												class="color-clear"
+												onclick={() => (cardCfg.bg = '')}
+											>
+												Reset
+											</button>{/if}
 									</div>
 								</div>
 							{/if}
 							<div class="ctrl">
 								<span>Border (custom)</span>
 								<div class="color-row">
-									<input type="color" value={cardCfg.borderColor || '#2b0f54'} oninput={(e) => (cardCfg.borderColor = e.currentTarget.value)} />
-									<input type="text" placeholder="variant default" bind:value={cardCfg.borderColor} />
-									{#if cardCfg.borderColor}<button type="button" class="color-clear" onclick={() => (cardCfg.borderColor = '')}>Reset</button>{/if}
+									<input
+										type="color"
+										value={cardCfg.borderColor || '#2b0f54'}
+										oninput={(e) => (cardCfg.borderColor = e.currentTarget.value)}
+									/>
+									<input
+										type="text"
+										placeholder="variant default"
+										bind:value={cardCfg.borderColor}
+									/>
+									{#if cardCfg.borderColor}<button
+											type="button"
+											class="color-clear"
+											onclick={() => (cardCfg.borderColor = '')}
+										>
+											Reset
+										</button>{/if}
 								</div>
 							</div>
 							<div class="ctrl">
 								<span>Text (custom)</span>
 								<div class="color-row">
-									<input type="color" value={cardCfg.textColor || '#2b0f54'} oninput={(e) => (cardCfg.textColor = e.currentTarget.value)} />
+									<input
+										type="color"
+										value={cardCfg.textColor || '#2b0f54'}
+										oninput={(e) => (cardCfg.textColor = e.currentTarget.value)}
+									/>
 									<input type="text" placeholder="variant default" bind:value={cardCfg.textColor} />
-									{#if cardCfg.textColor}<button type="button" class="color-clear" onclick={() => (cardCfg.textColor = '')}>Reset</button>{/if}
+									{#if cardCfg.textColor}<button
+											type="button"
+											class="color-clear"
+											onclick={() => (cardCfg.textColor = '')}
+										>
+											Reset
+										</button>{/if}
 								</div>
 							</div>
 						{:else if activeId === 'decision-box'}
-							<label class="ctrl"><span>Title</span><input type="text" bind:value={decisionCfg.title} /></label>
-							<label class="ctrl"><span>Subtitle</span><input type="text" bind:value={decisionCfg.subtitle} /></label>
-							<label class="ctrl"><span>Body</span><input type="text" bind:value={decisionCfg.body} /></label>
-							<label class="ctrl"><span>Confirm label</span><input type="text" bind:value={decisionCfg.confirmLabel} /></label>
-							<label class="ctrl"><span>Cancel label</span><input type="text" bind:value={decisionCfg.cancelLabel} /></label>
+							<label class="ctrl">
+								<span>Title</span><input type="text" bind:value={decisionCfg.title} />
+							</label>
+							<label class="ctrl">
+								<span>Subtitle</span><input type="text" bind:value={decisionCfg.subtitle} />
+							</label>
+							<label class="ctrl">
+								<span>Body</span><input type="text" bind:value={decisionCfg.body} />
+							</label>
+							<label class="ctrl">
+								<span>Confirm label</span><input
+									type="text"
+									bind:value={decisionCfg.confirmLabel}
+								/>
+							</label>
+							<label class="ctrl">
+								<span>Cancel label</span><input type="text" bind:value={decisionCfg.cancelLabel} />
+							</label>
 							<label class="ctrl">
 								<span>Confirm tone</span>
 								<select bind:value={decisionCfg.confirmVariant}>
@@ -4660,9 +5195,18 @@
 									<option value="accent">accent</option>
 								</select>
 							</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={decisionCfg.torn} /> torn bottom edge</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={decisionCfg.torn} /> torn bottom edge
+							</label>
 							{#if decisionCfg.torn}
-								<label class="ctrl"><span>Tear intensity ({decisionCfg.tornIntensity}px)</span><input type="range" min="4" max="26" bind:value={decisionCfg.tornIntensity} /></label>
+								<label class="ctrl">
+									<span>Tear intensity ({decisionCfg.tornIntensity}px)</span><input
+										type="range"
+										min="4"
+										max="26"
+										bind:value={decisionCfg.tornIntensity}
+									/>
+								</label>
 								<div class="ctrl">
 									<span>Seed</span>
 									<div class="color-row">
@@ -4677,9 +5221,13 @@
 									</div>
 								</div>
 							{/if}
-							<label class="ctrl-check"><input type="checkbox" bind:checked={decisionCfg.paper} /> paper texture</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={decisionCfg.paper} /> paper texture
+							</label>
 						{:else if activeId === 'accordion'}
-							<label class="ctrl-check"><input type="checkbox" bind:checked={accCfg.multiple} /> multiple open</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={accCfg.multiple} /> multiple open
+							</label>
 						{:else if activeId === 'separator'}
 							<label class="ctrl">
 								<span>Orientation</span>
@@ -4695,7 +5243,9 @@
 									<option value="perforated">perforated</option>
 								</select>
 							</label>
-							<label class="ctrl"><span>Label (horizontal)</span><input type="text" bind:value={sepCfg.label} /></label>
+							<label class="ctrl">
+								<span>Label (horizontal)</span><input type="text" bind:value={sepCfg.label} />
+							</label>
 						{:else if activeId === 'dither-edge'}
 							<label class="ctrl">
 								<span>Side</span>
@@ -4715,8 +5265,22 @@
 									<option value="muted">muted</option>
 								</select>
 							</label>
-							<label class="ctrl"><span>Cell size ({ditherCfg.cellSize}px)</span><input type="range" min="3" max="10" bind:value={ditherCfg.cellSize} /></label>
-							<label class="ctrl"><span>Rows ({ditherCfg.rows})</span><input type="range" min="6" max="36" bind:value={ditherCfg.rows} /></label>
+							<label class="ctrl">
+								<span>Cell size ({ditherCfg.cellSize}px)</span><input
+									type="range"
+									min="3"
+									max="10"
+									bind:value={ditherCfg.cellSize}
+								/>
+							</label>
+							<label class="ctrl">
+								<span>Rows ({ditherCfg.rows})</span><input
+									type="range"
+									min="6"
+									max="36"
+									bind:value={ditherCfg.rows}
+								/>
+							</label>
 							<div class="ctrl">
 								<span>Seed</span>
 								<div class="color-row">
@@ -4733,31 +5297,67 @@
 							<div class="ctrl">
 								<span>Background (from)</span>
 								<div class="color-row">
-									<input type="color" value={ditherCfg.bgColor || '#fff5ed'} oninput={(e) => (ditherCfg.bgColor = e.currentTarget.value)} />
+									<input
+										type="color"
+										value={ditherCfg.bgColor || '#fff5ed'}
+										oninput={(e) => (ditherCfg.bgColor = e.currentTarget.value)}
+									/>
 									<input type="text" placeholder="page bg" bind:value={ditherCfg.bgColor} />
-									{#if ditherCfg.bgColor}<button type="button" class="color-clear" onclick={() => (ditherCfg.bgColor = '')}>Reset</button>{/if}
+									{#if ditherCfg.bgColor}<button
+											type="button"
+											class="color-clear"
+											onclick={() => (ditherCfg.bgColor = '')}
+										>
+											Reset
+										</button>{/if}
 								</div>
 							</div>
 							<div class="ctrl">
 								<span>Foreground (to)</span>
 								<div class="color-row">
-									<input type="color" value={ditherCfg.color || '#2b0f54'} oninput={(e) => (ditherCfg.color = e.currentTarget.value)} />
+									<input
+										type="color"
+										value={ditherCfg.color || '#2b0f54'}
+										oninput={(e) => (ditherCfg.color = e.currentTarget.value)}
+									/>
 									<input type="text" placeholder="auto" bind:value={ditherCfg.color} />
-									{#if ditherCfg.color}<button type="button" class="color-clear" onclick={() => (ditherCfg.color = '')}>Reset</button>{/if}
+									{#if ditherCfg.color}<button
+											type="button"
+											class="color-clear"
+											onclick={() => (ditherCfg.color = '')}
+										>
+											Reset
+										</button>{/if}
 								</div>
 							</div>
 							<div class="ctrl">
 								<span>Mid accent (optional)</span>
 								<div class="color-row">
-									<input type="color" value={ditherCfg.midColor || '#ffbfea'} oninput={(e) => (ditherCfg.midColor = e.currentTarget.value)} />
+									<input
+										type="color"
+										value={ditherCfg.midColor || '#ffbfea'}
+										oninput={(e) => (ditherCfg.midColor = e.currentTarget.value)}
+									/>
 									<input type="text" placeholder="auto blend" bind:value={ditherCfg.midColor} />
-									{#if ditherCfg.midColor}<button type="button" class="color-clear" onclick={() => (ditherCfg.midColor = '')}>Reset</button>{/if}
+									{#if ditherCfg.midColor}<button
+											type="button"
+											class="color-clear"
+											onclick={() => (ditherCfg.midColor = '')}
+										>
+											Reset
+										</button>{/if}
 								</div>
 							</div>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={ditherCfg.paper} /> paper texture</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={ditherCfg.paper} /> paper texture
+							</label>
 						{:else if activeId === 'dialog'}
-							<label class="ctrl"><span>Title</span><input type="text" bind:value={dialogCfg.title} /></label>
-							<label class="ctrl"><span>Description</span><input type="text" bind:value={dialogCfg.description} /></label>
+							<label class="ctrl">
+								<span>Title</span><input type="text" bind:value={dialogCfg.title} />
+							</label>
+							<label class="ctrl">
+								<span>Description</span><input type="text" bind:value={dialogCfg.description} />
+							</label>
 							<label class="ctrl">
 								<span>Size</span>
 								<select bind:value={dialogCfg.size}>
@@ -4766,11 +5366,19 @@
 									<option value="lg">lg</option>
 								</select>
 							</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={dialogCfg.torn} /> torn paper sheet</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={dialogCfg.closeOnBackdrop} /> closeOnBackdrop</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={dialogCfg.torn} /> torn paper sheet
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={dialogCfg.closeOnBackdrop} /> closeOnBackdrop
+							</label>
 						{:else if activeId === 'drawer'}
-							<label class="ctrl"><span>Title</span><input type="text" bind:value={drawerCfg.title} /></label>
-							<label class="ctrl"><span>Description</span><input type="text" bind:value={drawerCfg.description} /></label>
+							<label class="ctrl">
+								<span>Title</span><input type="text" bind:value={drawerCfg.title} />
+							</label>
+							<label class="ctrl">
+								<span>Description</span><input type="text" bind:value={drawerCfg.description} />
+							</label>
 							<label class="ctrl">
 								<span>Side</span>
 								<select bind:value={drawerCfg.side}>
@@ -4779,7 +5387,9 @@
 									<option value="left">left</option>
 								</select>
 							</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={drawerCfg.closeOnBackdrop} /> closeOnBackdrop</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={drawerCfg.closeOnBackdrop} /> closeOnBackdrop
+							</label>
 						{:else if activeId === 'popover'}
 							<label class="ctrl">
 								<span>Placement</span>
@@ -4803,9 +5413,13 @@
 									<option value="fade">fade</option>
 								</select>
 							</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={popCfg.torn} /> torn paper edge</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={popCfg.torn} /> torn paper edge
+							</label>
 						{:else if activeId === 'tooltip'}
-							<label class="ctrl"><span>Tooltip text</span><input type="text" bind:value={tipCfg.text} /></label>
+							<label class="ctrl">
+								<span>Tooltip text</span><input type="text" bind:value={tipCfg.text} />
+							</label>
 							<label class="ctrl">
 								<span>Placement</span>
 								<select bind:value={tipCfg.placement}>
@@ -4815,9 +5429,19 @@
 									<option value="right">right</option>
 								</select>
 							</label>
-							<label class="ctrl"><span>Delay (ms)</span><input type="number" min="0" max="1500" step="50" bind:value={tipCfg.delay} /></label>
+							<label class="ctrl">
+								<span>Delay (ms)</span><input
+									type="number"
+									min="0"
+									max="1500"
+									step="50"
+									bind:value={tipCfg.delay}
+								/>
+							</label>
 						{:else if activeId === 'badge'}
-							<label class="ctrl"><span>Label</span><input type="text" bind:value={badgeCfg.text} /></label>
+							<label class="ctrl">
+								<span>Label</span><input type="text" bind:value={badgeCfg.text} />
+							</label>
 							<label class="ctrl">
 								<span>Variant</span>
 								<select bind:value={badgeCfg.variant}>
@@ -4835,10 +5459,16 @@
 									<option value="md">md</option>
 								</select>
 							</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={badgeCfg.dot} /> dot</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={badgeCfg.dot} /> dot
+							</label>
 						{:else if activeId === 'alert'}
-							<label class="ctrl"><span>Title</span><input type="text" bind:value={alertCfg.title} /></label>
-							<label class="ctrl"><span>Description</span><input type="text" bind:value={alertCfg.description} /></label>
+							<label class="ctrl">
+								<span>Title</span><input type="text" bind:value={alertCfg.title} />
+							</label>
+							<label class="ctrl">
+								<span>Description</span><input type="text" bind:value={alertCfg.description} />
+							</label>
 							<label class="ctrl">
 								<span>Variant</span>
 								<select bind:value={alertCfg.variant}>
@@ -4848,10 +5478,16 @@
 									<option value="danger">danger</option>
 								</select>
 							</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={alertCfg.dismissible} /> dismissible</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={alertCfg.dismissible} /> dismissible
+							</label>
 						{:else if activeId === 'toast'}
-							<label class="ctrl"><span>Title</span><input type="text" bind:value={toastCfg.title} /></label>
-							<label class="ctrl"><span>Description</span><input type="text" bind:value={toastCfg.description} /></label>
+							<label class="ctrl">
+								<span>Title</span><input type="text" bind:value={toastCfg.title} />
+							</label>
+							<label class="ctrl">
+								<span>Description</span><input type="text" bind:value={toastCfg.description} />
+							</label>
 							<label class="ctrl">
 								<span>Variant</span>
 								<select bind:value={toastCfg.variant}>
@@ -4869,10 +5505,27 @@
 									<option value="top-right">top-right</option>
 								</select>
 							</label>
-							<label class="ctrl"><span>Duration (ms, 0=sticky)</span><input type="number" min="0" max="10000" step="500" bind:value={toastCfg.duration} /></label>
+							<label class="ctrl">
+								<span>Duration (ms, 0=sticky)</span><input
+									type="number"
+									min="0"
+									max="10000"
+									step="500"
+									bind:value={toastCfg.duration}
+								/>
+							</label>
 						{:else if activeId === 'progress'}
-							<label class="ctrl"><span>Label</span><input type="text" bind:value={progCfg.label} /></label>
-							<label class="ctrl"><span>Value (0–100)</span><input type="range" min="0" max="100" bind:value={progVal} /></label>
+							<label class="ctrl">
+								<span>Label</span><input type="text" bind:value={progCfg.label} />
+							</label>
+							<label class="ctrl">
+								<span>Value (0–100)</span><input
+									type="range"
+									min="0"
+									max="100"
+									bind:value={progVal}
+								/>
+							</label>
 							<label class="ctrl">
 								<span>Variant</span>
 								<select bind:value={progCfg.variant}>
@@ -4902,14 +5555,36 @@
 								</select>
 							</label>
 							{#if progCfg.variant === 'segmented'}
-								<label class="ctrl"><span>Segments</span><input type="number" min="2" max="20" bind:value={progCfg.segments} /></label>
+								<label class="ctrl">
+									<span>Segments</span><input
+										type="number"
+										min="2"
+										max="20"
+										bind:value={progCfg.segments}
+									/>
+								</label>
 							{/if}
-							<label class="ctrl-check"><input type="checkbox" bind:checked={progCfg.autoIncrement} /> autoIncrement</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={progCfg.rounded} /> rounded</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={progCfg.showValue} /> showValue</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={progCfg.autoIncrement} /> autoIncrement
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={progCfg.rounded} /> rounded
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={progCfg.showValue} /> showValue
+							</label>
 						{:else if activeId === 'progress-ring'}
-							<label class="ctrl"><span>Label</span><input type="text" bind:value={ringCfg.label} /></label>
-							<label class="ctrl"><span>Value (0–100)</span><input type="range" min="0" max="100" bind:value={ringVal} /></label>
+							<label class="ctrl">
+								<span>Label</span><input type="text" bind:value={ringCfg.label} />
+							</label>
+							<label class="ctrl">
+								<span>Value (0–100)</span><input
+									type="range"
+									min="0"
+									max="100"
+									bind:value={ringVal}
+								/>
+							</label>
 							<label class="ctrl">
 								<span>Variant</span>
 								<select bind:value={ringCfg.variant}>
@@ -4918,8 +5593,23 @@
 									<option value="indeterminate">indeterminate</option>
 								</select>
 							</label>
-							<label class="ctrl"><span>Size (px)</span><input type="range" min="48" max="160" step="4" bind:value={ringCfg.size} /></label>
-							<label class="ctrl"><span>Thickness (px)</span><input type="range" min="3" max="22" bind:value={ringCfg.thickness} /></label>
+							<label class="ctrl">
+								<span>Size (px)</span><input
+									type="range"
+									min="48"
+									max="160"
+									step="4"
+									bind:value={ringCfg.size}
+								/>
+							</label>
+							<label class="ctrl">
+								<span>Thickness (px)</span><input
+									type="range"
+									min="3"
+									max="22"
+									bind:value={ringCfg.thickness}
+								/>
+							</label>
 							<label class="ctrl">
 								<span>Tone</span>
 								<select bind:value={ringCfg.tone}>
@@ -4930,7 +5620,14 @@
 								</select>
 							</label>
 							{#if ringCfg.variant === 'segmented'}
-								<label class="ctrl"><span>Segments</span><input type="number" min="2" max="20" bind:value={ringCfg.segments} /></label>
+								<label class="ctrl">
+									<span>Segments</span><input
+										type="number"
+										min="2"
+										max="20"
+										bind:value={ringCfg.segments}
+									/>
+								</label>
 							{/if}
 							<label class="ctrl">
 								<span>Center</span>
@@ -4941,16 +5638,32 @@
 								</select>
 							</label>
 							{#if ringCfg.centerMode === 'text'}
-								<label class="ctrl"><span>Center text</span><input type="text" bind:value={ringCfg.centerText} /></label>
+								<label class="ctrl">
+									<span>Center text</span><input type="text" bind:value={ringCfg.centerText} />
+								</label>
 							{/if}
-							<label class="ctrl-check"><input type="checkbox" bind:checked={ringCfg.autoIncrement} /> autoIncrement</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={ringCfg.rounded} /> rounded</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={ringCfg.autoIncrement} /> autoIncrement
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={ringCfg.rounded} /> rounded
+							</label>
 						{:else if activeId === 'number-stepper'}
-							<label class="ctrl"><span>Label</span><input type="text" bind:value={stepperCfg.label} /></label>
-							<label class="ctrl"><span>Unit</span><input type="text" bind:value={stepperCfg.unit} /></label>
-							<label class="ctrl"><span>Min</span><input type="number" bind:value={stepperCfg.min} /></label>
-							<label class="ctrl"><span>Max</span><input type="number" bind:value={stepperCfg.max} /></label>
-							<label class="ctrl"><span>Step</span><input type="number" min="1" bind:value={stepperCfg.step} /></label>
+							<label class="ctrl">
+								<span>Label</span><input type="text" bind:value={stepperCfg.label} />
+							</label>
+							<label class="ctrl">
+								<span>Unit</span><input type="text" bind:value={stepperCfg.unit} />
+							</label>
+							<label class="ctrl">
+								<span>Min</span><input type="number" bind:value={stepperCfg.min} />
+							</label>
+							<label class="ctrl">
+								<span>Max</span><input type="number" bind:value={stepperCfg.max} />
+							</label>
+							<label class="ctrl">
+								<span>Step</span><input type="number" min="1" bind:value={stepperCfg.step} />
+							</label>
 							<label class="ctrl">
 								<span>Size</span>
 								<select bind:value={stepperCfg.size}>
@@ -4959,9 +5672,13 @@
 									<option value="lg">lg</option>
 								</select>
 							</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={stepperCfg.disabled} /> disabled</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={stepperCfg.disabled} /> disabled
+							</label>
 						{:else if activeId === 'dropdown-menu'}
-							<label class="ctrl"><span>Trigger label</span><input type="text" bind:value={menuCfg.label} /></label>
+							<label class="ctrl">
+								<span>Trigger label</span><input type="text" bind:value={menuCfg.label} />
+							</label>
 							<label class="ctrl">
 								<span>Placement</span>
 								<select bind:value={menuCfg.placement}>
@@ -4976,7 +5693,9 @@
 									<option value="md">md</option>
 								</select>
 							</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={menuCfg.torn} /> torn</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={menuCfg.torn} /> torn
+							</label>
 						{:else if activeId === 'breadcrumbs'}
 							<label class="ctrl">
 								<span>Separator</span>
@@ -4986,10 +5705,26 @@
 									<option value="slash">slash (/)</option>
 								</select>
 							</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={crumbCfg.framed} /> framed</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={crumbCfg.framed} /> framed
+							</label>
 						{:else if activeId === 'pagination'}
-							<label class="ctrl"><span>Total pages</span><input type="number" min="1" max="40" bind:value={pagCfg.totalPages} /></label>
-							<label class="ctrl"><span>Siblings</span><input type="number" min="0" max="3" bind:value={pagCfg.siblingCount} /></label>
+							<label class="ctrl">
+								<span>Total pages</span><input
+									type="number"
+									min="1"
+									max="40"
+									bind:value={pagCfg.totalPages}
+								/>
+							</label>
+							<label class="ctrl">
+								<span>Siblings</span><input
+									type="number"
+									min="0"
+									max="3"
+									bind:value={pagCfg.siblingCount}
+								/>
+							</label>
 							<label class="ctrl">
 								<span>Size</span>
 								<select bind:value={pagCfg.size}>
@@ -4997,33 +5732,75 @@
 									<option value="md">md</option>
 								</select>
 							</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={pagCfg.showEdges} /> showEdges</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={pagCfg.showEdges} /> showEdges
+							</label>
 						{:else if activeId === 'command-palette'}
-							<label class="ctrl"><span>Placeholder</span><input type="text" bind:value={cmdCfg.placeholder} /></label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={cmdCfg.enableShortcut} /> Cmd/Ctrl+K shortcut</label>
+							<label class="ctrl">
+								<span>Placeholder</span><input type="text" bind:value={cmdCfg.placeholder} />
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={cmdCfg.enableShortcut} /> Cmd/Ctrl+K shortcut
+							</label>
 						{:else if activeId === 'table'}
-							<label class="ctrl"><span>Caption</span><input type="text" bind:value={tableCfg.caption} /></label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={tableCfg.striped} /> striped</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={tableCfg.compact} /> compact</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={tableCfg.paper} /> paper</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={tableCfg.torn} /> torn</label>
+							<label class="ctrl">
+								<span>Caption</span><input type="text" bind:value={tableCfg.caption} />
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={tableCfg.striped} /> striped
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={tableCfg.compact} /> compact
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={tableCfg.paper} /> paper
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={tableCfg.torn} /> torn
+							</label>
 						{:else if activeId === 'receipt'}
-							<label class="ctrl"><span>Title</span><input type="text" bind:value={receiptCfg.title} /></label>
-							<label class="ctrl"><span>Ticket ID</span><input type="text" bind:value={receiptCfg.ticketId} /></label>
-							<label class="ctrl"><span>Stamp</span><input type="text" bind:value={receiptCfg.stamp} /></label>
-							<label class="ctrl"><span>Total value</span><input type="text" bind:value={receiptCfg.totalValue} /></label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={receiptCfg.perforated} /> perforated</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={receiptCfg.torn} /> torn</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={receiptCfg.paper} /> paper</label>
+							<label class="ctrl">
+								<span>Title</span><input type="text" bind:value={receiptCfg.title} />
+							</label>
+							<label class="ctrl">
+								<span>Ticket ID</span><input type="text" bind:value={receiptCfg.ticketId} />
+							</label>
+							<label class="ctrl">
+								<span>Stamp</span><input type="text" bind:value={receiptCfg.stamp} />
+							</label>
+							<label class="ctrl">
+								<span>Total value</span><input type="text" bind:value={receiptCfg.totalValue} />
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={receiptCfg.perforated} /> perforated
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={receiptCfg.torn} /> torn
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={receiptCfg.paper} /> paper
+							</label>
 						{:else if activeId === 'timeline'}
-							<label class="ctrl-check"><input type="checkbox" bind:checked={timelineCfg.compact} /> compact</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={timelineCfg.compact} /> compact
+							</label>
 						{:else if activeId === 'code-block'}
-							<label class="ctrl"><span>Filename</span><input type="text" bind:value={codeBlockCfg.filename} /></label>
-							<label class="ctrl"><span>Language</span><input type="text" bind:value={codeBlockCfg.language} /></label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={codeBlockCfg.lineNumbers} /> lineNumbers</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={codeBlockCfg.torn} /> torn</label>
+							<label class="ctrl">
+								<span>Filename</span><input type="text" bind:value={codeBlockCfg.filename} />
+							</label>
+							<label class="ctrl">
+								<span>Language</span><input type="text" bind:value={codeBlockCfg.language} />
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={codeBlockCfg.lineNumbers} /> lineNumbers
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={codeBlockCfg.torn} /> torn
+							</label>
 						{:else if activeId === 'avatar'}
-							<label class="ctrl"><span>Name</span><input type="text" bind:value={avatarCfg.name} /></label>
+							<label class="ctrl">
+								<span>Name</span><input type="text" bind:value={avatarCfg.name} />
+							</label>
 							<label class="ctrl">
 								<span>Size</span>
 								<select bind:value={avatarCfg.size}>
@@ -5050,7 +5827,9 @@
 									<option value="offline">offline</option>
 								</select>
 							</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={avatarCfg.useIcon} /> pixel icon</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={avatarCfg.useIcon} /> pixel icon
+							</label>
 						{:else if activeId === 'sticker'}
 							<label class="ctrl">
 								<span>Mode</span>
@@ -5064,9 +5843,13 @@
 									<span>Size ({stickerCfg.size}px)</span>
 									<input type="range" min="48" max="220" step="4" bind:value={stickerCfg.size} />
 								</label>
-								<label class="ctrl-check"><input type="checkbox" bind:checked={stickerCfg.shiny} /> shiny foil</label>
+								<label class="ctrl-check">
+									<input type="checkbox" bind:checked={stickerCfg.shiny} /> shiny foil
+								</label>
 							{:else}
-								<label class="ctrl"><span>Text</span><input type="text" bind:value={stickerCfg.text} /></label>
+								<label class="ctrl">
+									<span>Text</span><input type="text" bind:value={stickerCfg.text} />
+								</label>
 								<label class="ctrl">
 									<span>Variant</span>
 									<select bind:value={stickerCfg.variant}>
@@ -5084,9 +5867,19 @@
 										<option value="none">none</option>
 									</select>
 								</label>
-								<label class="ctrl-check"><input type="checkbox" bind:checked={stickerCfg.paper} /> paper</label>
+								<label class="ctrl-check">
+									<input type="checkbox" bind:checked={stickerCfg.paper} /> paper
+								</label>
 							{/if}
-							<label class="ctrl"><span>Tilt ({stickerCfg.tilt}°)</span><input type="range" min="-12" max="12" step="1" bind:value={stickerCfg.tilt} /></label>
+							<label class="ctrl">
+								<span>Tilt ({stickerCfg.tilt}°)</span><input
+									type="range"
+									min="-12"
+									max="12"
+									step="1"
+									bind:value={stickerCfg.tilt}
+								/>
+							</label>
 						{:else if activeId === 'skeleton'}
 							<label class="ctrl">
 								<span>Variant</span>
@@ -5098,7 +5891,14 @@
 								</select>
 							</label>
 							{#if skelCfg.variant === 'line'}
-								<label class="ctrl"><span>Lines</span><input type="number" min="1" max="6" bind:value={skelCfg.lines} /></label>
+								<label class="ctrl">
+									<span>Lines</span><input
+										type="number"
+										min="1"
+										max="6"
+										bind:value={skelCfg.lines}
+									/>
+								</label>
 							{/if}
 							<label class="ctrl">
 								<span>Load duration ({skelCfg.durationSec.toFixed(1)}s)</span>
@@ -5108,16 +5908,32 @@
 								<span>Reveal sweep ({skelCfg.revealMs}ms)</span>
 								<input type="range" min="300" max="1400" step="50" bind:value={skelCfg.revealMs} />
 							</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={skelCfg.animated} /> animated</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={skelCfg.largerContent} /> larger final content</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={skelCfg.animated} /> animated
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={skelCfg.largerContent} /> larger final content
+							</label>
 						{:else if activeId === 'empty-state'}
-							<label class="ctrl"><span>Title</span><input type="text" bind:value={emptyCfg.title} /></label>
-							<label class="ctrl"><span>Action label</span><input type="text" bind:value={emptyCfg.actionLabel} /></label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={emptyCfg.dashed} /> dashed</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={emptyCfg.torn} /> torn</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={emptyCfg.paper} /> paper</label>
+							<label class="ctrl">
+								<span>Title</span><input type="text" bind:value={emptyCfg.title} />
+							</label>
+							<label class="ctrl">
+								<span>Action label</span><input type="text" bind:value={emptyCfg.actionLabel} />
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={emptyCfg.dashed} /> dashed
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={emptyCfg.torn} /> torn
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={emptyCfg.paper} /> paper
+							</label>
 						{:else if activeId === 'split-button'}
-							<label class="ctrl"><span>Label</span><input type="text" bind:value={splitCfg.label} /></label>
+							<label class="ctrl">
+								<span>Label</span><input type="text" bind:value={splitCfg.label} />
+							</label>
 							<label class="ctrl">
 								<span>Variant</span>
 								<select bind:value={splitCfg.variant}>
@@ -5142,11 +5958,19 @@
 									<option value="bottom-end">bottom-end</option>
 								</select>
 							</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={splitCfg.torn} /> torn menu</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={splitCfg.loading} /> loading</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={splitCfg.disabled} /> disabled</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={splitCfg.torn} /> torn menu
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={splitCfg.loading} /> loading
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={splitCfg.disabled} /> disabled
+							</label>
 						{:else if activeId === 'rating'}
-							<label class="ctrl"><span>Label</span><input type="text" bind:value={ratingCfg.label} /></label>
+							<label class="ctrl">
+								<span>Label</span><input type="text" bind:value={ratingCfg.label} />
+							</label>
 							<label class="ctrl">
 								<span>Icon</span>
 								<select bind:value={ratingCfg.icon}>
@@ -5164,22 +5988,68 @@
 									<option value="lg">lg</option>
 								</select>
 							</label>
-							<label class="ctrl"><span>Max ({ratingCfg.max})</span><input type="range" min="3" max="8" step="1" bind:value={ratingCfg.max} /></label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={ratingCfg.allowHalf} /> half stars</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={ratingCfg.showValue} /> show value</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={ratingCfg.readonly} /> readonly</label>
+							<label class="ctrl">
+								<span>Max ({ratingCfg.max})</span><input
+									type="range"
+									min="3"
+									max="8"
+									step="1"
+									bind:value={ratingCfg.max}
+								/>
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={ratingCfg.allowHalf} /> half stars
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={ratingCfg.showValue} /> show value
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={ratingCfg.readonly} /> readonly
+							</label>
 						{:else if activeId === 'tree-view'}
-							<label class="ctrl-check"><input type="checkbox" bind:checked={treeCfg.compact} /> compact</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={treeCfg.guides} /> guide lines</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={treeCfg.paper} /> paper</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={treeCfg.compact} /> compact
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={treeCfg.guides} /> guide lines
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={treeCfg.paper} /> paper
+							</label>
 						{:else if activeId === 'sidebar'}
-							<label class="ctrl"><span>Brand</span><input type="text" bind:value={sidebarCfg.brand} /></label>
-							<label class="ctrl"><span>Subtitle</span><input type="text" bind:value={sidebarCfg.brandSub} /></label>
-							<label class="ctrl"><span>Offset left ({sidebarCfg.offsetLeft}px)</span><input type="range" min="8" max="48" step="2" bind:value={sidebarCfg.offsetLeft} /></label>
-							<label class="ctrl"><span>Width ({sidebarCfg.width}px)</span><input type="range" min="200" max="290" step="4" bind:value={sidebarCfg.width} /></label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={sidebarCfg.perforated} /> perforated squares</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={sidebarCfg.torn} /> torn edges</label>
-							<label class="ctrl-check"><input type="checkbox" bind:checked={sidebarCfg.paper} /> crumpled paper</label>
+							<label class="ctrl">
+								<span>Brand</span><input type="text" bind:value={sidebarCfg.brand} />
+							</label>
+							<label class="ctrl">
+								<span>Subtitle</span><input type="text" bind:value={sidebarCfg.brandSub} />
+							</label>
+							<label class="ctrl">
+								<span>Offset left ({sidebarCfg.offsetLeft}px)</span><input
+									type="range"
+									min="8"
+									max="48"
+									step="2"
+									bind:value={sidebarCfg.offsetLeft}
+								/>
+							</label>
+							<label class="ctrl">
+								<span>Width ({sidebarCfg.width}px)</span><input
+									type="range"
+									min="200"
+									max="290"
+									step="4"
+									bind:value={sidebarCfg.width}
+								/>
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={sidebarCfg.perforated} /> perforated squares
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={sidebarCfg.torn} /> torn edges
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={sidebarCfg.paper} /> crumpled paper
+							</label>
 						{/if}
 
 						{#if supportsWobble(activeId)}
@@ -5187,18 +6057,13 @@
 								<span>Wobble</span>
 								<select
 									value={getWobble(activeId)}
-									onchange={(e) =>
-										setWobble(
-											activeId,
-											e.currentTarget.value as WobbleSetting
-										)}
+									onchange={(e) => setWobble(activeId, e.currentTarget.value as WobbleSetting)}
 								>
 									<option value="off">off</option>
 									<option value="interact">interact (click / key)</option>
 									<option
 										value="always"
-										disabled={getWobble(activeId) !== 'always' &&
-											alwaysCount >= MAX_ALWAYS_WOBBLE}
+										disabled={getWobble(activeId) !== 'always' && alwaysCount >= MAX_ALWAYS_WOBBLE}
 									>
 										always ({alwaysCount}/{MAX_ALWAYS_WOBBLE} max)
 									</option>

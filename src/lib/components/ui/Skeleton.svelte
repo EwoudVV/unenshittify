@@ -149,7 +149,8 @@
 			}
 
 			const now = performance.now();
-			const elapsed = (((now - cycleStartedAt) % SHEEN_PERIOD_MS) + SHEEN_PERIOD_MS) % SHEEN_PERIOD_MS;
+			const elapsed =
+				(((now - cycleStartedAt) % SHEEN_PERIOD_MS) + SHEEN_PERIOD_MS) % SHEEN_PERIOD_MS;
 			const waitMs = elapsed < 45 ? 0 : SHEEN_PERIOD_MS - elapsed;
 
 			if (waitMs === 0) {
@@ -238,7 +239,8 @@
 
 {#if children}
 	<div
-		class="ui-skel-stage {revealPhase === 'loading' ? 'is-loading' : ''} {revealPhase === 'revealing'
+		class="ui-skel-stage {revealPhase === 'loading' ? 'is-loading' : ''} {revealPhase ===
+		'revealing'
 			? 'is-revealing'
 			: ''} {animateBox ? 'is-animate-box' : ''} {hasSizeMorph ? 'has-size-morph' : ''} {className}"
 		class:is-inline-auto={variant === 'avatar' && !width}
@@ -335,8 +337,7 @@
 
 	.ui-skel-stage.is-revealing .ui-skel-content {
 		will-change: clip-path;
-		animation: ui-skel-diag-in var(--ui-skel-reveal-ms, 910ms) cubic-bezier(0.4, 0, 0.2, 1)
-			forwards;
+		animation: ui-skel-diag-in var(--ui-skel-reveal-ms, 910ms) cubic-bezier(0.4, 0, 0.2, 1) forwards;
 	}
 
 	.ui-skel-stage.is-revealing .ui-skel-overlay {
@@ -405,7 +406,11 @@
 		display: block;
 		overflow: hidden;
 		border-radius: var(--ui-radius-sm, 7px);
-		background: color-mix(in srgb, var(--ui-surface-muted, #f1e6dc) 78%, var(--ui-accent, #ffbfea) 12%);
+		background: color-mix(
+			in srgb,
+			var(--ui-surface-muted, #f1e6dc) 78%,
+			var(--ui-accent, #ffbfea) 12%
+		);
 		border: 1.5px solid color-mix(in srgb, var(--ui-border-soft, #d5c6bd) 65%, transparent);
 	}
 

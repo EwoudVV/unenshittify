@@ -99,7 +99,10 @@ function smoothstep01(t: number): number {
 }
 
 interface PaperEvaluator {
-	evalSample: (nx: number, ny: number) => { foldVal: number; grainBase: number; dx: number; dy: number };
+	evalSample: (
+		nx: number,
+		ny: number
+	) => { foldVal: number; grainBase: number; dx: number; dy: number };
 }
 
 const evaluators = new Map<string, PaperEvaluator>();
@@ -206,7 +209,11 @@ export function buildCrumpledPaperPixels(w: number, h: number, seed = 707): Uint
  * Light mode uses low-alpha white/black tooth; dark mode suppresses bright white
  * speckles into an ultra-fine matte charcoal weave so dark grounds never look dusty.
  */
-export function buildCottonGrainPixels(size: number, seed = 404, mode: 'light' | 'dark' = 'light'): Uint8ClampedArray {
+export function buildCottonGrainPixels(
+	size: number,
+	seed = 404,
+	mode: 'light' | 'dark' = 'light'
+): Uint8ClampedArray {
 	const rng = mulberry32(seed);
 	const soft = makePeriodicNoise(seed + 7, 16, 16);
 	const rgba = new Uint8ClampedArray(size * size * 4);
@@ -328,12 +335,23 @@ export function bakePaperSticker(img: HTMLImageElement, opts: StickerBakeOpts): 
 			const w01 = (1 - fx) * fy;
 			const w11 = fx * fy;
 
-			const a = src[idx00 + 3] * w00 + src[idx10 + 3] * w10 + src[idx01 + 3] * w01 + src[idx11 + 3] * w11;
+			const a =
+				src[idx00 + 3] * w00 + src[idx10 + 3] * w10 + src[idx01 + 3] * w01 + src[idx11 + 3] * w11;
 			if (a < 2) continue;
 
 			const r0 = (src[idx00] * w00 + src[idx10] * w10 + src[idx01] * w01 + src[idx11] * w11) / 255;
-			const g0 = (src[idx00 + 1] * w00 + src[idx10 + 1] * w10 + src[idx01 + 1] * w01 + src[idx11 + 1] * w11) / 255;
-			const b0 = (src[idx00 + 2] * w00 + src[idx10 + 2] * w10 + src[idx01 + 2] * w01 + src[idx11 + 2] * w11) / 255;
+			const g0 =
+				(src[idx00 + 1] * w00 +
+					src[idx10 + 1] * w10 +
+					src[idx01 + 1] * w01 +
+					src[idx11 + 1] * w11) /
+				255;
+			const b0 =
+				(src[idx00 + 2] * w00 +
+					src[idx10 + 2] * w10 +
+					src[idx01 + 2] * w01 +
+					src[idx11 + 2] * w11) /
+				255;
 
 			// Lift blacks off #000 and bring highlights off clipped #fff so cotton grain
 			// and paper creases emboss visibly across dark ink, midtones, and white borders.
@@ -344,12 +362,24 @@ export function bakePaperSticker(img: HTMLImageElement, opts: StickerBakeOpts): 
 
 			const weave = (fiberA(nx, ny) + fiberB(nx, ny)) * 0.12;
 			const fineTooth = (rng() - 0.5) * 0.34;
-			const bump = Math.max(-0.55, Math.min(0.55, foldVal * 3.8 + grainBase * 2.4 + weave + fineTooth));
+			const bump = Math.max(
+				-0.55,
+				Math.min(0.55, foldVal * 3.8 + grainBase * 2.4 + weave + fineTooth)
+			);
 
 			const p = (row + x) * 4;
-			dst[p] = Math.min(255, Math.max(0, Math.round((cr + bump * (0.26 + 1.15 * cr * (1 - cr))) * 255)));
-			dst[p + 1] = Math.min(255, Math.max(0, Math.round((cg + bump * (0.26 + 1.15 * cg * (1 - cg))) * 255)));
-			dst[p + 2] = Math.min(255, Math.max(0, Math.round((cb + bump * (0.26 + 1.15 * cb * (1 - cb))) * 255)));
+			dst[p] = Math.min(
+				255,
+				Math.max(0, Math.round((cr + bump * (0.26 + 1.15 * cr * (1 - cr))) * 255))
+			);
+			dst[p + 1] = Math.min(
+				255,
+				Math.max(0, Math.round((cg + bump * (0.26 + 1.15 * cg * (1 - cg))) * 255))
+			);
+			dst[p + 2] = Math.min(
+				255,
+				Math.max(0, Math.round((cb + bump * (0.26 + 1.15 * cb * (1 - cb))) * 255))
+			);
 			dst[p + 3] = Math.min(255, Math.round(a * 0.94));
 		}
 	}

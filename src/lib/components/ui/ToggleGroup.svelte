@@ -149,8 +149,7 @@
 		const startY = e.clientY;
 		const btnEl = btnEls[index];
 		const rect = groupEl?.getBoundingClientRect();
-		const downLocalX =
-			groupEl && rect ? startX - (rect.left + groupEl.clientLeft) : 0;
+		const downLocalX = groupEl && rect ? startX - (rect.left + groupEl.clientLeft) : 0;
 		const startCenter = btnEl ? btnEl.offsetLeft + btnEl.offsetWidth / 2 : downLocalX;
 		const grabCenterOffsetX = downLocalX - startCenter;
 
@@ -167,7 +166,13 @@
 					dragging = true;
 				}
 				if (activeDrag && groupEl) {
-					const proj = projectSlidingPill(groupEl, btnEls, mv.clientX, mv.clientY, grabCenterOffsetX);
+					const proj = projectSlidingPill(
+						groupEl,
+						btnEls,
+						mv.clientX,
+						mv.clientY,
+						grabCenterOffsetX
+					);
 					if (!proj) return;
 					pillX = proj.x;
 					pillY = proj.y;

@@ -53,7 +53,9 @@
 </script>
 
 <div
-	class="ui-empty {dashed && !torn ? 'is-dashed' : ''} {torn ? 'is-torn' : ''} {tearPath ? 'has-drawn-tear' : ''} {className}"
+	class="ui-empty {dashed && !torn ? 'is-dashed' : ''} {torn ? 'is-torn' : ''} {tearPath
+		? 'has-drawn-tear'
+		: ''} {className}"
 	bind:clientWidth={boxW}
 	bind:clientHeight={boxH}
 >
@@ -111,7 +113,11 @@
 
 	.ui-empty.is-dashed {
 		border-style: dashed;
-		background: color-mix(in srgb, var(--ui-surface-muted, #f1e6dc) 45%, var(--ui-surface, #ffffff));
+		background: color-mix(
+			in srgb,
+			var(--ui-surface-muted, #f1e6dc) 45%,
+			var(--ui-surface, #ffffff)
+		);
 	}
 
 	.ui-empty.is-torn {

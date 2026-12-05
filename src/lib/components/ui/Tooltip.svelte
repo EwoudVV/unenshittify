@@ -9,13 +9,7 @@
 		children: Snippet;
 	}
 
-	let {
-		text,
-		placement = 'top',
-		delay = 140,
-		class: className = '',
-		children
-	}: Props = $props();
+	let { text, placement = 'top', delay = 140, class: className = '', children }: Props = $props();
 
 	const tipId = $props.id();
 	let open = $state(false);

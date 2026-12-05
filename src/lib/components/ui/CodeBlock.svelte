@@ -81,7 +81,13 @@
 		</button>
 	</header>
 
-	<pre class="ui-code-pre"><code>{#each lines as line, i (i)}<span class="ui-code-line">{#if lineNumbers}<span class="ui-code-ln">{i + 1}</span>{/if}<span class="ui-code-text">{line || ' '}</span></span>{/each}</code></pre>
+	<pre class="ui-code-pre"><code
+			>{#each lines as line, i (i)}<span class="ui-code-line"
+					>{#if lineNumbers}<span class="ui-code-ln">{i + 1}</span>{/if}<span class="ui-code-text"
+						>{line || ' '}</span
+					></span
+				>{/each}</code
+		></pre>
 </div>
 
 <style>

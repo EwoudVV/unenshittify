@@ -56,9 +56,7 @@
 	const selectedValues = $derived(
 		multiple ? (Array.isArray(value) ? value : value ? [value] : []) : []
 	);
-	const selectedSingle = $derived(
-		!multiple ? options.find((o) => o.value === value) : undefined
-	);
+	const selectedSingle = $derived(!multiple ? options.find((o) => o.value === value) : undefined);
 
 	const filteredOptions = $derived.by(() => {
 		const q = query.trim().toLowerCase();
@@ -85,9 +83,7 @@
 		if (opt.disabled) return;
 		if (multiple) {
 			const cur = selectedValues;
-			value = cur.includes(opt.value)
-				? cur.filter((v) => v !== opt.value)
-				: [...cur, opt.value];
+			value = cur.includes(opt.value) ? cur.filter((v) => v !== opt.value) : [...cur, opt.value];
 			query = '';
 			inputEl?.focus();
 		} else {
