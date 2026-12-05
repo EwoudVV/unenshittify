@@ -28,7 +28,20 @@ export type ComponentId =
 	| 'alert'
 	| 'toast'
 	| 'progress'
-	| 'progress-ring';
+	| 'progress-ring'
+	| 'number-stepper'
+	| 'dropdown-menu'
+	| 'breadcrumbs'
+	| 'pagination'
+	| 'command-palette'
+	| 'table'
+	| 'receipt'
+	| 'timeline'
+	| 'code-block'
+	| 'avatar'
+	| 'sticker'
+	| 'skeleton'
+	| 'empty-state';
 
 export interface ComponentMeta {
 	id: ComponentId;
@@ -39,6 +52,7 @@ export interface ComponentMeta {
 		| 'Selection'
 		| 'Pickers & Range'
 		| 'Navigation & Layout'
+		| 'Data & Display'
 		| 'Overlays'
 		| 'Feedback & Progress';
 	description: string;
@@ -261,6 +275,97 @@ export const COMPONENTS: ComponentMeta[] = [
 		description:
 			'Circular SVG progress ring with continuous, segmented (splitted), and spinning modes.',
 		notes: 'Configurable pixel size, stroke thickness, tone, round/butt caps, and autoIncrement.'
+	},
+	{
+		id: 'number-stepper',
+		name: 'Number Stepper',
+		category: 'Pickers & Range',
+		description: 'Tactile minus/plus counter with unit suffix, clamping, and direct input.',
+		notes: 'Uses pixel plus/minus icons and supports interact/always wobble.'
+	},
+	{
+		id: 'breadcrumbs',
+		name: 'Breadcrumbs',
+		category: 'Navigation & Layout',
+		description: 'Hierarchical path trail with pixel chevron, arrow, or slash separators.',
+		notes: 'Optional framed pill shell and leading pixel icons per crumb.'
+	},
+	{
+		id: 'pagination',
+		name: 'Pagination',
+		category: 'Navigation & Layout',
+		description: 'Page switcher with sibling ellipsis collapsing, edge arrows, and wobble active button.',
+		notes: 'Binds active page cleanly and disables boundary arrows automatically.'
+	},
+	{
+		id: 'table',
+		name: 'Table',
+		category: 'Data & Display',
+		description: 'Ledger table with dashed row dividers, sortable headers, paper texture, and torn edge.',
+		notes: 'Ideal for tier tables, hardware BOMs, and payout breakdowns.'
+	},
+	{
+		id: 'receipt',
+		name: 'Receipt',
+		category: 'Data & Display',
+		description: 'Perforated paper claim slip with torn top/bottom silhouette, notches, and status stamp.',
+		notes: 'Combines crumpled paper texture, monospace amounts, and approval stamps.'
+	},
+	{
+		id: 'timeline',
+		name: 'Timeline',
+		category: 'Data & Display',
+		description: 'Vertical stepped milestone log with pixel icon nodes and status colors.',
+		notes: 'Supports done, active, pending, and danger nodes plus compact density.'
+	},
+	{
+		id: 'code-block',
+		name: 'Code Block',
+		category: 'Data & Display',
+		description: 'Framed code viewer with filename badge, optional line numbers, torn edge, and copy button.',
+		notes: 'Swaps copy to check pixel icon when copied to clipboard.'
+	},
+	{
+		id: 'avatar',
+		name: 'Avatar & Group',
+		category: 'Data & Display',
+		description: 'Pixel-framed builder portraits with initials/icon fallback, status badges, and stacked groups.',
+		notes: 'Supports square, rounded, and circle shapes plus overflow +N count.'
+	},
+	{
+		id: 'sticker',
+		name: 'Sticker',
+		category: 'Data & Display',
+		description: 'Die-cut Hack Club catalog stickers with foil shimmer or tilted masking-tape paper callouts.',
+		notes: 'Bundles 294 stickers from stickers.hackclub.com/catalog alongside tape & paper badge mode.'
+	},
+	{
+		id: 'dropdown-menu',
+		name: 'Dropdown Menu',
+		category: 'Overlays',
+		description: 'Action flyout menu rendered on a static torn toilet-paper silhouette sheet.',
+		notes: 'Handles ArrowUp/ArrowDown, Enter, Escape, shortcuts, dividers, and destructive items.'
+	},
+	{
+		id: 'command-palette',
+		name: 'Command Palette',
+		category: 'Overlays',
+		description: 'Keyboard-navigable quick launcher modal with grouped actions and live filtering.',
+		notes: 'Supports optional Cmd/Ctrl+K shortcut, icons, and keyboard hint badges.'
+	},
+	{
+		id: 'skeleton',
+		name: 'Skeleton',
+		category: 'Feedback & Progress',
+		description: 'Smooth warm-shimmer loading placeholders for text lines, rects, avatars, and cards.',
+		notes: 'Staggered diagonal sheen sweep over soft rounded surfaces matching light & dark themes.'
+	},
+	{
+		id: 'empty-state',
+		name: 'Empty State',
+		category: 'Feedback & Progress',
+		description: 'Centered placeholder card with pixel icon badge, heading, copy, and primary action.',
+		notes: 'Supports dashed outline, torn bottom edge, and crumpled paper texture.'
 	}
 ];
 
@@ -270,6 +375,7 @@ export const CATEGORIES = [
 	'Selection',
 	'Pickers & Range',
 	'Navigation & Layout',
+	'Data & Display',
 	'Overlays',
 	'Feedback & Progress'
 ] as const;
@@ -336,4 +442,84 @@ export const ACCORDION_ITEMS = [
 		title: 'When should wobble be enabled?',
 		content: 'Keep wobble off by default, use "interact" for press/key tactile feedback, and restrict continuous wobble to at most a couple focal elements.'
 	}
+];
+
+export const DROPDOWN_ITEMS = [
+	{ id: 'copy', label: 'Copy project link', icon: 'copy' as const, shortcut: '⌘C' },
+	{ id: 'logs', label: 'Open build journal', icon: 'calendar' as const, shortcut: '⌘J' },
+	{ id: 'prefs', label: 'Preferences', icon: 'sliders' as const },
+	{ id: 'sep-1', separator: true },
+	{ id: 'delete', label: 'Archive draft', icon: 'trash' as const, danger: true }
+];
+
+export const BREADCRUMB_ITEMS = [
+	{ id: 'home', label: 'Home', href: '#home', icon: 'home' as const },
+	{ id: 'docs', label: 'Docs', href: '#docs' },
+	{ id: 'tiers', label: 'Tier Payouts' }
+];
+
+export const COMMAND_ITEMS = [
+	{ id: 'new-log', label: 'New build journal entry', group: 'Journal', icon: 'plus' as const, shortcut: 'N' },
+	{ id: 'upload-bom', label: 'Upload BOM CSV', group: 'Hardware', icon: 'upload' as const, shortcut: 'U' },
+	{ id: 'view-receipt', label: 'Open latest roll slip', group: 'Rolls', icon: 'file' as const, shortcut: 'R' },
+	{ id: 'toggle-mode', label: 'Switch Light / Dark preview', group: 'Theme', icon: 'sun' as const, shortcut: 'T' },
+	{ id: 'open-icons', label: 'Browse 2,265 pixel icons', group: 'Theme', icon: 'sparkles' as const }
+];
+
+export const TABLE_COLUMNS = [
+	{ key: 'tier', label: 'Tier', sortable: true },
+	{ key: 'scope', label: 'Scope' },
+	{ key: 'rate', label: 'Rolls / hr', numeric: true, sortable: true }
+];
+
+export const TABLE_ROWS = [
+	{ tier: 'Tier 1', scope: 'Small script / exporter', rate: 4.5 },
+	{ tier: 'Tier 2', scope: 'Browser extension', rate: 5 },
+	{ tier: 'Tier 3', scope: 'Client + backend', rate: 6.5 },
+	{ tier: 'Tier 4', scope: 'Complete core / hardware', rate: 7.5 }
+];
+
+export const RECEIPT_ITEMS = [
+	{ label: 'Design review (20h @ Tier 2)', value: '100 rolls', note: 'Approved' },
+	{ label: 'Hardware BOM allocation', value: '-70 rolls', note: 'HCB card' },
+	{ label: 'Playtest bonus', value: '+15 rolls' }
+];
+
+export const TIMELINE_ITEMS = [
+	{
+		id: 'pitch',
+		title: 'Pitch approved in #unenshittify',
+		description: 'Reviewer assigned Tier 3 and unlocked BOM parts budget.',
+		date: 'Dec 02',
+		status: 'done' as const
+	},
+	{
+		id: 'build',
+		title: 'Prototype firmware flashing',
+		description: '2 work sessions logged with photos and serial capture.',
+		date: 'Dec 04',
+		status: 'active' as const
+	},
+	{
+		id: 'ship',
+		title: 'Final ship & roll payout',
+		description: 'Publish repo, demo video, and claim remaining rolls.',
+		date: 'Pending',
+		status: 'pending' as const
+	}
+];
+
+export const CODE_SAMPLE = `import { Button, Receipt, Icon } from '#lib/components/ui';
+
+export function ClaimCard() {
+	return '45 rolls ready';
+}`;
+
+export const AVATAR_GROUP_ITEMS = [
+	{ name: 'Ewoud', icon: 'sparkles' as const, status: 'online' as const },
+	{ name: 'Perry', icon: 'heart' as const, status: 'online' as const },
+	{ name: 'Wipey', icon: 'bell' as const, status: 'busy' as const },
+	{ name: 'Rowan', icon: 'code' as const, status: 'offline' as const },
+	{ name: 'Ada' },
+	{ name: 'Linus' }
 ];

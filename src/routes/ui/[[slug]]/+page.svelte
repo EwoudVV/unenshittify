@@ -4,36 +4,51 @@
 	import {
 		Accordion,
 		Alert,
+		Avatar,
+		AvatarGroup,
 		Badge,
+		Breadcrumbs,
 		Button,
 		Card,
 		Checkbox,
+		CodeBlock,
 		ColorInput,
 		Combobox,
+		CommandPalette,
 		DateInput,
 		DecisionBox,
 		Dialog,
 		DitherEdge,
 		Drawer,
+		DropdownMenu,
+		EmptyState,
 		FileInput,
 		Icon,
 		Input,
+		NumberStepper,
 		OtpInput,
 		PIXELART_ICON_NAMES,
 		type PixelIconName,
 		type PixelIconPack,
+		Pagination,
 		Popover,
 		getIconPack,
 		Progress,
 		ProgressRing,
 		RadioGroup,
+		Receipt,
 		Select,
 		Separator,
+		Skeleton,
 		Slider,
+		Sticker,
+		HACKCLUB_STICKERS,
 		Switch,
+		Table,
 		Tabs,
 		TagInput,
 		Textarea,
+		Timeline,
 		Toast,
 		ToggleGroup,
 		Tooltip
@@ -43,12 +58,21 @@
 	import type { TornEdge } from '#lib/wobble.ts';
 	import {
 		ACCORDION_ITEMS,
+		AVATAR_GROUP_ITEMS,
+		BREADCRUMB_ITEMS,
 		CATEGORIES,
+		CODE_SAMPLE,
 		COMBOBOX_OPTIONS,
+		COMMAND_ITEMS,
 		COMPONENTS,
+		DROPDOWN_ITEMS,
 		RADIO_OPTIONS,
+		RECEIPT_ITEMS,
 		SELECT_OPTIONS,
+		TABLE_COLUMNS,
+		TABLE_ROWS,
 		TAB_ITEMS,
+		TIMELINE_ITEMS,
 		TOGGLE_OPTIONS,
 		type ComponentId
 	} from '../catalog.ts';
@@ -137,7 +161,15 @@
 		'drawer',
 		'tooltip',
 		'progress',
-		'progress-ring'
+		'progress-ring',
+		'breadcrumbs',
+		'command-palette',
+		'table',
+		'receipt',
+		'timeline',
+		'code-block',
+		'skeleton',
+		'empty-state'
 	]);
 	let iconCfg = $state({
 		name: 'sparkles' as PixelIconName,
@@ -519,6 +551,182 @@
 		autoIncrement: false
 	});
 
+	let stepperVal = $state(12);
+	let stepperCfg = $state({
+		label: 'Rolls requested',
+		unit: 'rolls',
+		min: 0,
+		max: 100,
+		step: 5,
+		size: 'md' as 'sm' | 'md' | 'lg',
+		disabled: false
+	});
+
+	let menuLastAction = $state('none');
+	let menuCfg = $state({
+		label: 'Project actions',
+		placement: 'bottom-start' as 'bottom-start' | 'bottom-end',
+		size: 'md' as 'sm' | 'md',
+		torn: true
+	});
+
+	let crumbCfg = $state({
+		separator: 'chevron' as 'chevron' | 'arrow' | 'slash',
+		framed: false
+	});
+	let crumbLast = $state('Tier Payouts');
+
+	let pagPage = $state(3);
+	let pagCfg = $state({
+		totalPages: 12,
+		siblingCount: 1,
+		showEdges: true,
+		size: 'md' as 'sm' | 'md'
+	});
+
+	let cmdOpen = $state(false);
+	let cmdQuery = $state('');
+	let cmdLast = $state('none');
+	let cmdCfg = $state({
+		placeholder: 'Type a command or search...',
+		enableShortcut: true
+	});
+
+	let tableSortKey = $state('rate');
+	let tableSortDir = $state<'asc' | 'desc'>('desc');
+	let tableCfg = $state({
+		caption: 'Unenshittify review tiers',
+		striped: true,
+		compact: false,
+		paper: false,
+		torn: false
+	});
+
+	let receiptCfg = $state({
+		title: 'Roll Claim',
+		subtitle: 'Unenshittify ledger slip',
+		ticketId: '#UN-042',
+		totalLabel: 'BALANCE',
+		totalValue: '45 rolls',
+		stamp: 'APPROVED',
+		perforated: true,
+		torn: true,
+		paper: true
+	});
+
+	let timelineCfg = $state({
+		compact: false
+	});
+
+	let codeBlockCfg = $state({
+		filename: 'ClaimCard.ts',
+		language: 'ts',
+		lineNumbers: true,
+		torn: false
+	});
+
+	let avatarCfg = $state({
+		name: 'Perry',
+		size: 'lg' as 'sm' | 'md' | 'lg' | 'xl',
+		shape: 'rounded' as 'square' | 'rounded' | 'circle',
+		status: 'online' as 'none' | 'online' | 'busy' | 'offline',
+		useIcon: true
+	});
+
+	let stickerCfg = $state({
+		mode: 'hackclub' as 'hackclub' | 'callout',
+		stickerId: HACKCLUB_STICKERS[1]?.id ?? HACKCLUB_STICKERS[0]?.id ?? 0,
+		size: 120,
+		shiny: true,
+		search: '',
+		shinyOnly: false,
+		text: 'Zero dark patterns!',
+		variant: 'accent' as 'accent' | 'paper' | 'dark' | 'warning',
+		tape: 'none' as 'top' | 'corners' | 'none',
+		tilt: -3,
+		paper: false
+	});
+	const activeHackClubSticker = $derived(
+		HACKCLUB_STICKERS.find((s) => s.id === stickerCfg.stickerId) ?? HACKCLUB_STICKERS[0]
+	);
+	const filteredHackClubStickers = $derived.by(() => {
+		const q = stickerCfg.search.trim().toLowerCase();
+		return HACKCLUB_STICKERS.filter((s) => {
+			if (stickerCfg.shinyOnly && !s.shiny) return false;
+			if (!q) return true;
+			return (
+				s.name.toLowerCase().includes(q) ||
+				(s.event && s.event.toLowerCase().includes(q)) ||
+				(s.artist && s.artist.toLowerCase().includes(q))
+			);
+		});
+	});
+
+	let skelCfg = $state({
+		variant: 'card' as 'line' | 'rect' | 'avatar' | 'card',
+		lines: 3,
+		animated: true,
+		durationSec: 2.0,
+		revealMs: 910,
+		largerContent: true
+	});
+	let skelLoading = $state(true);
+	let skelRunning = $state(false);
+	let skelCountdown = $state(0);
+	let skelTimer: ReturnType<typeof setInterval> | undefined;
+
+	function triggerSkeletonLoad(seconds = skelCfg.durationSec) {
+		clearInterval(skelTimer);
+		const totalMs = Math.max(300, Math.round(seconds * 1000));
+		const startedAt = Date.now();
+		skelLoading = true;
+		skelRunning = true;
+		skelCountdown = Number((totalMs / 1000).toFixed(1));
+
+		skelTimer = setInterval(() => {
+			const remaining = totalMs - (Date.now() - startedAt);
+			if (remaining <= 0) {
+				clearInterval(skelTimer);
+				skelTimer = undefined;
+				skelRunning = false;
+				skelCountdown = 0;
+				skelLoading = false;
+			} else {
+				skelCountdown = Number((remaining / 1000).toFixed(1));
+			}
+		}, 60);
+	}
+
+	function revealSkeletonNow() {
+		clearInterval(skelTimer);
+		skelTimer = undefined;
+		skelRunning = false;
+		skelCountdown = 0;
+		skelLoading = false;
+	}
+
+	function resetSkeletonLoading() {
+		clearInterval(skelTimer);
+		skelTimer = undefined;
+		skelRunning = false;
+		skelCountdown = 0;
+		skelLoading = true;
+	}
+
+	$effect(() => {
+		return () => clearInterval(skelTimer);
+	});
+
+	let emptyCfg = $state({
+		title: 'No shipped builds yet',
+		description: 'Submit your design pitch in #unenshittify to start earning rolls.',
+		actionLabel: 'New pitch',
+		dashed: true,
+		torn: false,
+		paper: false
+	});
+	let emptyClicks = $state(0);
+
 	const PALETTE_LIGHT_MAIN = [
 		{ name: 'purple', hex: '#2b0f54' },
 		{ name: 'pink', hex: '#ffbfea' },
@@ -827,6 +1035,109 @@
 				centerMode: 'value',
 				centerText: 'OK',
 				autoIncrement: false
+			};
+		} else if (activeId === 'number-stepper') {
+			stepperVal = 12;
+			stepperCfg = {
+				label: 'Rolls requested',
+				unit: 'rolls',
+				min: 0,
+				max: 100,
+				step: 5,
+				size: 'md',
+				disabled: false
+			};
+		} else if (activeId === 'dropdown-menu') {
+			menuLastAction = 'none';
+			menuCfg = {
+				label: 'Project actions',
+				placement: 'bottom-start',
+				size: 'md',
+				torn: true
+			};
+		} else if (activeId === 'breadcrumbs') {
+			crumbCfg = { separator: 'chevron', framed: false };
+			crumbLast = 'Tier Payouts';
+		} else if (activeId === 'pagination') {
+			pagPage = 3;
+			pagCfg = { totalPages: 12, siblingCount: 1, showEdges: true, size: 'md' };
+		} else if (activeId === 'command-palette') {
+			cmdOpen = false;
+			cmdQuery = '';
+			cmdLast = 'none';
+			cmdCfg = { placeholder: 'Type a command or search...', enableShortcut: true };
+		} else if (activeId === 'table') {
+			tableSortKey = 'rate';
+			tableSortDir = 'desc';
+			tableCfg = {
+				caption: 'Unenshittify review tiers',
+				striped: true,
+				compact: false,
+				paper: false,
+				torn: false
+			};
+		} else if (activeId === 'receipt') {
+			receiptCfg = {
+				title: 'Roll Claim',
+				subtitle: 'Unenshittify ledger slip',
+				ticketId: '#UN-042',
+				totalLabel: 'BALANCE',
+				totalValue: '45 rolls',
+				stamp: 'APPROVED',
+				perforated: true,
+				torn: true,
+				paper: true
+			};
+		} else if (activeId === 'timeline') {
+			timelineCfg = { compact: false };
+		} else if (activeId === 'code-block') {
+			codeBlockCfg = {
+				filename: 'ClaimCard.ts',
+				language: 'ts',
+				lineNumbers: true,
+				torn: false
+			};
+		} else if (activeId === 'avatar') {
+			avatarCfg = {
+				name: 'Perry',
+				size: 'lg',
+				shape: 'rounded',
+				status: 'online',
+				useIcon: true
+			};
+		} else if (activeId === 'sticker') {
+			stickerCfg = {
+				mode: 'hackclub',
+				stickerId: HACKCLUB_STICKERS[1]?.id ?? HACKCLUB_STICKERS[0]?.id ?? 0,
+				size: 120,
+				shiny: true,
+				search: '',
+				shinyOnly: false,
+				text: 'Zero dark patterns!',
+				variant: 'accent',
+				tape: 'none',
+				tilt: -3,
+				paper: false
+			};
+		} else if (activeId === 'skeleton') {
+			resetSkeletonLoading();
+			skelCfg = {
+				variant: 'card',
+				lines: 3,
+				animated: true,
+				durationSec: 2.0,
+				revealMs: 910,
+				largerContent: true
+			};
+		} else if (activeId === 'empty-state') {
+			emptyClicks = 0;
+			emptyCfg = {
+				title: 'No shipped builds yet',
+				description: 'Submit your design pitch in #unenshittify to start earning rolls.',
+				actionLabel: 'New pitch',
+				dashed: true,
+				torn: false,
+				paper: false
 			};
 		}
 		setWobble(activeId, 'off');
@@ -1144,6 +1455,115 @@
 					['centerMode', ringCfg.centerMode !== 'value' ? ringCfg.centerMode : undefined],
 					['centerText', ringCfg.centerMode === 'text' ? ringCfg.centerText : undefined],
 					['autoIncrement', ringCfg.autoIncrement]
+				])} />`;
+			case 'number-stepper':
+				return `<script lang="ts">\n\timport { NumberStepper } from '#lib/components/ui/index.ts';\n\tlet value = $state(${stepperVal});\n<\/script>\n\n<NumberStepper bind:value ${attrs([
+					['label', stepperCfg.label],
+					['unit', stepperCfg.unit],
+					['min', stepperCfg.min],
+					['max', stepperCfg.max],
+					['step', stepperCfg.step],
+					['size', stepperCfg.size],
+					['disabled', stepperCfg.disabled],
+					['wobble', wobbleAttr('number-stepper')]
+				])} />`;
+			case 'dropdown-menu':
+				return `<script lang="ts">\n\timport { DropdownMenu } from '#lib/components/ui/index.ts';\n\tconst items = [{ id: 'copy', label: 'Copy link', icon: 'copy' }];\n<\/script>\n\n<DropdownMenu {items} ${attrs([
+					['label', menuCfg.label],
+					['placement', menuCfg.placement],
+					['size', menuCfg.size],
+					['torn', menuCfg.torn],
+					['wobble', wobbleAttr('dropdown-menu')]
+				])} />`;
+			case 'breadcrumbs':
+				return `<script lang="ts">\n\timport { Breadcrumbs } from '#lib/components/ui/index.ts';\n\tconst items = [{ label: 'Home', href: '/', icon: 'home' }, { label: 'Docs', href: '/docs' }, { label: 'Tiers' }];\n<\/script>\n\n<Breadcrumbs {items} ${attrs([
+					['separator', crumbCfg.separator],
+					['framed', crumbCfg.framed]
+				])} />`;
+			case 'pagination':
+				return `<script lang="ts">\n\timport { Pagination } from '#lib/components/ui/index.ts';\n\tlet page = $state(${pagPage});\n<\/script>\n\n<Pagination bind:page ${attrs([
+					['totalPages', pagCfg.totalPages],
+					['siblingCount', pagCfg.siblingCount],
+					['showEdges', pagCfg.showEdges],
+					['size', pagCfg.size],
+					['wobble', wobbleAttr('pagination')]
+				])} />`;
+			case 'command-palette':
+				return `<script lang="ts">\n\timport { CommandPalette, Button } from '#lib/components/ui/index.ts';\n\tlet open = $state(false);\n\tconst items = [{ id: 'log', label: 'New build journal entry', group: 'Journal', icon: 'plus', shortcut: 'N' }];\n<\/script>\n\n<Button onclick={() => (open = true)}>Open Command Palette</Button>\n<CommandPalette bind:open {items} ${attrs([
+					['placeholder', cmdCfg.placeholder],
+					['enableShortcut', cmdCfg.enableShortcut]
+				])} />`;
+			case 'table':
+				return `<script lang="ts">\n\timport { Table } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Table {columns} {rows} ${attrs([
+					['caption', tableCfg.caption],
+					['striped', tableCfg.striped],
+					['compact', tableCfg.compact],
+					['paper', tableCfg.paper],
+					['torn', tableCfg.torn]
+				])} />`;
+			case 'receipt':
+				return `<script lang="ts">\n\timport { Receipt } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Receipt {items} ${attrs([
+					['title', receiptCfg.title],
+					['subtitle', receiptCfg.subtitle],
+					['ticketId', receiptCfg.ticketId],
+					['totalLabel', receiptCfg.totalLabel],
+					['totalValue', receiptCfg.totalValue],
+					['stamp', receiptCfg.stamp],
+					['perforated', receiptCfg.perforated],
+					['torn', receiptCfg.torn],
+					['paper', receiptCfg.paper]
+				])} />`;
+			case 'timeline':
+				return `<script lang="ts">\n\timport { Timeline } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Timeline {items} ${attrs([['compact', timelineCfg.compact]])} />`;
+			case 'code-block':
+				return `<script lang="ts">\n\timport { CodeBlock } from '#lib/components/ui/index.ts';\n<\/script>\n\n<CodeBlock {code} ${attrs([
+					['filename', codeBlockCfg.filename],
+					['language', codeBlockCfg.language],
+					['lineNumbers', codeBlockCfg.lineNumbers],
+					['torn', codeBlockCfg.torn]
+				])} />`;
+			case 'avatar':
+				return `<script lang="ts">\n\timport { Avatar, AvatarGroup } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Avatar ${attrs([
+					['name', avatarCfg.name],
+					['icon', avatarCfg.useIcon ? 'sparkles' : undefined],
+					['size', avatarCfg.size],
+					['shape', avatarCfg.shape],
+					['status', avatarCfg.status !== 'none' ? avatarCfg.status : undefined],
+					['wobble', wobbleAttr('avatar')]
+				])} />\n<AvatarGroup {items} max={4} size="md" shape="${avatarCfg.shape}" />`;
+			case 'sticker':
+				return stickerCfg.mode === 'hackclub' && activeHackClubSticker
+					? `<script lang="ts">\n\timport { Sticker } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Sticker ${attrs([
+							['name', activeHackClubSticker.slug],
+							['size', stickerCfg.size],
+							['shiny', stickerCfg.shiny],
+							['tilt', stickerCfg.tilt],
+							['wobble', wobbleAttr('sticker')]
+						])} />`
+					: `<script lang="ts">\n\timport { Sticker } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Sticker ${attrs([
+							['variant', stickerCfg.variant],
+							['tape', stickerCfg.tape],
+							['tilt', stickerCfg.tilt],
+							['icon', 'sparkles'],
+							['paper', stickerCfg.paper],
+							['wobble', wobbleAttr('sticker')]
+						])}>${stickerCfg.text}</Sticker>`;
+			case 'skeleton':
+				return `<script lang="ts">\n\timport { Skeleton } from '#lib/components/ui/index.ts';\n\n\tlet loading = $state(true);\n<\/script>\n\n<Skeleton {loading} ${attrs([
+					['variant', skelCfg.variant],
+					['lines', skelCfg.variant === 'line' ? skelCfg.lines : undefined],
+					['revealDuration', skelCfg.revealMs !== 910 ? skelCfg.revealMs : undefined],
+					['animated', skelCfg.animated]
+				])}>\n\t<!-- Content waits for next shimmer wave and unmasks diagonally along it -->\n\t<div class="card">Ship #42 — Tactile UI Kit</div>\n</Skeleton>`;
+			case 'empty-state':
+				return `<script lang="ts">\n\timport { EmptyState } from '#lib/components/ui/index.ts';\n<\/script>\n\n<EmptyState ${attrs([
+					['icon', 'sparkles'],
+					['title', emptyCfg.title],
+					['description', emptyCfg.description],
+					['actionLabel', emptyCfg.actionLabel],
+					['dashed', emptyCfg.dashed],
+					['torn', emptyCfg.torn],
+					['paper', emptyCfg.paper]
 				])} />`;
 		}
 	});
@@ -2476,6 +2896,265 @@
 							/>
 						</div>
 					</article>
+
+					<article class="all-card">
+						<header>
+							<h3>Number Stepper</h3>
+							<div class="card-actions">
+								<button
+									type="button"
+									class="inspect-btn"
+									onclick={() => inspectComponent('number-stepper')}>Inspect →</button
+								>
+							</div>
+						</header>
+						<div class="all-demo">
+							<NumberStepper
+								bind:value={stepperVal}
+								label="Rolls requested"
+								unit="rolls"
+								step={5}
+								wobble={getWobble('number-stepper')}
+							/>
+						</div>
+					</article>
+
+					<article class="all-card">
+						<header>
+							<h3>Breadcrumbs</h3>
+							<div class="card-actions">
+								<button
+									type="button"
+									class="inspect-btn"
+									onclick={() => inspectComponent('breadcrumbs')}>Inspect →</button
+								>
+							</div>
+						</header>
+						<div class="all-demo">
+							<Breadcrumbs items={BREADCRUMB_ITEMS} onNavigate={(item) => (crumbLast = item.label)} />
+							<Breadcrumbs items={BREADCRUMB_ITEMS} separator="arrow" framed />
+						</div>
+					</article>
+
+					<article class="all-card">
+						<header>
+							<h3>Pagination</h3>
+							<div class="card-actions">
+								<button
+									type="button"
+									class="inspect-btn"
+									onclick={() => inspectComponent('pagination')}>Inspect →</button
+								>
+							</div>
+						</header>
+						<div class="all-demo">
+							<Pagination
+								bind:page={pagPage}
+								totalPages={12}
+								size="sm"
+								wobble={getWobble('pagination')}
+							/>
+						</div>
+					</article>
+
+					<article class="all-card">
+						<header>
+							<h3>Dropdown Menu</h3>
+							<div class="card-actions">
+								<button
+									type="button"
+									class="inspect-btn"
+									onclick={() => inspectComponent('dropdown-menu')}>Inspect →</button
+								>
+							</div>
+						</header>
+						<div class="all-demo row-wrap">
+							<DropdownMenu
+								items={DROPDOWN_ITEMS}
+								label="Project actions"
+								onSelect={(item) => (menuLastAction = item.label ?? item.id)}
+								wobble={getWobble('dropdown-menu')}
+							/>
+						</div>
+					</article>
+
+					<article class="all-card">
+						<header>
+							<h3>Command Palette</h3>
+							<div class="card-actions">
+								<button
+									type="button"
+									class="inspect-btn"
+									onclick={() => inspectComponent('command-palette')}>Inspect →</button
+								>
+							</div>
+						</header>
+						<div class="all-demo row-wrap">
+							<Button size="sm" onclick={() => (cmdOpen = true)}>Open Cmd+K</Button>
+							<CommandPalette
+								bind:open={cmdOpen}
+								bind:query={cmdQuery}
+								items={COMMAND_ITEMS}
+								enableShortcut={cmdCfg.enableShortcut}
+								onSelect={(item) => (cmdLast = item.label)}
+							/>
+						</div>
+					</article>
+
+					<article class="all-card all-card-wide">
+						<header>
+							<h3>Table</h3>
+							<div class="card-actions">
+								<button
+									type="button"
+									class="inspect-btn"
+									onclick={() => inspectComponent('table')}>Inspect →</button
+								>
+							</div>
+						</header>
+						<div class="all-demo">
+							<Table
+								columns={TABLE_COLUMNS}
+								rows={TABLE_ROWS}
+								bind:sortKey={tableSortKey}
+								bind:sortDir={tableSortDir}
+								compact
+							/>
+						</div>
+					</article>
+
+					<article class="all-card">
+						<header>
+							<h3>Receipt</h3>
+							<div class="card-actions">
+								<button
+									type="button"
+									class="inspect-btn"
+									onclick={() => inspectComponent('receipt')}>Inspect →</button
+								>
+							</div>
+						</header>
+						<div class="all-demo">
+							<Receipt
+								items={RECEIPT_ITEMS}
+								totalLabel="BALANCE"
+								totalValue="45 rolls"
+								stamp="APPROVED"
+							/>
+						</div>
+					</article>
+
+					<article class="all-card">
+						<header>
+							<h3>Timeline</h3>
+							<div class="card-actions">
+								<button
+									type="button"
+									class="inspect-btn"
+									onclick={() => inspectComponent('timeline')}>Inspect →</button
+								>
+							</div>
+						</header>
+						<div class="all-demo">
+							<Timeline items={TIMELINE_ITEMS} compact />
+						</div>
+					</article>
+
+					<article class="all-card">
+						<header>
+							<h3>Code Block</h3>
+							<div class="card-actions">
+								<button
+									type="button"
+									class="inspect-btn"
+									onclick={() => inspectComponent('code-block')}>Inspect →</button
+								>
+							</div>
+						</header>
+						<div class="all-demo">
+							<CodeBlock code={CODE_SAMPLE} filename="ClaimCard.ts" language="ts" lineNumbers />
+						</div>
+					</article>
+
+					<article class="all-card">
+						<header>
+							<h3>Avatar &amp; Group</h3>
+							<div class="card-actions">
+								<button
+									type="button"
+									class="inspect-btn"
+									onclick={() => inspectComponent('avatar')}>Inspect →</button
+								>
+							</div>
+						</header>
+						<div class="all-demo row-wrap">
+							<Avatar
+								name="Perry"
+								icon="sparkles"
+								size="md"
+								status="online"
+								wobble={getWobble('avatar')}
+							/>
+							<AvatarGroup items={AVATAR_GROUP_ITEMS} max={4} size="md" />
+						</div>
+					</article>
+
+					<article class="all-card">
+						<header>
+							<h3>Sticker</h3>
+							<div class="card-actions">
+								<button
+									type="button"
+									class="inspect-btn"
+									onclick={() => inspectComponent('sticker')}>Inspect →</button
+								>
+							</div>
+						</header>
+						<div class="all-demo row-wrap" style="padding-top:10px">
+							<Sticker name="trashbeard" size={84} tilt={-4} shiny />
+							<Sticker icon="sparkles" tilt={2} wobble={getWobble('sticker')}
+								>Zero dark patterns!</Sticker
+							>
+						</div>
+					</article>
+
+					<article class="all-card">
+						<header>
+							<h3>Skeleton</h3>
+							<div class="card-actions">
+								<button
+									type="button"
+									class="inspect-btn"
+									onclick={() => inspectComponent('skeleton')}>Inspect →</button
+								>
+							</div>
+						</header>
+						<div class="all-demo">
+							<Skeleton variant="card" />
+						</div>
+					</article>
+
+					<article class="all-card">
+						<header>
+							<h3>Empty State</h3>
+							<div class="card-actions">
+								<button
+									type="button"
+									class="inspect-btn"
+									onclick={() => inspectComponent('empty-state')}>Inspect →</button
+								>
+							</div>
+						</header>
+						<div class="all-demo">
+							<EmptyState
+								icon="sparkles"
+								title="No builds shipped"
+								description="Start a journal to earn rolls."
+								actionLabel="New pitch"
+								onAction={() => emptyClicks++}
+							/>
+						</div>
+					</article>
 				</div>
 			{:else}
 				<!-- Single Component View -->
@@ -2992,6 +3671,269 @@
 											autoIncrement={ringCfg.autoIncrement}
 										/>
 									</div>
+								{:else if activeId === 'number-stepper'}
+									<NumberStepper
+										bind:value={stepperVal}
+										label={stepperCfg.label}
+										unit={stepperCfg.unit}
+										min={stepperCfg.min}
+										max={stepperCfg.max}
+										step={stepperCfg.step}
+										size={stepperCfg.size}
+										disabled={stepperCfg.disabled}
+										wobble={getWobble('number-stepper')}
+									/>
+								{:else if activeId === 'dropdown-menu'}
+									<DropdownMenu
+										items={DROPDOWN_ITEMS}
+										label={menuCfg.label}
+										placement={menuCfg.placement}
+										size={menuCfg.size}
+										torn={menuCfg.torn}
+										wobble={getWobble('dropdown-menu')}
+										onSelect={(item) => (menuLastAction = item.label ?? item.id)}
+									/>
+								{:else if activeId === 'breadcrumbs'}
+									<Breadcrumbs
+										items={BREADCRUMB_ITEMS}
+										separator={crumbCfg.separator}
+										framed={crumbCfg.framed}
+										onNavigate={(item) => (crumbLast = item.label)}
+									/>
+								{:else if activeId === 'pagination'}
+									<Pagination
+										bind:page={pagPage}
+										totalPages={pagCfg.totalPages}
+										siblingCount={pagCfg.siblingCount}
+										showEdges={pagCfg.showEdges}
+										size={pagCfg.size}
+										wobble={getWobble('pagination')}
+									/>
+								{:else if activeId === 'command-palette'}
+									<div class="row-wrap">
+										<Button onclick={() => (cmdOpen = true)}>Open Command Palette</Button>
+										{#if cmdCfg.enableShortcut}
+											<Badge variant="outline">⌘K / Ctrl+K</Badge>
+										{/if}
+									</div>
+									<CommandPalette
+										bind:open={cmdOpen}
+										bind:query={cmdQuery}
+										items={COMMAND_ITEMS}
+										placeholder={cmdCfg.placeholder}
+										enableShortcut={cmdCfg.enableShortcut}
+										onSelect={(item) => (cmdLast = item.label)}
+									/>
+								{:else if activeId === 'table'}
+									<div class="demo-stack">
+										<Table
+											columns={TABLE_COLUMNS}
+											rows={TABLE_ROWS}
+											caption={tableCfg.caption}
+											striped={tableCfg.striped}
+											compact={tableCfg.compact}
+											paper={tableCfg.paper}
+											torn={tableCfg.torn}
+											bind:sortKey={tableSortKey}
+											bind:sortDir={tableSortDir}
+										/>
+									</div>
+								{:else if activeId === 'receipt'}
+									<Receipt
+										items={RECEIPT_ITEMS}
+										title={receiptCfg.title}
+										subtitle={receiptCfg.subtitle}
+										ticketId={receiptCfg.ticketId}
+										totalLabel={receiptCfg.totalLabel}
+										totalValue={receiptCfg.totalValue}
+										stamp={receiptCfg.stamp}
+										perforated={receiptCfg.perforated}
+										torn={receiptCfg.torn}
+										paper={receiptCfg.paper}
+									/>
+								{:else if activeId === 'timeline'}
+									<div class="demo-stack">
+										<Timeline items={TIMELINE_ITEMS} compact={timelineCfg.compact} />
+									</div>
+								{:else if activeId === 'code-block'}
+									<div class="demo-stack">
+										<CodeBlock
+											code={CODE_SAMPLE}
+											filename={codeBlockCfg.filename}
+											language={codeBlockCfg.language}
+											lineNumbers={codeBlockCfg.lineNumbers}
+											torn={codeBlockCfg.torn}
+										/>
+									</div>
+								{:else if activeId === 'avatar'}
+									<div class="row-wrap">
+										<Avatar
+											name={avatarCfg.name}
+											icon={avatarCfg.useIcon ? 'sparkles' : undefined}
+											size={avatarCfg.size}
+											shape={avatarCfg.shape}
+											status={avatarCfg.status}
+											wobble={getWobble('avatar')}
+										/>
+										<AvatarGroup
+											items={AVATAR_GROUP_ITEMS}
+											max={4}
+											size={avatarCfg.size === 'xl' ? 'lg' : avatarCfg.size}
+											shape={avatarCfg.shape}
+										/>
+									</div>
+								{:else if activeId === 'sticker'}
+									<div class="sticker-stage-wrap">
+										{#if stickerCfg.mode === 'hackclub' && activeHackClubSticker}
+											<Sticker
+												name={activeHackClubSticker.slug}
+												size={stickerCfg.size}
+												shiny={stickerCfg.shiny}
+												tilt={stickerCfg.tilt}
+												wobble={getWobble('sticker')}
+											/>
+										{:else}
+											<Sticker
+												variant={stickerCfg.variant}
+												tape={stickerCfg.tape}
+												tilt={stickerCfg.tilt}
+												icon="sparkles"
+												paper={stickerCfg.paper}
+												wobble={getWobble('sticker')}
+											>
+												{stickerCfg.text || 'Sticky badge'}
+											</Sticker>
+										{/if}
+									</div>
+								{:else if activeId === 'skeleton'}
+									<div class="skel-demo-stage">
+										<div class="skel-demo-slot" class:is-avatar={skelCfg.variant === 'avatar'}>
+											<Skeleton
+												loading={skelLoading}
+												variant={skelCfg.variant}
+												lines={skelCfg.lines}
+												animated={skelCfg.animated}
+												revealDuration={skelCfg.revealMs}
+											>
+												{#if skelCfg.variant === 'card'}
+													<div class="skel-demo-card">
+														<div class="skel-demo-head">
+															<Avatar name="Orpheus" icon="sparkles" size="md" status="online" />
+															<div class="skel-demo-meta">
+																<strong>Ship #42 — Tactile UI Kit</strong>
+																<span>@orpheus · synced from #unenshittify</span>
+															</div>
+														</div>
+														<div class="skel-demo-rect">
+															<span>
+																Wait for the next shimmer sweep, ease the container height & border smoothly, and unmask real content diagonally.
+															</span>
+															{#if skelCfg.largerContent}
+																<span class="skel-demo-extra">
+																	Checks: <strong>0 Svelte errors</strong> · <strong>9 tests passing</strong> · Sticker & component assets cached locally.
+																</span>
+															{/if}
+														</div>
+														<div class="skel-demo-foot">
+															<Badge variant="accent" dot>Shipped</Badge>
+															<Badge variant="neutral">Verified</Badge>
+															{#if skelCfg.largerContent}
+																<Badge variant="success">+2 rolls</Badge>
+															{/if}
+														</div>
+													</div>
+												{:else if skelCfg.variant === 'rect'}
+													<div class="skel-demo-rect skel-demo-rect-standalone">
+														<strong>Preview ready</strong>
+														<span>Container shape and border ease smoothly to fit larger loaded panels.</span>
+														{#if skelCfg.largerContent}
+															<span class="skel-demo-extra">
+																Extra telemetry row: build passed in 1.1s across all UI showcase routes.
+															</span>
+														{/if}
+													</div>
+												{:else if skelCfg.variant === 'avatar'}
+													{#if skelCfg.largerContent}
+														<div class="skel-demo-avatar-chip">
+															<Avatar name="Orpheus" icon="sparkles" size="md" status="online" />
+															<span class="skel-demo-chip-meta">
+																<strong>Orpheus</strong>
+																<span>@orpheus</span>
+															</span>
+														</div>
+													{:else}
+														<div class="skel-demo-avatar-wrap">
+															<Avatar name="Orpheus" icon="sparkles" size="md" status="online" />
+														</div>
+													{/if}
+												{:else}
+													<div class="skel-demo-lines">
+														{#each Array.from({ length: Math.max(1, Math.min(6, Math.round(skelCfg.lines))) + (skelCfg.largerContent ? 2 : 0) }, (_, idx) => idx) as idx (idx)}
+															<p
+																class="skel-demo-line"
+																style:width={idx === Math.round(skelCfg.lines) + (skelCfg.largerContent ? 2 : 0) - 1
+																	? '64%'
+																	: '100%'}
+															>
+																{#if idx === 0}
+																	Build artifacts compiled cleanly with zero diagnostics.
+																{:else if idx === 1}
+																	Static assets and stickers resolved from local catalog.
+																{:else if idx === 2}
+																	Ready across mobile & desktop viewports.
+																{:else}
+																	Extra loaded line #{idx + 1} — container expands smoothly with the reveal.
+																{/if}
+															</p>
+														{/each}
+													</div>
+												{/if}
+											</Skeleton>
+										</div>
+
+										<div class="skel-demo-bar">
+											<Button
+												size="sm"
+												variant="primary"
+												onclick={() => triggerSkeletonLoad()}
+											>
+												{skelRunning
+													? `Loading… ${skelCountdown.toFixed(1)}s`
+													: `Trigger skeleton (${skelCfg.durationSec.toFixed(1)}s)`}
+											</Button>
+											<Button
+												size="sm"
+												variant="secondary"
+												onclick={() =>
+													skelLoading ? revealSkeletonNow() : resetSkeletonLoading()}
+											>
+												{skelLoading ? 'Reveal now' : 'Back to skeleton'}
+											</Button>
+											<label class="skel-demo-slider">
+												<span>Duration: <strong>{skelCfg.durationSec.toFixed(1)}s</strong></span>
+												<input
+													type="range"
+													min="0.5"
+													max="5"
+													step="0.5"
+													bind:value={skelCfg.durationSec}
+												/>
+											</label>
+										</div>
+									</div>
+								{:else if activeId === 'empty-state'}
+									<div class="demo-stack">
+										<EmptyState
+											icon="sparkles"
+											title={emptyCfg.title}
+											description={emptyCfg.description}
+											actionLabel={emptyCfg.actionLabel}
+											dashed={emptyCfg.dashed}
+											torn={emptyCfg.torn}
+											paper={emptyCfg.paper}
+											onAction={() => emptyClicks++}
+										/>
+									</div>
 								{/if}
 							</div>
 
@@ -3056,6 +3998,36 @@
 									value: <code>{Math.round(progVal)}%</code> · variant: <code>{progCfg.variant}</code> · auto: <code>{progCfg.autoIncrement}</code>
 								{:else if activeId === 'progress-ring'}
 									value: <code>{Math.round(ringVal)}%</code> · variant: <code>{ringCfg.variant}</code> · size: <code>{ringCfg.size}px</code>
+								{:else if activeId === 'number-stepper'}
+									value: <code>{stepperVal} {stepperCfg.unit}</code>
+								{:else if activeId === 'dropdown-menu'}
+									last selected: <code>{menuLastAction}</code>
+								{:else if activeId === 'breadcrumbs'}
+									clicked crumb: <code>{crumbLast}</code> · separator: <code>{crumbCfg.separator}</code>
+								{:else if activeId === 'pagination'}
+									page: <code>{pagPage} / {pagCfg.totalPages}</code>
+								{:else if activeId === 'command-palette'}
+									open: <code>{cmdOpen}</code> · last command: <code>{cmdLast}</code>
+								{:else if activeId === 'table'}
+									sort: <code>{tableSortKey || 'none'} ({tableSortDir})</code>
+								{:else if activeId === 'receipt'}
+									ticket: <code>{receiptCfg.ticketId}</code> · stamp: <code>{receiptCfg.stamp || 'none'}</code>
+								{:else if activeId === 'timeline'}
+									compact: <code>{timelineCfg.compact}</code> · steps: <code>{TIMELINE_ITEMS.length}</code>
+								{:else if activeId === 'code-block'}
+									file: <code>{codeBlockCfg.filename}</code> · torn: <code>{codeBlockCfg.torn}</code>
+								{:else if activeId === 'avatar'}
+									size: <code>{avatarCfg.size}</code> · shape: <code>{avatarCfg.shape}</code> · status: <code>{avatarCfg.status}</code>
+								{:else if activeId === 'sticker'}
+									{#if stickerCfg.mode === 'hackclub' && activeHackClubSticker}
+										<code>name="{activeHackClubSticker.slug}"</code> · size: <code>{stickerCfg.size}px</code> · tilt: <code>{stickerCfg.tilt}deg</code>
+									{:else}
+										mode: <code>callout</code> · variant: <code>{stickerCfg.variant}</code> · tilt: <code>{stickerCfg.tilt}deg</code>
+									{/if}
+								{:else if activeId === 'skeleton'}
+									state: <code>{skelRunning ? `loading (${skelCountdown.toFixed(1)}s)` : skelLoading ? 'loading' : 'revealed'}</code> · variant: <code>{skelCfg.variant}</code> · duration: <code>{skelCfg.durationSec.toFixed(1)}s</code>
+								{:else if activeId === 'empty-state'}
+									action clicks: <code>{emptyClicks}</code> · torn: <code>{emptyCfg.torn}</code>
 								{/if}
 							</div>
 						</div>
@@ -3686,6 +4658,177 @@
 							{/if}
 							<label class="ctrl-check"><input type="checkbox" bind:checked={ringCfg.autoIncrement} /> autoIncrement</label>
 							<label class="ctrl-check"><input type="checkbox" bind:checked={ringCfg.rounded} /> rounded</label>
+						{:else if activeId === 'number-stepper'}
+							<label class="ctrl"><span>Label</span><input type="text" bind:value={stepperCfg.label} /></label>
+							<label class="ctrl"><span>Unit</span><input type="text" bind:value={stepperCfg.unit} /></label>
+							<label class="ctrl"><span>Min</span><input type="number" bind:value={stepperCfg.min} /></label>
+							<label class="ctrl"><span>Max</span><input type="number" bind:value={stepperCfg.max} /></label>
+							<label class="ctrl"><span>Step</span><input type="number" min="1" bind:value={stepperCfg.step} /></label>
+							<label class="ctrl">
+								<span>Size</span>
+								<select bind:value={stepperCfg.size}>
+									<option value="sm">sm</option>
+									<option value="md">md</option>
+									<option value="lg">lg</option>
+								</select>
+							</label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={stepperCfg.disabled} /> disabled</label>
+						{:else if activeId === 'dropdown-menu'}
+							<label class="ctrl"><span>Trigger label</span><input type="text" bind:value={menuCfg.label} /></label>
+							<label class="ctrl">
+								<span>Placement</span>
+								<select bind:value={menuCfg.placement}>
+									<option value="bottom-start">bottom-start</option>
+									<option value="bottom-end">bottom-end</option>
+								</select>
+							</label>
+							<label class="ctrl">
+								<span>Size</span>
+								<select bind:value={menuCfg.size}>
+									<option value="sm">sm</option>
+									<option value="md">md</option>
+								</select>
+							</label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={menuCfg.torn} /> torn</label>
+						{:else if activeId === 'breadcrumbs'}
+							<label class="ctrl">
+								<span>Separator</span>
+								<select bind:value={crumbCfg.separator}>
+									<option value="chevron">chevron</option>
+									<option value="arrow">arrow</option>
+									<option value="slash">slash (/)</option>
+								</select>
+							</label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={crumbCfg.framed} /> framed</label>
+						{:else if activeId === 'pagination'}
+							<label class="ctrl"><span>Total pages</span><input type="number" min="1" max="40" bind:value={pagCfg.totalPages} /></label>
+							<label class="ctrl"><span>Siblings</span><input type="number" min="0" max="3" bind:value={pagCfg.siblingCount} /></label>
+							<label class="ctrl">
+								<span>Size</span>
+								<select bind:value={pagCfg.size}>
+									<option value="sm">sm</option>
+									<option value="md">md</option>
+								</select>
+							</label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={pagCfg.showEdges} /> showEdges</label>
+						{:else if activeId === 'command-palette'}
+							<label class="ctrl"><span>Placeholder</span><input type="text" bind:value={cmdCfg.placeholder} /></label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={cmdCfg.enableShortcut} /> Cmd/Ctrl+K shortcut</label>
+						{:else if activeId === 'table'}
+							<label class="ctrl"><span>Caption</span><input type="text" bind:value={tableCfg.caption} /></label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={tableCfg.striped} /> striped</label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={tableCfg.compact} /> compact</label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={tableCfg.paper} /> paper</label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={tableCfg.torn} /> torn</label>
+						{:else if activeId === 'receipt'}
+							<label class="ctrl"><span>Title</span><input type="text" bind:value={receiptCfg.title} /></label>
+							<label class="ctrl"><span>Ticket ID</span><input type="text" bind:value={receiptCfg.ticketId} /></label>
+							<label class="ctrl"><span>Stamp</span><input type="text" bind:value={receiptCfg.stamp} /></label>
+							<label class="ctrl"><span>Total value</span><input type="text" bind:value={receiptCfg.totalValue} /></label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={receiptCfg.perforated} /> perforated</label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={receiptCfg.torn} /> torn</label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={receiptCfg.paper} /> paper</label>
+						{:else if activeId === 'timeline'}
+							<label class="ctrl-check"><input type="checkbox" bind:checked={timelineCfg.compact} /> compact</label>
+						{:else if activeId === 'code-block'}
+							<label class="ctrl"><span>Filename</span><input type="text" bind:value={codeBlockCfg.filename} /></label>
+							<label class="ctrl"><span>Language</span><input type="text" bind:value={codeBlockCfg.language} /></label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={codeBlockCfg.lineNumbers} /> lineNumbers</label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={codeBlockCfg.torn} /> torn</label>
+						{:else if activeId === 'avatar'}
+							<label class="ctrl"><span>Name</span><input type="text" bind:value={avatarCfg.name} /></label>
+							<label class="ctrl">
+								<span>Size</span>
+								<select bind:value={avatarCfg.size}>
+									<option value="sm">sm</option>
+									<option value="md">md</option>
+									<option value="lg">lg</option>
+									<option value="xl">xl</option>
+								</select>
+							</label>
+							<label class="ctrl">
+								<span>Shape</span>
+								<select bind:value={avatarCfg.shape}>
+									<option value="square">square</option>
+									<option value="rounded">rounded</option>
+									<option value="circle">circle</option>
+								</select>
+							</label>
+							<label class="ctrl">
+								<span>Status</span>
+								<select bind:value={avatarCfg.status}>
+									<option value="none">none</option>
+									<option value="online">online</option>
+									<option value="busy">busy</option>
+									<option value="offline">offline</option>
+								</select>
+							</label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={avatarCfg.useIcon} /> pixel icon</label>
+						{:else if activeId === 'sticker'}
+							<label class="ctrl">
+								<span>Mode</span>
+								<select bind:value={stickerCfg.mode}>
+									<option value="hackclub">hackclub catalog (294)</option>
+									<option value="callout">paper callout badge</option>
+								</select>
+							</label>
+							{#if stickerCfg.mode === 'hackclub'}
+								<label class="ctrl">
+									<span>Size ({stickerCfg.size}px)</span>
+									<input type="range" min="48" max="220" step="4" bind:value={stickerCfg.size} />
+								</label>
+								<label class="ctrl-check"><input type="checkbox" bind:checked={stickerCfg.shiny} /> shiny foil</label>
+							{:else}
+								<label class="ctrl"><span>Text</span><input type="text" bind:value={stickerCfg.text} /></label>
+								<label class="ctrl">
+									<span>Variant</span>
+									<select bind:value={stickerCfg.variant}>
+										<option value="accent">accent</option>
+										<option value="paper">paper</option>
+										<option value="dark">dark</option>
+										<option value="warning">warning</option>
+									</select>
+								</label>
+								<label class="ctrl">
+									<span>Tape</span>
+									<select bind:value={stickerCfg.tape}>
+										<option value="top">top</option>
+										<option value="corners">corners</option>
+										<option value="none">none</option>
+									</select>
+								</label>
+								<label class="ctrl-check"><input type="checkbox" bind:checked={stickerCfg.paper} /> paper</label>
+							{/if}
+							<label class="ctrl"><span>Tilt ({stickerCfg.tilt}°)</span><input type="range" min="-12" max="12" step="1" bind:value={stickerCfg.tilt} /></label>
+						{:else if activeId === 'skeleton'}
+							<label class="ctrl">
+								<span>Variant</span>
+								<select bind:value={skelCfg.variant}>
+									<option value="line">line</option>
+									<option value="rect">rect</option>
+									<option value="avatar">avatar</option>
+									<option value="card">card</option>
+								</select>
+							</label>
+							{#if skelCfg.variant === 'line'}
+								<label class="ctrl"><span>Lines</span><input type="number" min="1" max="6" bind:value={skelCfg.lines} /></label>
+							{/if}
+							<label class="ctrl">
+								<span>Load duration ({skelCfg.durationSec.toFixed(1)}s)</span>
+								<input type="range" min="0.5" max="5" step="0.5" bind:value={skelCfg.durationSec} />
+							</label>
+							<label class="ctrl">
+								<span>Reveal sweep ({skelCfg.revealMs}ms)</span>
+								<input type="range" min="300" max="1400" step="50" bind:value={skelCfg.revealMs} />
+							</label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={skelCfg.animated} /> animated</label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={skelCfg.largerContent} /> larger final content</label>
+						{:else if activeId === 'empty-state'}
+							<label class="ctrl"><span>Title</span><input type="text" bind:value={emptyCfg.title} /></label>
+							<label class="ctrl"><span>Action label</span><input type="text" bind:value={emptyCfg.actionLabel} /></label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={emptyCfg.dashed} /> dashed</label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={emptyCfg.torn} /> torn</label>
+							<label class="ctrl-check"><input type="checkbox" bind:checked={emptyCfg.paper} /> paper</label>
 						{/if}
 
 						{#if supportsWobble(activeId)}
@@ -3713,6 +4856,62 @@
 						{/if}
 					</div>
 				</section>
+
+				{#if activeId === 'sticker' && stickerCfg.mode === 'hackclub'}
+					<section class="props-panel hc-catalog-panel" aria-label="Hack Club Sticker Catalog">
+						<div class="props-head">
+							<div class="hc-catalog-title">
+								<h2>Hack Club Sticker Catalog</h2>
+								{#if activeHackClubSticker}
+									<span class="hc-selected-meta">
+										<strong>{activeHackClubSticker.name}</strong>
+										<code>name="{activeHackClubSticker.slug}"</code>
+										{#if activeHackClubSticker.event || activeHackClubSticker.artist}
+											<span>
+												{[activeHackClubSticker.event, activeHackClubSticker.artist]
+													.filter(Boolean)
+													.join(' · ')}
+											</span>
+										{/if}
+									</span>
+								{/if}
+							</div>
+						</div>
+
+						<div class="hc-catalog-bar">
+							<input
+								class="hc-catalog-search"
+								type="search"
+								placeholder="Filter {HACKCLUB_STICKERS.length} Hack Club stickers..."
+								bind:value={stickerCfg.search}
+								aria-label="Filter Hack Club stickers"
+							/>
+							<label class="hc-shiny-check">
+								<input type="checkbox" bind:checked={stickerCfg.shinyOnly} />
+								<span>shiny ({HACKCLUB_STICKERS.filter((s) => s.shiny).length})</span>
+							</label>
+							<span class="hc-count">{filteredHackClubStickers.length} shown</span>
+						</div>
+
+						<div class="hc-catalog-grid">
+							{#each filteredHackClubStickers.slice(0, 60) as stk (stk.id)}
+								<button
+									type="button"
+									class="hc-tile"
+									class:is-selected={stickerCfg.stickerId === stk.id}
+									onclick={() => {
+										stickerCfg.stickerId = stk.id;
+										stickerCfg.shiny = Boolean(stk.shiny);
+									}}
+									title={stk.name}
+								>
+									<img src={stk.cdnUrl} alt={stk.name} loading="lazy" />
+									<span>{stk.name}</span>
+								</button>
+							{/each}
+						</div>
+					</section>
+				{/if}
 			{/if}
 		</main>
 	</div>
@@ -3798,11 +4997,14 @@
 		top: 0;
 		z-index: 30;
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: 16px;
+		gap: 10px 16px;
 		min-height: 56px;
-		padding: 6px 20px;
+		max-width: 100%;
+		box-sizing: border-box;
+		padding: 8px 16px;
 		border-bottom: 1px solid var(--sh-border);
 		background: var(--sh-bg);
 	}
@@ -3810,8 +5012,11 @@
 	.topbar-left,
 	.topbar-right {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 14px;
+		gap: 10px 14px;
+		min-width: 0;
+		max-width: 100%;
 	}
 
 	.topbar-navs {
@@ -3901,7 +5106,9 @@
 	}
 
 	.workspace {
+		width: 100%;
 		max-width: 1320px;
+		box-sizing: border-box;
 		margin: 0 auto;
 		display: grid;
 		grid-template-columns: 240px minmax(0, 1fr);
@@ -3983,6 +5190,8 @@
 	}
 
 	.content {
+		min-width: 0;
+		box-sizing: border-box;
 		padding: 24px 32px 56px;
 		display: grid;
 		align-content: start;
@@ -4100,6 +5309,8 @@
 	}
 
 	.preview-card {
+		min-width: 0;
+		max-width: 100%;
 		border: 1px solid var(--sh-border);
 		border-radius: 12px;
 		background: var(--sh-bg);
@@ -4107,8 +5318,12 @@
 
 	.preview-tabs {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
+		gap: 8px;
+		max-width: 100%;
+		box-sizing: border-box;
 		padding: 8px 14px;
 		border-bottom: 1px solid var(--sh-border);
 		border-radius: 12px 12px 0 0;
@@ -4141,6 +5356,8 @@
 		font-size: 0.76rem;
 		color: var(--sh-fg-muted);
 		font-family: ui-monospace, monospace;
+		max-width: 100%;
+		overflow-wrap: anywhere;
 	}
 
 	.copy-btn {
@@ -4156,6 +5373,9 @@
 
 	.preview-stage {
 		position: relative;
+		min-width: 0;
+		max-width: 100%;
+		box-sizing: border-box;
 		min-height: 280px;
 		padding: 40px 24px 20px;
 		border-radius: 0 0 12px 12px;
@@ -4171,7 +5391,9 @@
 	}
 
 	.stage-inner {
-		width: min(440px, 100%);
+		width: min(500px, 100%);
+		min-width: 0;
+		box-sizing: border-box;
 		display: flex;
 		justify-content: center;
 	}
@@ -4180,6 +5402,10 @@
 		font-family: ui-monospace, monospace;
 		font-size: 0.78rem;
 		padding: 4px 10px;
+		max-width: 100%;
+		box-sizing: border-box;
+		overflow-wrap: anywhere;
+		text-align: center;
 		border-radius: 9999px;
 		border: 1px solid var(--ui-border-soft);
 		background: var(--ui-surface);
@@ -4194,6 +5420,8 @@
 	.code-box {
 		margin: 0;
 		padding: 20px;
+		max-width: 100%;
+		box-sizing: border-box;
 		border-radius: 0 0 12px 12px;
 		background: var(--sh-code-bg);
 		color: var(--sh-code-fg);
@@ -4204,6 +5432,9 @@
 	}
 
 	.props-panel {
+		min-width: 0;
+		max-width: 100%;
+		box-sizing: border-box;
 		border: 1px solid var(--sh-border);
 		border-radius: 12px;
 		padding: 18px 20px;
@@ -4702,11 +5933,154 @@
 		white-space: nowrap;
 	}
 
+	.sticker-stage-wrap {
+		display: grid;
+		place-items: center;
+		padding: 14px 6px;
+		max-width: 100%;
+		min-width: 0;
+		box-sizing: border-box;
+	}
+
+	.hc-catalog-panel {
+		gap: 12px;
+	}
+
+	.hc-catalog-title {
+		display: grid;
+		gap: 6px;
+		min-width: 0;
+	}
+
+	.hc-selected-meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 10px;
+		font-size: 0.82rem;
+		color: var(--sh-fg-muted);
+		min-width: 0;
+	}
+
+	.hc-selected-meta strong {
+		color: var(--sh-fg);
+	}
+
+	.hc-selected-meta code {
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+		font-size: 0.76rem;
+		padding: 2px 6px;
+		border-radius: 5px;
+		border: 1px solid var(--sh-border);
+		background: var(--sh-bg);
+		color: var(--sh-fg);
+		max-width: 100%;
+		box-sizing: border-box;
+		white-space: normal;
+		word-break: break-word;
+		overflow-wrap: anywhere;
+	}
+
+	.hc-catalog-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px;
+		min-width: 0;
+	}
+
+	.hc-catalog-search {
+		flex: 1 1 160px;
+		min-width: 0;
+		width: 100%;
+		box-sizing: border-box;
+		height: 34px;
+		padding: 0 10px;
+		border-radius: 7px;
+		border: 1px solid var(--sh-border);
+		background: var(--sh-bg);
+		color: var(--sh-fg);
+		font-family: inherit;
+		font-size: 0.85rem;
+		outline: none;
+	}
+
+	.hc-catalog-search:focus {
+		border-color: var(--sh-fg-muted);
+	}
+
+	.hc-shiny-check {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 0.82rem;
+		color: var(--sh-fg);
+		cursor: pointer;
+	}
+
+	.hc-count {
+		font-size: 0.78rem;
+		color: var(--sh-fg-muted);
+	}
+
+	.hc-catalog-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+		gap: 8px;
+		min-width: 0;
+		max-height: 280px;
+		overflow-y: auto;
+		padding-right: 4px;
+	}
+
+	.hc-tile {
+		min-width: 0;
+		max-width: 100%;
+		box-sizing: border-box;
+		display: grid;
+		justify-items: center;
+		gap: 5px;
+		padding: 8px 6px;
+		border-radius: 9px;
+		border: 1px solid var(--sh-border);
+		background: var(--sh-bg);
+		color: var(--sh-fg);
+		font-family: inherit;
+		font-size: 0.7rem;
+		cursor: pointer;
+	}
+
+	.hc-tile:hover {
+		background: var(--sh-bg-muted);
+	}
+
+	.hc-tile.is-selected {
+		border-color: var(--sh-accent-bg);
+		background: var(--sh-accent-bg);
+		color: var(--sh-accent-fg);
+	}
+
+	.hc-tile img {
+		width: 44px;
+		height: 44px;
+		object-fit: contain;
+		display: block;
+	}
+
+	.hc-tile span {
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
 	/* All Inputs Overview Grid */
 	.all-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
 		gap: 16px;
+		max-width: 100%;
+		box-sizing: border-box;
 		padding: 20px;
 		border-radius: 14px;
 		border: 1px solid var(--sh-border);
@@ -4717,6 +6091,9 @@
 	}
 
 	.all-card {
+		min-width: 0;
+		max-width: 100%;
+		box-sizing: border-box;
 		background: var(--ui-surface);
 		border: 1.5px solid var(--ui-border-soft);
 		border-radius: 12px;
@@ -4835,9 +6212,204 @@
 		color: var(--ui-muted);
 	}
 
+	.skel-demo-stage {
+		display: grid;
+		gap: 14px;
+		width: 100%;
+		min-width: 0;
+		max-width: 100%;
+		box-sizing: border-box;
+	}
+
+	.skel-demo-slot {
+		width: 100%;
+		min-width: 0;
+		max-width: 100%;
+		box-sizing: border-box;
+		display: grid;
+		justify-items: stretch;
+	}
+
+	.skel-demo-slot.is-avatar {
+		justify-items: center;
+	}
+
+	.skel-demo-card {
+		display: grid;
+		gap: 14px;
+		padding: 16px;
+		border-radius: var(--ui-radius, 10px);
+		border: var(--ui-border-width, 2px) solid var(--ui-border);
+		background: var(--ui-surface);
+		box-sizing: border-box;
+	}
+
+	.skel-demo-head {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		min-width: 0;
+	}
+
+	.skel-demo-meta {
+		flex: 1;
+		min-width: 0;
+		display: grid;
+		gap: 2px;
+	}
+
+	.skel-demo-meta strong {
+		font-size: 0.92rem;
+		line-height: 1.25;
+		color: var(--ui-ink);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.skel-demo-meta span {
+		font-size: 0.78rem;
+		color: var(--ui-muted);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.skel-demo-rect {
+		min-height: 72px;
+		padding: 12px 14px;
+		border-radius: var(--ui-radius, 10px);
+		border: 1.5px solid var(--ui-border-soft);
+		background: color-mix(in srgb, var(--ui-surface-muted) 64%, var(--ui-accent) 10%);
+		color: var(--ui-ink);
+		font-size: 0.84rem;
+		line-height: 1.4;
+		display: grid;
+		align-content: center;
+		gap: 4px;
+		box-sizing: border-box;
+	}
+
+	.skel-demo-rect-standalone {
+		min-height: 88px;
+		border-color: var(--ui-border);
+	}
+
+	.skel-demo-rect strong {
+		font-size: 0.9rem;
+	}
+
+	.skel-demo-foot {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+
+	.skel-demo-lines {
+		display: grid;
+		gap: 9px;
+		padding: 10px 12px;
+		border-radius: var(--ui-radius, 10px);
+		border: 1.5px solid var(--ui-border-soft);
+		background: var(--ui-surface);
+		box-sizing: border-box;
+	}
+
+	.skel-demo-line {
+		margin: 0;
+		font-size: 0.84rem;
+		line-height: 1.3;
+		color: var(--ui-ink);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.skel-demo-extra {
+		padding-top: 6px;
+		border-top: 1px dashed var(--ui-border-soft);
+		font-size: 0.78rem;
+		color: var(--ui-muted);
+	}
+
+	.skel-demo-extra strong {
+		color: var(--ui-ink);
+	}
+
+	.skel-demo-avatar-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		padding: 8px 14px 8px 8px;
+		border-radius: var(--ui-radius, 12px);
+		border: var(--ui-border-width, 2px) solid var(--ui-border);
+		background: var(--ui-surface);
+		box-sizing: border-box;
+	}
+
+	.skel-demo-chip-meta {
+		display: grid;
+		gap: 1px;
+		line-height: 1.2;
+	}
+
+	.skel-demo-chip-meta strong {
+		font-size: 0.86rem;
+		color: var(--ui-ink);
+	}
+
+	.skel-demo-chip-meta span {
+		font-size: 0.74rem;
+		color: var(--ui-muted);
+	}
+
+	.skel-demo-avatar-wrap {
+		display: grid;
+		place-items: center;
+		width: 44px;
+		height: 44px;
+	}
+
+	.skel-demo-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px;
+		padding: 10px 12px;
+		border-radius: 12px;
+		border: 1.5px solid var(--ui-border-soft);
+		background: var(--ui-surface);
+		min-width: 0;
+		max-width: 100%;
+		box-sizing: border-box;
+	}
+
+	.skel-demo-slider {
+		flex: 1 1 160px;
+		min-width: 0;
+		display: grid;
+		gap: 4px;
+		font-size: 0.78rem;
+		color: var(--ui-muted);
+	}
+
+	.skel-demo-slider strong {
+		color: var(--ui-ink);
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	}
+
+	.skel-demo-slider input[type='range'] {
+		width: 100%;
+		accent-color: var(--ui-accent);
+		cursor: pointer;
+	}
+
 	@media (max-width: 860px) {
+		.showcase {
+			overflow-x: clip;
+		}
 		.workspace {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 		}
 		.sidebar {
 			border-right: 0;
@@ -4847,7 +6419,10 @@
 			grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 		}
 		.content {
-			padding: 18px 16px 40px;
+			padding: 14px 12px 36px;
+		}
+		.preview-stage {
+			padding: 20px 12px 16px;
 		}
 		.ghost-link {
 			display: none;

@@ -146,7 +146,7 @@
 				patternUnits="userSpaceOnUse"
 				patternTransform={patTransform}
 			>
-				{#if bgColor}
+				{#if bgColor !== 'transparent'}
 					<rect x="0" y="0" width={W} height={PAD} fill="var(--d-base)" />
 				{/if}
 				{#each rects as p (p.x + ':' + p.y)}
@@ -155,7 +155,7 @@
 				<rect x="0" y={H + PAD} width={W} height={PAD} fill="var(--d3)" />
 			</pattern>
 		</defs>
-		{#if bgColor}
+		{#if bgColor !== 'transparent'}
 			<rect width="100%" height="100%" fill="var(--d-base)" />
 		{/if}
 		<rect width="100%" height="100%" fill="url(#{patId})" />
