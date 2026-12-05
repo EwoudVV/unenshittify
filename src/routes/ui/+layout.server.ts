@@ -1,11 +1,13 @@
+import { error } from '@sveltejs/kit';
 import { getUiPassword, isUiSessionValid, UI_COOKIE_NAME } from '#lib/server/uiAuth.ts';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = ({ cookies }) => {
-	const configured = Boolean(getUiPassword());
-	const authorized = configured && isUiSessionValid(cookies.get(UI_COOKIE_NAME));
+	if (!getUiPassword()) {
+		error(404, 'Not found');
+	}
 	return {
-		configured,
-		authorized
+		configured: true,
+		authorized: isUiSessionValid(cookies.get(UI_COOKIE_NAME))
 	};
 };

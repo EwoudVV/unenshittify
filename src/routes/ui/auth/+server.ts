@@ -1,5 +1,5 @@
 import { dev } from '$app/env';
-import { json, redirect } from '@sveltejs/kit';
+import { error, json, redirect } from '@sveltejs/kit';
 import {
 	createUiSessionToken,
 	getUiPassword,
@@ -22,9 +22,9 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 
 	if (!getUiPassword()) {
 		if (isJson) {
-			return json({ error: 'UI_DEV_PASSWORD is not configured' }, { status: 503 });
+			return json({ error: 'Not found' }, { status: 404 });
 		}
-		redirect(303, '/ui');
+		error(404, 'Not found');
 	}
 
 	let password = '';
