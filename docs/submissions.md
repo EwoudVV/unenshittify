@@ -86,7 +86,7 @@ hours can only count for one ysws, so before approving check the repo isnt alrea
 
 battletown wrote a good guide for the airtable part: https://github.com/hackclub/battletown/blob/main/docs/unified-airtable-setup.md
 
-hq's rules: https://hackclub.gitbook.io/ysws-project-submission-guidelines
+hq's rules: https://hackclub.gitbook.io/ysws-project-submission-guidelines/BLBRN8LIfoCZhFV6oMNR
 
 ## who can do what
 
