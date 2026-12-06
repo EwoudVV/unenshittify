@@ -27,8 +27,8 @@ COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -czf - build package.json b
   ssh duck@hackclub.app 'cd /opt/unenshittify && rm -rf build && tar --no-same-owner -xzf - &&
     /opt/bun/bin/bun install --production --frozen-lockfile &&
     /opt/bun/bin/bun x prisma generate &&
-    (set -a; . /etc/unenshittify.env; set +a; /opt/bun/bin/bun x prisma db push) &&
+    (set -a; . /etc/unenshittify.env; set +a; /opt/bun/bin/bun x prisma db push && psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/audit-immutability.sql) &&
     systemctl restart unenshittify'
 ```
 
-it runs as root on the vm, so /opt/unenshittify stays root-owned and world-readable. the service only reads it; only /var/lib/unenshittify belongs to the `unenshittify` user. `prisma db push` gets `DATABASE_URL` from /etc/unenshittify.env.
+it runs as root on the vm, so /opt/unenshittify stays root-owned and world-readable. the service only reads it; only /var/lib/unenshittify belongs to the `unenshittify` user. `prisma db push` and `audit-immutability.sql` get `DATABASE_URL` from /etc/unenshittify.env.

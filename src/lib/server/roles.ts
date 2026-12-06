@@ -1,7 +1,12 @@
 import type { Role, TeamMember } from '@prisma/client';
 import { getPrisma } from './prisma.ts';
 
-export const ALL_ROLES = ['support', 'reviewer', 'admin'] as const satisfies readonly Role[];
+export const ALL_ROLES = [
+	'support',
+	'reviewer',
+	'fulfillment',
+	'admin'
+] as const satisfies readonly Role[];
 
 /** Roles allowed to resolve/reopen support tickets on behalf of the team. */
 export const SUPPORT_CAPABLE_ROLES: ReadonlySet<Role> = new Set<Role>(['support', 'admin']);

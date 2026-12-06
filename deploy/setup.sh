@@ -39,8 +39,12 @@ ensure_apt_packages() {
     fi
   done
 
-  if [[ "$SKIP_LOCAL_POSTGRES" != "1" ]] && ! command -v psql >/dev/null 2>&1; then
-    missing+=(postgresql postgresql-contrib)
+  if ! command -v psql >/dev/null 2>&1; then
+    if [[ "$SKIP_LOCAL_POSTGRES" != "1" ]]; then
+      missing+=(postgresql postgresql-contrib)
+    else
+      missing+=(postgresql-client)
+    fi
   fi
 
   if [[ ${#missing[@]} -gt 0 ]]; then
@@ -151,7 +155,7 @@ sync_and_build_app() {
   "$BUN_BIN" install --production --frozen-lockfile
   "$BUN_BIN" x prisma generate
 
-  log "Pushing Prisma schema to PostgreSQL"
+  log "Pushing Prisma schema and immutability triggers to PostgreSQL"
   set -a
   # shellcheck disable=SC1090
   source "$ENV_FILE"
@@ -159,8 +163,15 @@ sync_and_build_app() {
 
   if [[ -n "${DATABASE_URL:-}" ]]; then
     "$BUN_BIN" x prisma db push
+    if [[ -f "$APP_DIR/prisma/audit-immutability.sql" ]]; then
+      if ! command -v psql >/dev/null 2>&1; then
+        echo "ERROR: psql is required to apply prisma/audit-immutability.sql" >&2
+        exit 1
+      fi
+      psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$APP_DIR/prisma/audit-immutability.sql"
+    fi
   else
-    echo "WARNING: DATABASE_URL is empty in $ENV_FILE; skipping prisma db push." >&2
+    echo "WARNING: DATABASE_URL is empty in $ENV_FILE; skipping prisma db push and trigger setup." >&2
   fi
 
   # the code stays root-owned and world-readable: the service only reads it.
