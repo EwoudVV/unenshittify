@@ -635,6 +635,28 @@ export function paintPaperCanvas(
 	return true;
 }
 
+/** Live paper overlays and their current options, so a GPU reset can repaint all of them. */
+const paperOverlays = new Map<HTMLCanvasElement, () => PaperTextureOptions>();
+let gpuResetPending = false;
+
+/**
+ * A GPU reset (`contextlost` then `contextrestored`) clears every GPU-backed 2D canvas,
+ * the cached tiles included, while the paint keys still say the overlays are painted.
+ * Rebuild the tiles once per reset and repaint every overlay.
+ */
+function onCanvasContextRestored(): void {
+	if (gpuResetPending) return;
+	gpuResetPending = true;
+	requestAnimationFrame(() => {
+		gpuResetPending = false;
+		tileCache.clear();
+		for (const [node, getOpts] of paperOverlays) {
+			canvasPaintKeys.delete(node);
+			paintPaperCanvas(node, getOpts());
+		}
+	});
+}
+
 /** Svelte action that keeps a paper overlay `<canvas>` painted directly from the shared GPU tile. */
 export function paperTexture(node: HTMLCanvasElement, initialOpts: PaperTextureOptions = {}) {
 	let opts = initialOpts;
@@ -646,6 +668,9 @@ export function paperTexture(node: HTMLCanvasElement, initialOpts: PaperTextureO
 			: null;
 	ro?.observe(node);
 
+	paperOverlays.set(node, () => opts);
+	node.addEventListener('contextrestored', onCanvasContextRestored);
+
 	return {
 		update(nextOpts: PaperTextureOptions = {}) {
 			opts = nextOpts;
@@ -653,6 +678,8 @@ export function paperTexture(node: HTMLCanvasElement, initialOpts: PaperTextureO
 		},
 		destroy() {
 			ro?.disconnect();
+			node.removeEventListener('contextrestored', onCanvasContextRestored);
+			paperOverlays.delete(node);
 			canvasPaintKeys.delete(node);
 		}
 	};
