@@ -1,38 +1,80 @@
+import { GITHUB_TOKEN } from '$app/env/private';
 import { z } from 'zod';
 import { logEvent } from './audit.ts';
+import { checkRepo } from './github.ts';
 import { getPrisma } from './prisma.ts';
 
-const httpUrl = (max: number) =>
+function isHttpUrl(value: string): boolean {
+	if (!/^https?:\/\//i.test(value)) return false;
+	try {
+		new URL(value);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** empty is fine (it becomes null), anything else has to be a real link */
+const optionalUrl = (max: number) =>
 	z
 		.string()
 		.trim()
 		.max(max, 'thats too long')
-		.url('that doesnt look like a link')
-		.refine((value) => /^https?:\/\//i.test(value), 'it has to start with https://');
+		.refine((value) => !value || isHttpUrl(value), 'that has to be a link starting with https://')
+		.optional()
+		.transform((value) => value || null);
 
-const required = (max: number, empty: string) =>
-	z.string().trim().min(1, empty).max(max, `keep it under ${max} characters`);
+const optionalText = (max: number) =>
+	z
+		.string()
+		.trim()
+		.max(max, `keep it under ${max} characters`)
+		.optional()
+		.transform((value) => value || null);
 
-/** the add-a-project form. every field from the submissions spec */
+/**
+ * the project form, for adding and editing. only the name and software or hardware are needed
+ * to start one: the rest can come later, and shipping asks for it (see missingForShip)
+ */
 export const projectSchema = z.object({
-	name: required(80, 'give it a name'),
+	name: z.string().trim().min(1, 'give it a name').max(80, 'keep it under 80 characters'),
 	kind: z.enum(['software', 'hardware'], { message: 'pick software or hardware' }),
-	replacesWhat: required(80, 'what does it replace?'),
-	whatGotWorse: required(500, 'what got worse?'),
-	gotWorseLink: httpUrl(500),
-	repoUrl: httpUrl(300),
-	description: required(500, 'say what it does in a sentence or two')
+	replacesWhat: optionalText(80),
+	whatGotWorse: optionalText(500),
+	gotWorseLink: optionalUrl(500),
+	repoUrl: optionalUrl(300),
+	demoUrl: optionalUrl(500),
+	description: z.string().trim().max(500, 'keep it under 500 characters').default('')
 });
 
 export type ProjectInput = z.infer<typeof projectSchema>;
 export type ProjectField = keyof ProjectInput;
+
+/** what a project still needs before it can ship, in words for the page */
+export function missingForShip(project: {
+	replacesWhat: string | null;
+	whatGotWorse: string | null;
+	gotWorseLink: string | null;
+	repoUrl: string | null;
+	description: string;
+}): string[] {
+	const missing: string[] = [];
+	if (!project.repoUrl) missing.push('the repo');
+	if (!project.replacesWhat) missing.push('what it replaces');
+	if (!project.whatGotWorse || !project.gotWorseLink) missing.push('what got worse, with a link');
+	if (!project.description) missing.push('what it does');
+	return missing;
+}
 
 export type ParsedForm<T> =
 	| { ok: true; data: T }
 	| { ok: false; errors: Partial<Record<string, string>>; values: Record<string, string> };
 
 /** reads a form into the schema. errors are keyed by field, values go back into the form */
-export function parseForm<T>(schema: z.ZodType<T>, form: FormData): ParsedForm<T> {
+export function parseForm<S extends z.ZodTypeAny>(
+	schema: S,
+	form: FormData
+): ParsedForm<z.output<S>> {
 	const values: Record<string, string> = {};
 	for (const [key, value] of form.entries()) {
 		if (typeof value === 'string') values[key] = value;
@@ -105,4 +147,73 @@ export async function rollsForShips(shipIds: number[]): Promise<Map<number, numb
 		rolls.set(shipId, (rolls.get(shipId) ?? 0) + Number(row.amount));
 	}
 	return rolls;
+}
+
+/** checks a github repo is public with a license. other hosts get looked at in the quick check */
+export async function repoProblem(url: string): Promise<string | null> {
+	const result = await checkRepo(url, { token: GITHUB_TOKEN ?? process.env.GITHUB_TOKEN });
+	if (!result.ok) {
+		if (result.reason === 'not_found') return 'we cant find that repo on github. is it public?';
+		// not on github, or github didnt answer in time: reviewers check it instead
+		return null;
+	}
+	if (!result.isPublic) return 'the repo has to be public';
+	if (!result.license) return 'add an open source license to the repo first (a LICENSE file)';
+	return null;
+}
+
+/** saves changes to a project the person owns (the route checks that), with its audit event */
+export async function updateProject(
+	userId: number,
+	projectId: number,
+	input: ProjectInput,
+	changed: string[]
+) {
+	return getPrisma().$transaction(async (tx) => {
+		const project = await tx.project.update({ where: { id: projectId }, data: input });
+		await logEvent(
+			{
+				actorType: 'user',
+				actorId: String(userId),
+				domain: 'project',
+				action: 'project.update',
+				targetType: 'project',
+				targetId: String(projectId),
+				projectId,
+				affectedUserId: userId,
+				details: { changed }
+			},
+			tx
+		);
+		return project;
+	});
+}
+
+export class ProjectLockedError extends Error {
+	override name = 'ProjectLockedError';
+}
+
+/**
+ * deletes a project that never shipped (it stays in the database with deleted_at, so the log
+ * still makes sense). once it has a ship it cant be deleted: reviews and rolls point at it
+ */
+export async function deleteProject(userId: number, projectId: number): Promise<void> {
+	await getPrisma().$transaction(async (tx) => {
+		const ships = await tx.ship.count({ where: { projectId } });
+		if (ships > 0) throw new ProjectLockedError('this project has ships');
+		await tx.project.update({ where: { id: projectId }, data: { deletedAt: new Date() } });
+		await logEvent(
+			{
+				actorType: 'user',
+				actorId: String(userId),
+				domain: 'project',
+				action: 'project.delete',
+				targetType: 'project',
+				targetId: String(projectId),
+				projectId,
+				affectedUserId: userId
+			},
+			tx
+		);
+	});
 }

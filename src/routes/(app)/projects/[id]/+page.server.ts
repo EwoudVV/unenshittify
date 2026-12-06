@@ -1,5 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
-import { getOwnedProject, rollsForShips } from '#lib/server/projects.ts';
+import { getOwnedProject, missingForShip, rollsForShips } from '#lib/server/projects.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, params, url }) => {
@@ -37,6 +37,10 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		},
 		ships,
 		waiting: ships[0]?.status === 'pending',
+		// what it still needs before it can ship
+		missing: missingForShip(project),
+		// the demo from the latest ship, so the project page shows one
+		demoUrl: project.demoUrl || project.ships[0]?.demoUrl || null,
 		justShipped: url.searchParams.has('shipped'),
 		canShip: locals.user.yswsEligible
 	};

@@ -2,7 +2,7 @@ import { CDN_API_KEY, CDN_URL, HACKATIME_URL, SEASON_START } from '$app/env/priv
 import { error, fail, redirect } from '@sveltejs/kit';
 import { uploadScreenshot } from '#lib/server/cdn.ts';
 import { fetchHackatimeProjects, secondsToHours } from '#lib/server/hackatime.ts';
-import { getOwnedProject } from '#lib/server/projects.ts';
+import { getOwnedProject, missingForShip, repoProblem } from '#lib/server/projects.ts';
 import {
 	AlreadyWaitingError,
 	createShip,
@@ -24,7 +24,11 @@ async function shippable(locals: App.Locals, rawId: string) {
 	const project = await getOwnedProject(user.id, projectId);
 	if (!project) error(404, 'Not found');
 	// the project page says why: not verified yet, or a ship is already waiting
-	if (!user.yswsEligible || project.ships[0]?.status === 'pending') {
+	if (
+		!user.yswsEligible ||
+		project.ships[0]?.status === 'pending' ||
+		missingForShip(project).length > 0
+	) {
 		redirect(303, `/projects/${project.id}`);
 	}
 	return { user, project };
@@ -65,7 +69,12 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	}
 
 	return {
-		project: { id: project.id, name: project.name, kind: project.kind },
+		project: {
+			id: project.id,
+			name: project.name,
+			kind: project.kind,
+			demoUrl: project.demoUrl ?? ''
+		},
 		isUpdate: project.ships.length > 0,
 		since: since?.toISOString() ?? null,
 		hackatime,
@@ -97,6 +106,11 @@ export const actions: Actions = {
 			.getAll('screenshots')
 			.filter((file): file is File => file instanceof File && file.size > 0);
 		const errors: Record<string, string> = parsed.ok ? {} : { ...parsed.errors };
+		// the repo can have changed since it was added: check its still public with a license
+		const repo = project.repoUrl
+			? await repoProblem(project.repoUrl)
+			: 'add your repo to the project first';
+		if (repo) errors.repo = repo;
 		if (files.length === 0) errors.screenshots = 'add at least one screenshot';
 		else if (files.length > MAX_SCREENSHOTS)
 			errors.screenshots = `at most ${MAX_SCREENSHOTS} screenshots`;

@@ -49,26 +49,35 @@
 	<p class="tags">
 		<span class="tag">{project.kind}</span>
 		{#if project.tier}<span class="tag">tier {project.tier}</span>{/if}
+		<a class="edit" href="/projects/{project.id}/edit">edit</a>
 	</p>
 	<p class="lede">{project.description}</p>
 
-	<dl>
-		<dt>replaces</dt>
-		<dd><Struck text={project.replacesWhat} /></dd>
-		<dt>what got worse</dt>
-		<dd>
-			{project.whatGotWorse}
-			{#if project.gotWorseLink}
-				<a href={project.gotWorseLink} rel="noopener nofollow">the source</a>
+	{#if project.replacesWhat || project.whatGotWorse || data.demoUrl || project.repoUrl}
+		<dl>
+			{#if project.replacesWhat}
+				<dt>replaces</dt>
+				<dd><Struck text={project.replacesWhat} /></dd>
 			{/if}
-		</dd>
-		<dt>repo</dt>
-		<dd>
+			{#if project.whatGotWorse}
+				<dt>what got worse</dt>
+				<dd>
+					{project.whatGotWorse}
+					{#if project.gotWorseLink}
+						<a href={project.gotWorseLink} rel="noopener nofollow">the source</a>
+					{/if}
+				</dd>
+			{/if}
+			{#if data.demoUrl}
+				<dt>demo</dt>
+				<dd><a href={data.demoUrl} rel="noopener nofollow">{shortUrl(data.demoUrl)}</a></dd>
+			{/if}
 			{#if project.repoUrl}
-				<a href={project.repoUrl} rel="noopener nofollow">{shortUrl(project.repoUrl)}</a>
+				<dt>repo</dt>
+				<dd><a href={project.repoUrl} rel="noopener nofollow">{shortUrl(project.repoUrl)}</a></dd>
 			{/if}
-		</dd>
-	</dl>
+		</dl>
+	{/if}
 
 	<div class="ship">
 		{#if data.justShipped && data.waiting}
@@ -78,10 +87,16 @@
 				your last ship is waiting for review. reviews take up to 3 days, and you can ship again
 				after.
 			</p>
+		{:else if data.missing.length > 0}
+			<p class="note">
+				before you can ship it, add {data.missing.join(', ')}.
+				<a href="/projects/{project.id}/edit">edit the project</a>
+			</p>
 		{:else if data.canShip}
 			<PaperButton href="/projects/{project.id}/ship">
 				{data.ships.length > 0 ? 'ship an update' : 'ship it'}
 			</PaperButton>
+			<p class="small">you add the demo link and screenshots when you ship.</p>
 		{:else}
 			<p class="note">
 				you can ship once hack club verifies your id. <a href="/account">check your account</a>
@@ -153,6 +168,17 @@
 		font-family: var(--font-heading);
 		background: var(--color-perf);
 		padding: 0 6px;
+	}
+
+	.edit {
+		font-family: var(--font-heading);
+		margin-left: auto;
+	}
+
+	.small {
+		font-size: 0.875rem;
+		color: var(--color-eyes);
+		margin-top: 12px;
 	}
 
 	dl {

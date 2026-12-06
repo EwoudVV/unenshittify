@@ -18,6 +18,9 @@
 
 <div class="part">
 	<h1>your projects</h1>
+	{#if 'deleted' in data && data.deleted}
+		<p class="deleted" role="status">deleted.</p>
+	{/if}
 	{#if !data.projects}
 		<p class="lede">log in to add your projects and ship them.</p>
 		<div class="actions">
@@ -56,6 +59,13 @@
 <style>
 	.actions {
 		margin-top: 32px;
+	}
+
+	.deleted {
+		display: inline-block;
+		background: var(--color-blush);
+		padding: 0 6px;
+		margin-top: 12px;
 	}
 
 	.note {

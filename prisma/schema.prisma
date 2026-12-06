@@ -209,6 +209,8 @@ model Project {
   coverImageUrl String?      @map("cover_image_url")
   version       Int          @default(1)
   repoUrl       String?      @map("repo_url")
+  // a link people can try. the ship form starts with it, each ship keeps its own copy
+  demoUrl       String?      @map("demo_url")
   replacesWhat  String?      @map("replaces_what")
   whatGotWorse  String?      @map("what_got_worse")
   gotWorseLink  String?      @map("got_worse_link")

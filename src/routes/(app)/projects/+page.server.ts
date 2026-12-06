@@ -2,7 +2,7 @@ import { getHcaConfig } from '#lib/server/auth/config.ts';
 import { listProjects } from '#lib/server/projects.ts';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
 	if (!locals.user) return { projects: null, loginOpen: getHcaConfig() !== null };
 
 	const rows = await listProjects(locals.user.id);
@@ -16,6 +16,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 			latestStatus: project.ships[0]?.status ?? null,
 			ships: project._count.ships
 		})),
-		loginOpen: true
+		loginOpen: true,
+		deleted: url.searchParams.has('deleted')
 	};
 };

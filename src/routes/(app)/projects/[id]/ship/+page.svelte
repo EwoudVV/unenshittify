@@ -107,7 +107,7 @@
 					type="url"
 					inputmode="url"
 					placeholder="https://"
-					value={text('demoUrl')}
+					value={text('demoUrl') || data.project.demoUrl}
 					error={errors.demoUrl}
 					required
 					maxlength={500}
@@ -131,7 +131,7 @@
 						type="url"
 						inputmode="url"
 						placeholder="https://"
-						value={text('demoUrl')}
+						value={text('demoUrl') || data.project.demoUrl}
 						error={errors.demoUrl}
 						required
 						maxlength={500}
@@ -361,7 +361,11 @@
 
 		<hr class="perf" />
 		<div class="part send">
-			{#if Object.keys(errors).length > 0}
+			{#if errors.repo}
+				<p class="problem" role="alert">
+					{errors.repo}. <a href="/projects/{data.project.id}/edit">edit the project</a>
+				</p>
+			{:else if Object.keys(errors).length > 0}
 				<p class="problem" role="alert">a few things need fixing, theyre marked above.</p>
 			{/if}
 			<div class="actions">

@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import Choices from '#lib/components/Choices.svelte';
-	import Field from '#lib/components/Field.svelte';
+	import ProjectFields from '#lib/components/ProjectFields.svelte';
 	import PaperButton from '#lib/components/PaperButton.svelte';
 	import type { PageProps } from './$types';
 
@@ -19,7 +18,7 @@
 
 <div class="part">
 	<h1>add a project</h1>
-	<p class="lede">you can ship it once its ready. this is just what it is.</p>
+	<p class="lede">start with a name. you can fill in the rest whenever, and ship once its ready.</p>
 </div>
 
 <form
@@ -37,85 +36,7 @@
 		<p class="problem" role="alert">a few things need fixing, theyre marked below.</p>
 	{/if}
 
-	<Field
-		name="name"
-		label="whats it called?"
-		value={values.name}
-		error={errors.name}
-		required
-		maxlength={80}
-	/>
-
-	<Choices
-		name="kind"
-		legend="software or hardware?"
-		value={values.kind ?? ''}
-		error={errors.kind}
-		options={[
-			{ value: 'software', label: 'software', hint: 'an app, site, extension, tool or firmware' },
-			{ value: 'hardware', label: 'hardware', hint: 'a device you design and build' }
-		]}
-	/>
-
-	<Field
-		name="replacesWhat"
-		label="what does it replace?"
-		hint="the thing that got worse, like youtube or an hp printer"
-		value={values.replacesWhat}
-		error={errors.replacesWhat}
-		required
-		maxlength={80}
-	/>
-
-	<Field
-		name="whatGotWorse"
-		label="what got worse?"
-		hint="what they changed, on purpose, that made it worse"
-		value={values.whatGotWorse}
-		error={errors.whatGotWorse}
-		multiline
-		rows={3}
-		required
-		maxlength={500}
-	/>
-
-	<Field
-		name="gotWorseLink"
-		label="a link about it"
-		hint="an article or changelog that shows it happened"
-		type="url"
-		inputmode="url"
-		placeholder="https://"
-		value={values.gotWorseLink}
-		error={errors.gotWorseLink}
-		required
-		maxlength={500}
-	/>
-
-	<Field
-		name="repoUrl"
-		label="your repo"
-		hint="public, with an open source license. we check github repos right away"
-		type="url"
-		inputmode="url"
-		placeholder="https://github.com/you/your-project"
-		value={values.repoUrl}
-		error={errors.repoUrl}
-		required
-		maxlength={300}
-	/>
-
-	<Field
-		name="description"
-		label="what does it do?"
-		hint="a sentence or two"
-		value={values.description}
-		error={errors.description}
-		multiline
-		rows={3}
-		required
-		maxlength={500}
-	/>
+	<ProjectFields {values} {errors} />
 
 	<div class="actions">
 		<PaperButton disabled={sending}>{sending ? 'adding...' : 'add project'}</PaperButton>
