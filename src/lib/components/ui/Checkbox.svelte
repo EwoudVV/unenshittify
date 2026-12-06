@@ -2,6 +2,7 @@
 	import Wobble from '#lib/components/Wobble.svelte';
 	import SvgIcon from './SvgIcon.svelte';
 	import { ICON_CHECK, ICON_MINUS } from './builtin-icons.ts';
+	import { joinIds } from './a11y.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	interface Props {
@@ -33,6 +34,10 @@
 	let inputEl: HTMLInputElement | undefined = $state();
 	const wob = createWobbleState(() => wobble);
 
+	const describedBy = $derived(
+		joinIds(description ? `${checkId}-desc` : undefined, error ? `${checkId}-error` : undefined)
+	);
+
 	$effect(() => {
 		if (inputEl) inputEl.indeterminate = indeterminate;
 	});
@@ -56,6 +61,9 @@
 				type="checkbox"
 				bind:checked
 				{disabled}
+				aria-checked={indeterminate ? 'mixed' : undefined}
+				aria-labelledby={label ? `${checkId}-label` : undefined}
+				aria-describedby={describedBy}
 				aria-invalid={error ? 'true' : undefined}
 				onchange={handleChange}
 				onkeydown={(e) => {
@@ -83,14 +91,14 @@
 
 		{#if label || description}
 			<span class="ui-copy">
-				{#if label}<span class="ui-label">{label}</span>{/if}
-				{#if description}<span class="ui-desc">{description}</span>{/if}
+				{#if label}<span class="ui-label" id="{checkId}-label">{label}</span>{/if}
+				{#if description}<span class="ui-desc" id="{checkId}-desc">{description}</span>{/if}
 			</span>
 		{/if}
 	</label>
 
 	{#if error}
-		<p class="ui-msg-error" role="alert">{error}</p>
+		<p class="ui-msg-error" id="{checkId}-error" role="alert">{error}</p>
 	{/if}
 </div>
 

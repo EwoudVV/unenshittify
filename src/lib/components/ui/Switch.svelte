@@ -72,7 +72,9 @@
 		type="button"
 		role="switch"
 		aria-checked={checked}
-		aria-label={label || 'Toggle'}
+		aria-labelledby={label ? `${switchId}-label` : undefined}
+		aria-label={label ? undefined : 'Toggle'}
+		aria-describedby={description ? `${switchId}-desc` : undefined}
 		{disabled}
 		class="ui-switch ui-switch-{size}"
 		class:is-on={dragging ? dragPreviewOn : checked}
@@ -92,8 +94,8 @@
 
 	{#if label || description}
 		<label class="ui-copy" for={switchId}>
-			{#if label}<span class="ui-label">{label}</span>{/if}
-			{#if description}<span class="ui-desc">{description}</span>{/if}
+			{#if label}<span class="ui-label" id="{switchId}-label">{label}</span>{/if}
+			{#if description}<span class="ui-desc" id="{switchId}-desc">{description}</span>{/if}
 		</label>
 	{/if}
 </div>

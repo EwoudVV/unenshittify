@@ -49,6 +49,7 @@
 		children
 	}: Props = $props();
 
+	const titleId = $props.id();
 	let cardW = $state(0);
 	let cardH = $state(0);
 	let paperUrl = $state('');
@@ -111,6 +112,7 @@
 		style:--wobble-stroke={borderColor || undefined}
 		style:--card-ink={textColor || undefined}
 		style:--tear-pad="{Math.max(18, clampedTear + 10)}px"
+		aria-labelledby={title && !header ? titleId : undefined}
 		bind:clientWidth={cardW}
 		bind:clientHeight={cardH}
 		onpointerdown={wob.onpointerdown}
@@ -151,7 +153,7 @@
 			</header>
 		{:else if title || subtitle}
 			<header class="ui-card-head">
-				{#if title}<h3 class="ui-card-title">{title}</h3>{/if}
+				{#if title}<h3 id={titleId} class="ui-card-title">{title}</h3>{/if}
 				{#if subtitle}<p class="ui-card-sub">{subtitle}</p>{/if}
 			</header>
 		{/if}

@@ -3,6 +3,7 @@
 	import { outline } from '#lib/wobble.ts';
 	import SvgIcon from './SvgIcon.svelte';
 	import { ICON_CHECK, ICON_CLOSE } from './builtin-icons.ts';
+	import { firstEnabledIndex, joinIds, lastEnabledIndex, nextEnabledIndex } from './a11y.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	export interface ComboboxOption {
@@ -21,6 +22,7 @@
 		error?: string;
 		clearable?: boolean;
 		disabled?: boolean;
+		required?: boolean;
 		wobble?: WobbleMode;
 		id?: string;
 		class?: string;
@@ -36,6 +38,7 @@
 		error = '',
 		clearable = true,
 		disabled = false,
+		required = false,
 		wobble = 'off',
 		id: customId,
 		class: className = ''
@@ -49,6 +52,7 @@
 	let highlighted = $state(-1);
 	let rootEl: HTMLDivElement | undefined = $state();
 	let inputEl: HTMLInputElement | undefined = $state();
+	let listboxEl: HTMLUListElement | undefined = $state();
 	let menuW = $state(0);
 	let menuH = $state(0);
 	const wob = createWobbleState(() => wobble);
@@ -64,6 +68,16 @@
 		return options.filter((o) => o.label.toLowerCase().includes(q));
 	});
 
+	const labelId = $derived(label ? `${comboId}-label` : undefined);
+	const describedBy = $derived(
+		joinIds(error ? `${comboId}-error` : hint ? `${comboId}-hint` : undefined)
+	);
+	const activeOptionId = $derived(
+		open && highlighted >= 0 && filteredOptions[highlighted]
+			? `${comboId}-opt-${highlighted}`
+			: undefined
+	);
+
 	const tearPath = $derived(
 		menuW && menuH ? outline(menuW, menuH, 42, 0, { jitter: 0, radius: 10, tear: 14 }) : ''
 	);
@@ -72,11 +86,15 @@
 		return multiple ? selectedValues.includes(val) : value === val;
 	}
 
+	function isFilteredDisabled(index: number): boolean {
+		return Boolean(filteredOptions[index]?.disabled);
+	}
+
 	function openMenu() {
 		if (disabled) return;
 		open = true;
 		const idx = filteredOptions.findIndex((o) => !o.disabled && isSelected(o.value));
-		highlighted = idx >= 0 ? idx : filteredOptions.findIndex((o) => !o.disabled);
+		highlighted = idx >= 0 ? idx : firstEnabledIndex(filteredOptions.length, isFilteredDisabled);
 	}
 
 	function choose(opt: ComboboxOption) {
@@ -90,12 +108,14 @@
 			value = opt.value;
 			query = '';
 			open = false;
+			inputEl?.focus();
 		}
 	}
 
 	function removeChip(val: string) {
 		if (disabled || !multiple) return;
 		value = selectedValues.filter((v) => v !== val);
+		inputEl?.focus();
 	}
 
 	function clearValue() {
@@ -110,11 +130,28 @@
 			wob.onkeydown(false);
 		}
 		if (e.key === 'Escape') {
-			open = false;
+			if (open) {
+				e.preventDefault();
+				e.stopPropagation();
+				open = false;
+				inputEl?.focus();
+			}
+			return;
+		}
+		if (e.key === 'Tab') {
+			if (open) open = false;
 			return;
 		}
 		if (e.key === 'Backspace' && multiple && !query && selectedValues.length > 0) {
 			value = selectedValues.slice(0, -1);
+			return;
+		}
+		if (open && !query && (e.key === 'Home' || e.key === 'End') && filteredOptions.length > 0) {
+			e.preventDefault();
+			highlighted =
+				e.key === 'Home'
+					? firstEnabledIndex(filteredOptions.length, isFilteredDisabled)
+					: lastEnabledIndex(filteredOptions.length, isFilteredDisabled);
 			return;
 		}
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -126,14 +163,8 @@
 			const list = filteredOptions;
 			if (!list.length) return;
 			const dir = e.key === 'ArrowDown' ? 1 : -1;
-			let next = highlighted;
-			for (let i = 0; i < list.length; i++) {
-				next = (next + dir + list.length) % list.length;
-				if (!list[next].disabled) {
-					highlighted = next;
-					break;
-				}
-			}
+			const next = nextEnabledIndex(list.length, highlighted, dir, isFilteredDisabled);
+			if (next >= 0) highlighted = next;
 			return;
 		}
 		if (e.key === 'Enter' && open && highlighted >= 0 && filteredOptions[highlighted]) {
@@ -141,6 +172,22 @@
 			choose(filteredOptions[highlighted]);
 		}
 	}
+
+	function onFocusOut(e: FocusEvent) {
+		if (!open || !rootEl) return;
+		const nextTarget = e.relatedTarget as Node | null;
+		if (nextTarget && !rootEl.contains(nextTarget)) {
+			open = false;
+		}
+	}
+
+	$effect(() => {
+		if (!open || highlighted < 0 || !listboxEl) return;
+		const optEl = listboxEl.querySelector<HTMLElement>(
+			`#${CSS.escape(`${comboId}-opt-${highlighted}`)}`
+		);
+		optEl?.scrollIntoView({ block: 'nearest' });
+	});
 
 	$effect(() => {
 		if (!open) return;
@@ -152,9 +199,12 @@
 	});
 </script>
 
-<div class="ui-field {className}" bind:this={rootEl}>
+<div class="ui-field {className}" bind:this={rootEl} onfocusout={onFocusOut}>
 	{#if label}
-		<label class="ui-label" for={comboId}>{label}</label>
+		<label id={labelId} class="ui-label" for={comboId}>
+			{label}
+			{#if required}<span class="ui-req" aria-hidden="true">*</span>{/if}
+		</label>
 	{/if}
 
 	<div class="ui-combo-wrap">
@@ -194,8 +244,13 @@
 				id={comboId}
 				type="text"
 				role="combobox"
+				aria-autocomplete="list"
+				aria-haspopup="listbox"
 				aria-expanded={open}
 				aria-controls="{comboId}-listbox"
+				aria-activedescendant={activeOptionId}
+				aria-describedby={describedBy}
+				aria-required={required || undefined}
 				aria-invalid={error ? 'true' : undefined}
 				autocomplete="off"
 				{disabled}
@@ -239,16 +294,28 @@
 						<path d={tearPath} />
 					</svg>
 				{/if}
-				<ul id="{comboId}-listbox" class="ui-listbox" role="listbox" tabindex="-1">
+				<ul
+					bind:this={listboxEl}
+					id="{comboId}-listbox"
+					class="ui-listbox"
+					role="listbox"
+					tabindex="-1"
+					aria-multiselectable={multiple || undefined}
+					aria-labelledby={labelId}
+					aria-label={labelId ? undefined : placeholder}
+				>
 					{#if filteredOptions.length === 0}
 						<li class="ui-empty">No matches for "{query}"</li>
 					{:else}
 						{#each filteredOptions as opt, i (opt.value)}
 							<li role="none">
 								<button
+									id="{comboId}-opt-{i}"
 									type="button"
+									tabindex="-1"
 									role="option"
 									aria-selected={isSelected(opt.value)}
+									aria-disabled={opt.disabled ? 'true' : undefined}
 									disabled={opt.disabled}
 									class="ui-option"
 									class:is-selected={isSelected(opt.value)}
@@ -274,9 +341,9 @@
 	</div>
 
 	{#if error}
-		<p class="ui-msg ui-msg-error" role="alert">{error}</p>
+		<p class="ui-msg ui-msg-error" id="{comboId}-error" role="alert">{error}</p>
 	{:else if hint}
-		<p class="ui-msg ui-msg-hint">{hint}</p>
+		<p class="ui-msg ui-msg-hint" id="{comboId}-hint">{hint}</p>
 	{/if}
 </div>
 
@@ -292,6 +359,10 @@
 		font-size: 0.9rem;
 		font-weight: 600;
 		color: var(--ui-ink, #2b0f54);
+	}
+
+	.ui-req {
+		color: var(--ui-danger, #c62828);
 	}
 
 	.ui-combo-wrap {

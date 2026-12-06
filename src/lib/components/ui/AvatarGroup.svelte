@@ -15,6 +15,7 @@
 		size?: 'sm' | 'md' | 'lg';
 		shape?: 'square' | 'rounded' | 'circle';
 		showStatus?: boolean;
+		label?: string;
 		class?: string;
 	}
 
@@ -24,6 +25,7 @@
 		size = 'md',
 		shape = 'rounded',
 		showStatus = false,
+		label = 'Builders',
 		class: className = ''
 	}: Props = $props();
 
@@ -31,7 +33,7 @@
 	const overflow = $derived(Math.max(0, items.length - visible.length));
 </script>
 
-<div class="ui-avatar-group {className}" role="group" aria-label="Builders">
+<div class="ui-avatar-group {className}" role="group" aria-label={label}>
 	{#each visible as item, idx (item.name)}
 		<span class="ui-ag-item ui-ag-tone-{idx % 4}" style:--ag-z={idx + 1}>
 			<Avatar
@@ -50,7 +52,8 @@
 			style:--ag-z={visible.length + 1}
 			title="{overflow} more"
 		>
-			+{overflow}
+			<span aria-hidden="true">+{overflow}</span>
+			<span class="ui-sr-only">{overflow} more</span>
 		</span>
 	{/if}
 </div>
@@ -142,5 +145,23 @@
 	}
 	.ui-ag-circle {
 		border-radius: 9999px;
+	}
+
+	.ui-sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.ui-ag-item {
+			transition: none;
+		}
 	}
 </style>

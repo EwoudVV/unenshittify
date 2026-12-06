@@ -31,6 +31,10 @@
 		class: className = ''
 	}: Props = $props();
 
+	const uid = $props.id();
+	const titleId = `${uid}-title`;
+	const descId = `${uid}-desc`;
+
 	let boxW = $state(0);
 	let boxH = $state(0);
 	let paperUrl = $state('');
@@ -56,6 +60,10 @@
 	class="ui-empty {dashed && !torn ? 'is-dashed' : ''} {torn ? 'is-torn' : ''} {tearPath
 		? 'has-drawn-tear'
 		: ''} {className}"
+	role="region"
+	aria-labelledby={title ? titleId : undefined}
+	aria-label={!title ? 'Empty state' : undefined}
+	aria-describedby={description ? descId : undefined}
 	bind:clientWidth={boxW}
 	bind:clientHeight={boxH}
 >
@@ -85,8 +93,8 @@
 		<span class="ui-empty-badge" aria-hidden="true">
 			<Icon name={icon} size={32} />
 		</span>
-		{#if title}<h3 class="ui-empty-title">{title}</h3>{/if}
-		{#if description}<p class="ui-empty-desc">{description}</p>{/if}
+		{#if title}<h3 id={titleId} class="ui-empty-title">{title}</h3>{/if}
+		{#if description}<p id={descId} class="ui-empty-desc">{description}</p>{/if}
 
 		{#if action}
 			<div class="ui-empty-act">{@render action()}</div>

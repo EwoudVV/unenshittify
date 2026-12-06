@@ -12,6 +12,7 @@
 		items: BreadcrumbItem[];
 		separator?: 'chevron' | 'arrow' | 'slash';
 		framed?: boolean;
+		label?: string;
 		onNavigate?: (item: BreadcrumbItem, index: number) => void;
 		class?: string;
 	}
@@ -20,12 +21,13 @@
 		items,
 		separator = 'chevron',
 		framed = false,
+		label = 'Breadcrumb',
 		onNavigate,
 		class: className = ''
 	}: Props = $props();
 </script>
 
-<nav aria-label="Breadcrumb" class="ui-crumbs {framed ? 'is-framed' : ''} {className}">
+<nav aria-label={label} class="ui-crumbs {framed ? 'is-framed' : ''} {className}">
 	<ol>
 		{#each items as item, i (item.id ?? item.label + i)}
 			{@const isLast = i === items.length - 1}
@@ -126,6 +128,11 @@
 	.ui-crumb-link:hover {
 		color: var(--ui-ink, #2b0f54);
 		background: var(--ui-surface-muted, #f1e6dc);
+	}
+
+	.ui-crumb-link:focus-visible {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: 2px;
 	}
 
 	.ui-crumb-current {

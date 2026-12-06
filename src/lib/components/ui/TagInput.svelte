@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Wobble from '#lib/components/Wobble.svelte';
 	import SvgIcon from './SvgIcon.svelte';
+	import { joinIds } from './a11y.ts';
 	import { ICON_CLOSE } from './builtin-icons.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
@@ -11,6 +12,7 @@
 		hint?: string;
 		error?: string;
 		maxTags?: number;
+		required?: boolean;
 		disabled?: boolean;
 		wobble?: WobbleMode;
 		id?: string;
@@ -24,6 +26,7 @@
 		hint = 'Press Enter or comma to add, Backspace to remove.',
 		error = '',
 		maxTags = 12,
+		required = false,
 		disabled = false,
 		wobble = 'off',
 		id: customId,
@@ -34,18 +37,28 @@
 
 	const autoId = $props.id();
 	const tagId = $derived(customId ?? autoId);
+	const hintId = $derived(`${tagId}-hint`);
+	const errorId = $derived(`${tagId}-error`);
+	const describedBy = $derived(joinIds(error && errorId, !error && hint && hintId));
+
 	let draft = $state('');
+	let announcement = $state('');
+	let inputEl: HTMLInputElement | undefined = $state();
 
 	function commit(raw: string) {
 		const clean = raw.trim().replace(/,+$/, '');
 		if (!clean || tags.includes(clean) || tags.length >= maxTags) return;
 		tags = [...tags, clean];
 		draft = '';
+		announcement = `Added tag ${clean}`;
 	}
 
 	function removeAt(index: number) {
 		if (disabled) return;
+		const removed = tags[index];
 		tags = tags.filter((_, i) => i !== index);
+		if (removed) announcement = `Removed tag ${removed}`;
+		queueMicrotask(() => inputEl?.focus());
 	}
 
 	function onKeyDown(e: KeyboardEvent) {
@@ -57,7 +70,9 @@
 			e.preventDefault();
 			commit(draft);
 		} else if (e.key === 'Backspace' && !draft && tags.length > 0) {
+			const removed = tags[tags.length - 1];
 			tags = tags.slice(0, -1);
+			if (removed) announcement = `Removed tag ${removed}`;
 		}
 	}
 </script>
@@ -94,21 +109,28 @@
 		{/each}
 
 		<input
+			bind:this={inputEl}
 			id={tagId}
 			type="text"
 			bind:value={draft}
 			placeholder={tags.length >= maxTags ? `Max ${maxTags} tags` : placeholder}
 			disabled={disabled || tags.length >= maxTags}
+			aria-label={label ? undefined : 'Tags'}
+			aria-describedby={describedBy}
+			aria-invalid={error ? 'true' : undefined}
+			aria-required={required || undefined}
 			onpointerdown={() => !disabled && wob.onpointerdown()}
 			onkeydown={onKeyDown}
 			onblur={() => commit(draft)}
 		/>
 	</div>
 
+	<span class="ui-sr-only" aria-live="polite">{announcement}</span>
+
 	{#if error}
-		<p class="ui-msg ui-msg-error" role="alert">{error}</p>
+		<p id={errorId} class="ui-msg ui-msg-error" role="alert">{error}</p>
 	{:else if hint}
-		<p class="ui-msg ui-msg-hint">{hint}</p>
+		<p id={hintId} class="ui-msg ui-msg-hint">{hint}</p>
 	{/if}
 </div>
 
@@ -196,6 +218,12 @@
 		cursor: pointer;
 	}
 
+	.ui-chip-x:focus-visible {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: 2px;
+		border-radius: 9999px;
+	}
+
 	input {
 		flex: 1;
 		min-width: 120px;
@@ -211,6 +239,18 @@
 	input::placeholder {
 		color: var(--ui-muted, #6b4718);
 		opacity: 0.85;
+	}
+
+	.ui-sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
 	}
 
 	.ui-msg {

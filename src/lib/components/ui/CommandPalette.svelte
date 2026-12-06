@@ -1,5 +1,7 @@
 <script lang="ts">
 	import Icon, { type PixelIconName } from './Icon.svelte';
+	import { firstEnabledIndex, lastEnabledIndex, nextEnabledIndex } from './a11y.ts';
+	import { focusTrap } from './focusTrap.ts';
 
 	export interface CommandItem {
 		id: string;
@@ -32,8 +34,12 @@
 		class: className = ''
 	}: Props = $props();
 
+	const cmdId = $props.id();
+	const listboxId = `${cmdId}-listbox`;
+
 	let highlighted = $state(0);
 	let inputEl: HTMLInputElement | undefined = $state();
+	let optionEls: (HTMLButtonElement | undefined)[] = $state([]);
 
 	const filtered = $derived.by(() => {
 		const q = query.trim().toLowerCase();
@@ -57,12 +63,24 @@
 		return Array.from(map.entries());
 	});
 
+	const activeOptionId = $derived(
+		filtered.length > 0 && highlighted >= 0 && highlighted < filtered.length
+			? `${cmdId}-opt-${highlighted}`
+			: undefined
+	);
+
 	$effect(() => {
 		if (open) {
 			highlighted = 0;
 			queueMicrotask(() => inputEl?.focus());
 		}
 	});
+
+	function moveHighlight(next: number) {
+		if (next < 0 || next >= filtered.length) return;
+		highlighted = next;
+		optionEls[next]?.scrollIntoView({ block: 'nearest' });
+	}
 
 	function select(item: CommandItem) {
 		open = false;
@@ -81,11 +99,28 @@
 			open = false;
 			return;
 		}
-		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+		if (e.key === 'ArrowDown') {
 			if (filtered.length === 0) return;
 			e.preventDefault();
-			const dir = e.key === 'ArrowDown' ? 1 : -1;
-			highlighted = (highlighted + dir + filtered.length) % filtered.length;
+			moveHighlight(nextEnabledIndex(filtered.length, highlighted, 1));
+			return;
+		}
+		if (e.key === 'ArrowUp') {
+			if (filtered.length === 0) return;
+			e.preventDefault();
+			moveHighlight(nextEnabledIndex(filtered.length, highlighted, -1));
+			return;
+		}
+		if (e.key === 'Home') {
+			if (filtered.length === 0) return;
+			e.preventDefault();
+			moveHighlight(firstEnabledIndex(filtered.length));
+			return;
+		}
+		if (e.key === 'End') {
+			if (filtered.length === 0) return;
+			e.preventDefault();
+			moveHighlight(lastEnabledIndex(filtered.length));
 			return;
 		}
 		if (e.key === 'Enter' && filtered[highlighted]) {
@@ -107,12 +142,24 @@
 			onclick={() => (open = false)}
 		></button>
 
-		<div class="ui-cmd {className}" role="dialog" aria-modal="true" aria-label="Command palette">
+		<div
+			class="ui-cmd {className}"
+			role="dialog"
+			aria-modal="true"
+			aria-label="Command palette"
+			tabindex="-1"
+			use:focusTrap
+		>
 			<div class="ui-cmd-search">
 				<Icon name="search" size={18} />
 				<input
 					bind:this={inputEl}
 					type="text"
+					role="combobox"
+					aria-expanded={open}
+					aria-controls={listboxId}
+					aria-autocomplete="list"
+					aria-activedescendant={activeOptionId}
 					bind:value={query}
 					{placeholder}
 					aria-label="Search commands"
@@ -125,6 +172,7 @@
 						onclick={() => {
 							query = '';
 							highlighted = 0;
+							inputEl?.focus();
 						}}
 						aria-label="Clear search"
 					>
@@ -133,34 +181,41 @@
 				{/if}
 			</div>
 
-			<div class="ui-cmd-list" role="listbox">
+			<div id={listboxId} class="ui-cmd-list" role="listbox" aria-label="Commands">
 				{#if filtered.length === 0}
 					<div class="ui-cmd-empty">{emptyText}</div>
 				{:else}
-					{#each grouped as [groupName, groupItems] (groupName)}
-						<div class="ui-cmd-group">{groupName}</div>
-						{#each groupItems as item (item.id)}
-							{@const idx = filtered.indexOf(item)}
-							<button
-								type="button"
-								role="option"
-								aria-selected={idx === highlighted}
-								class="ui-cmd-item"
-								class:is-highlighted={idx === highlighted}
-								onmouseenter={() => (highlighted = idx)}
-								onclick={() => select(item)}
-							>
-								<span class="ui-cmd-left">
-									{#if item.icon}
-										<Icon name={item.icon} size={16} />
+					{#each grouped as [groupName, groupItems], gi (groupName)}
+						<div class="ui-cmd-group-wrap" role="group" aria-labelledby="{cmdId}-grp-{gi}">
+							<div id="{cmdId}-grp-{gi}" class="ui-cmd-group" role="presentation">
+								{groupName}
+							</div>
+							{#each groupItems as item (item.id)}
+								{@const idx = filtered.indexOf(item)}
+								<button
+									bind:this={optionEls[idx]}
+									id="{cmdId}-opt-{idx}"
+									type="button"
+									role="option"
+									tabindex="-1"
+									aria-selected={idx === highlighted}
+									class="ui-cmd-item"
+									class:is-highlighted={idx === highlighted}
+									onmouseenter={() => (highlighted = idx)}
+									onclick={() => select(item)}
+								>
+									<span class="ui-cmd-left">
+										{#if item.icon}
+											<Icon name={item.icon} size={16} />
+										{/if}
+										<span>{item.label}</span>
+									</span>
+									{#if item.shortcut}
+										<kbd class="ui-cmd-kbd">{item.shortcut}</kbd>
 									{/if}
-									<span>{item.label}</span>
-								</span>
-								{#if item.shortcut}
-									<kbd class="ui-cmd-kbd">{item.shortcut}</kbd>
-								{/if}
-							</button>
-						{/each}
+								</button>
+							{/each}
+						</div>
 					{/each}
 				{/if}
 			</div>
@@ -221,6 +276,11 @@
 		outline: none;
 	}
 
+	.ui-cmd-search:has(input:focus-visible) {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: -3px;
+	}
+
 	.ui-cmd-search input::placeholder {
 		color: var(--ui-muted, #6b4718);
 	}
@@ -237,12 +297,21 @@
 		cursor: pointer;
 	}
 
+	.ui-cmd-clear:focus-visible {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: 2px;
+	}
+
 	.ui-cmd-list {
 		max-height: 300px;
 		overflow-y: auto;
 		padding: 8px;
 		display: grid;
 		gap: 2px;
+	}
+
+	.ui-cmd-group-wrap {
+		display: contents;
 	}
 
 	.ui-cmd-group {

@@ -21,6 +21,7 @@
 		tilt?: number;
 		icon?: PixelIconName;
 		paper?: boolean;
+		decorative?: boolean;
 		wobble?: WobbleMode;
 		children?: Snippet;
 		class?: string;
@@ -37,6 +38,7 @@
 		tilt = -3,
 		icon,
 		paper = false,
+		decorative = false,
 		wobble = 'off',
 		children,
 		class: className = ''
@@ -65,13 +67,14 @@
 		class="ui-sticker-diecut {resolvedShiny ? 'is-shiny' : ''} {className}"
 		style:--tilt="{tilt}deg"
 		style:--stk-size="{size}px"
+		aria-hidden={decorative ? 'true' : undefined}
 		onpointerdown={wob.onpointerdown}
 	>
 		{#if resolvedTape === 'top'}
 			<span class="ui-tape is-top is-diecut-tape" aria-hidden="true"></span>
 		{/if}
 		<div class="ui-diecut-frame">
-			<img src={resolvedSrc} alt={resolvedAlt} loading="lazy" />
+			<img src={resolvedSrc} alt={decorative ? '' : resolvedAlt} loading="lazy" />
 			{#if resolvedShiny}
 				<span class="ui-foil-gleam" style:--mask-url={`url("${resolvedSrc}")`} aria-hidden="true"
 				></span>
@@ -83,6 +86,9 @@
 	<div
 		class="ui-sticker ui-sticker-{variant} {wob.active ? 'has-wobble' : ''} {className}"
 		style:--tilt="{tilt}deg"
+		role={!decorative && !children ? 'img' : undefined}
+		aria-label={!decorative && !children ? resolvedAlt : undefined}
+		aria-hidden={decorative ? 'true' : undefined}
 		onpointerdown={wob.onpointerdown}
 	>
 		{#if wob.active}
@@ -106,7 +112,9 @@
 
 		<span class="ui-sticker-body">
 			{#if icon}
-				<Icon name={icon} size={16} />
+				<span class="ui-sticker-icon" aria-hidden="true">
+					<Icon name={icon} size={16} />
+				</span>
 			{/if}
 			{#if children}
 				<span>{@render children()}</span>
@@ -264,6 +272,11 @@
 		gap: 8px;
 	}
 
+	.ui-sticker-icon {
+		display: inline-flex;
+		align-items: center;
+	}
+
 	.ui-tape {
 		position: absolute;
 		z-index: 2;
@@ -294,5 +307,13 @@
 		width: 24px;
 		height: 11px;
 		transform: rotate(-32deg);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.ui-sticker-diecut,
+		.ui-foil-gleam,
+		.ui-sticker {
+			transition: none;
+		}
 	}
 </style>

@@ -3,6 +3,7 @@
 		orientation?: 'horizontal' | 'vertical';
 		variant?: 'solid' | 'perforated';
 		label?: string;
+		decorative?: boolean;
 		class?: string;
 	}
 
@@ -10,8 +11,11 @@
 		orientation = 'horizontal',
 		variant = 'solid',
 		label = '',
+		decorative = false,
 		class: className = ''
 	}: Props = $props();
+
+	const labelId = $props.id();
 
 	// Smooth, subtly undulating hand-drawn curves with rounded caps
 	const H_PATH =
@@ -23,19 +27,25 @@
 {#if orientation === 'vertical'}
 	<div
 		class="ui-sep ui-sep-v ui-sep-{variant} {className}"
-		role="separator"
-		aria-orientation="vertical"
+		role={decorative ? 'none' : 'separator'}
+		aria-orientation={decorative ? undefined : 'vertical'}
+		aria-hidden={decorative ? 'true' : undefined}
 	>
 		<svg viewBox="0 0 14 200" preserveAspectRatio="none" aria-hidden="true">
 			<path d={V_PATH} />
 		</svg>
 	</div>
 {:else if label}
-	<div class="ui-sep-labeled ui-sep-{variant} {className}" role="separator" aria-label={label}>
+	<div
+		class="ui-sep-labeled ui-sep-{variant} {className}"
+		role={decorative ? 'none' : 'separator'}
+		aria-orientation={decorative ? undefined : 'horizontal'}
+		aria-labelledby={decorative ? undefined : labelId}
+	>
 		<svg class="ui-sep-wing" viewBox="0 0 320 14" preserveAspectRatio="none" aria-hidden="true">
 			<path d={H_PATH} />
 		</svg>
-		<span class="ui-sep-label">{label}</span>
+		<span id={labelId} class="ui-sep-label">{label}</span>
 		<svg class="ui-sep-wing" viewBox="0 0 320 14" preserveAspectRatio="none" aria-hidden="true">
 			<path d={H_PATH} />
 		</svg>
@@ -43,8 +53,9 @@
 {:else}
 	<div
 		class="ui-sep ui-sep-h ui-sep-{variant} {className}"
-		role="separator"
-		aria-orientation="horizontal"
+		role={decorative ? 'none' : 'separator'}
+		aria-orientation={decorative ? undefined : 'horizontal'}
+		aria-hidden={decorative ? 'true' : undefined}
 	>
 		<svg viewBox="0 0 320 14" preserveAspectRatio="none" aria-hidden="true">
 			<path d={H_PATH} />

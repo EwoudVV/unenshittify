@@ -33,6 +33,10 @@
 		children
 	}: Props = $props();
 
+	const dialogId = $props.id();
+	const titleId = `${dialogId}-title`;
+	const descId = `${dialogId}-desc`;
+
 	let panelW = $state(0);
 	let panelH = $state(0);
 	const wob = createWobbleState(() => wobble);
@@ -50,7 +54,10 @@
 
 <svelte:window
 	onkeydown={(e) => {
-		if (open && e.key === 'Escape') close();
+		if (open && e.key === 'Escape') {
+			e.preventDefault();
+			close();
+		}
 	}}
 />
 
@@ -72,7 +79,9 @@
 			class:has-wobble={wob.active}
 			role="dialog"
 			aria-modal="true"
-			aria-label={title || 'Dialog'}
+			aria-labelledby={title ? titleId : undefined}
+			aria-label={title ? undefined : 'Dialog'}
+			aria-describedby={description ? descId : undefined}
 			tabindex="-1"
 			use:focusTrap
 			bind:clientWidth={panelW}
@@ -95,8 +104,8 @@
 
 			<div class="ui-dialog-head">
 				<div class="ui-dialog-titles">
-					{#if title}<h3 class="ui-dialog-title">{title}</h3>{/if}
-					{#if description}<p class="ui-dialog-desc">{description}</p>{/if}
+					{#if title}<h3 id={titleId} class="ui-dialog-title">{title}</h3>{/if}
+					{#if description}<p id={descId} class="ui-dialog-desc">{description}</p>{/if}
 				</div>
 				<button type="button" class="ui-dialog-close" onclick={close} aria-label="Close dialog">
 					<SvgIcon def={ICON_CLOSE} size={16} />
@@ -234,6 +243,11 @@
 		line-height: 1;
 		cursor: pointer;
 		flex: none;
+	}
+
+	.ui-dialog-close:focus-visible {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: 2px;
 	}
 
 	.ui-dialog-body {

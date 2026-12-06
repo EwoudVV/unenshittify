@@ -62,11 +62,71 @@
 	font-family: var(--ui-font);
 }
 
+@font-face {
+	font-family: 'OpenDyslexic';
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url('/fonts/opendyslexic-400.woff2') format('woff2');
+}
+
+@font-face {
+	font-family: 'OpenDyslexic';
+	font-style: italic;
+	font-weight: 400;
+	font-display: swap;
+	src: url('/fonts/opendyslexic-400-italic.woff2') format('woff2');
+}
+
+@font-face {
+	font-family: 'OpenDyslexic';
+	font-style: normal;
+	font-weight: 700;
+	font-display: swap;
+	src: url('/fonts/opendyslexic-700.woff2') format('woff2');
+}
+
+@font-face {
+	font-family: 'OpenDyslexic';
+	font-style: italic;
+	font-weight: 700;
+	font-display: swap;
+	src: url('/fonts/opendyslexic-700-italic.woff2') format('woff2');
+}
+
 .ui-theme[data-ui-font='sans'] {
 	--ui-font-heading: var(--ui-font-sans);
 	--ui-font-body: var(--ui-font-sans);
 	--ui-font: var(--ui-font-sans);
 	--ui-heading-weight: 700;
+}
+
+.ui-theme[data-ui-font='dyslexic'],
+.ui-theme[data-ui-dyslexic='true'] {
+	--ui-font-dyslexic: 'OpenDyslexic', ui-sans-serif, system-ui, -apple-system, sans-serif;
+	--ui-font-heading: var(--ui-font-dyslexic);
+	--ui-font-body: var(--ui-font-dyslexic);
+	--ui-font: var(--ui-font-dyslexic);
+	--ui-heading-weight: 700;
+	letter-spacing: 0.03em;
+	word-spacing: 0.12em;
+	line-height: 1.65;
+	font-variant-ligatures: none;
+	font-feature-settings:
+		'liga' 0,
+		'clig' 0;
+}
+
+.ui-theme[data-ui-font='dyslexic']:not([data-ui-mode='dark']),
+.ui-theme[data-ui-dyslexic='true']:not([data-ui-mode='dark']) {
+	--ui-surface: #fff9f3;
+}
+
+:is(.ui-theme[data-ui-font='dyslexic'], .ui-theme[data-ui-dyslexic='true'])
+	:is(button, input, textarea, select, label, p, li, th, td, a) {
+	letter-spacing: inherit;
+	word-spacing: inherit;
+	font-variant-ligatures: none;
 }
 
 /* Dark mode: charcoal surfaces + 3px lighter luminous rim, violet substituting pink */
@@ -98,6 +158,15 @@
 	--ui-success-bg: #162b1c;
 	--ui-ring: #c2b2ff;
 	--ui-border-width: 3px;
+}
+
+.ui-theme[data-ui-motion='reduced'] *,
+.ui-theme[data-ui-motion='reduced'] *::before,
+.ui-theme[data-ui-motion='reduced'] *::after {
+	animation-duration: 0.01ms !important;
+	animation-iteration-count: 1 !important;
+	transition-duration: 0.01ms !important;
+	scroll-behavior: auto !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

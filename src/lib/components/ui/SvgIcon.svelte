@@ -29,8 +29,9 @@
 	width={sizeAttr}
 	height={sizeAttr}
 	fill="currentColor"
+	focusable="false"
 	role={label ? 'img' : undefined}
-	aria-label={label}
+	aria-label={label || undefined}
 	aria-hidden={label ? undefined : 'true'}
 >
 	{#each paths as entry, i (i)}

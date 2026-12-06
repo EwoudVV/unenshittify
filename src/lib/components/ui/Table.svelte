@@ -26,6 +26,7 @@
 		sortKey?: string;
 		sortDir?: 'asc' | 'desc';
 		emptyText?: string;
+		label?: string;
 		class?: string;
 	}
 
@@ -41,6 +42,7 @@
 		sortKey = $bindable(''),
 		sortDir = $bindable<'asc' | 'desc'>('asc'),
 		emptyText = 'No rows yet.',
+		label = '',
 		class: className = ''
 	}: Props = $props();
 
@@ -125,12 +127,14 @@
 				class:is-striped={striped}
 				class:is-compact={compact}
 				aria-labelledby={caption ? captionId : undefined}
+				aria-label={!caption && label ? label : undefined}
 			>
 				<thead>
 					<tr>
 						{#each columns as col (col.key)}
 							{@const isSorted = sortKey === col.key}
 							<th
+								scope="col"
 								style:text-align={col.align ?? (col.numeric ? 'right' : 'left')}
 								aria-sort={col.sortable
 									? isSorted
@@ -145,6 +149,11 @@
 										type="button"
 										class="ui-th-btn"
 										class:is-right={(col.align ?? (col.numeric ? 'right' : 'left')) === 'right'}
+										aria-label="Sort by {col.label}{isSorted
+											? sortDir === 'asc'
+												? ', currently sorted ascending'
+												: ', currently sorted descending'
+											: ''}"
 										onclick={() => toggleSort(col)}
 									>
 										<span>{col.label}</span>
@@ -315,6 +324,12 @@
 
 	.ui-th-btn.is-right {
 		flex-direction: row-reverse;
+	}
+
+	.ui-th-btn:focus-visible {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: 2px;
+		border-radius: 4px;
 	}
 
 	td.is-num {

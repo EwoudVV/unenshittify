@@ -10,6 +10,7 @@
 		siblingCount?: number;
 		showEdges?: boolean;
 		size?: 'sm' | 'md';
+		label?: string;
 		wobble?: WobbleMode;
 		class?: string;
 	}
@@ -20,6 +21,7 @@
 		siblingCount = 1,
 		showEdges = true,
 		size = 'md',
+		label = 'Pagination',
 		wobble = 'off',
 		class: className = ''
 	}: Props = $props();
@@ -52,7 +54,7 @@
 	}
 </script>
 
-<nav aria-label="Pagination" class="ui-pag ui-pag-{size} {className}">
+<nav aria-label={label} class="ui-pag ui-pag-{size} {className}">
 	{#if showEdges}
 		<button
 			type="button"
@@ -78,6 +80,7 @@
 				class="ui-pg-btn"
 				class:is-active={active}
 				class:has-wobble={active && wob.active}
+				aria-label="Page {tok}"
 				aria-current={active ? 'page' : undefined}
 				onpointerdown={active ? wob.onpointerdown : undefined}
 				onclick={() => {
@@ -186,6 +189,11 @@
 	.ui-pg-btn.has-wobble {
 		background: transparent;
 		border-color: transparent;
+	}
+
+	.ui-pg-btn:focus-visible {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: 2px;
 	}
 
 	.ui-pg-btn:disabled {

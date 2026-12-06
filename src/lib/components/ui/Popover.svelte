@@ -13,7 +13,7 @@
 		torn?: boolean;
 		wobble?: WobbleMode;
 		class?: string;
-		trigger: Snippet<[{ toggle: () => void; open: boolean }]>;
+		trigger: Snippet<[{ toggle: () => void; open: boolean; controls: string }]>;
 		children: Snippet;
 	}
 
@@ -29,7 +29,10 @@
 		children
 	}: Props = $props();
 
+	const popoverId = $props.id();
+
 	let rootEl: HTMLDivElement | undefined = $state();
+	let triggerWrapEl: HTMLSpanElement | undefined = $state();
 	let popW = $state(0);
 	let popH = $state(0);
 	const wob = createWobbleState(() => wobble);
@@ -39,6 +42,14 @@
 			? outline(popW, popH, 63, 0, { jitter: 0, radius: 10, tear: 14 })
 			: ''
 	);
+
+	function getTriggerEl(): HTMLElement | null {
+		return (
+			triggerWrapEl?.querySelector<HTMLElement>(
+				'button, a[href], [role="button"], summary, [tabindex]:not([tabindex="-1"])'
+			) ?? null
+		);
+	}
 
 	function toggle() {
 		open = !open;
@@ -83,27 +94,50 @@
 	}
 
 	$effect(() => {
+		const el = getTriggerEl();
+		if (!el) return;
+		if (!el.hasAttribute('aria-haspopup')) {
+			el.setAttribute('aria-haspopup', 'dialog');
+		}
+		el.setAttribute('aria-expanded', String(open));
+		el.setAttribute('aria-controls', popoverId);
+	});
+
+	$effect(() => {
 		if (!open) return;
 		const onDocDown = (e: MouseEvent) => {
 			if (rootEl && !rootEl.contains(e.target as Node)) open = false;
 		};
+		const onFocusIn = (e: FocusEvent) => {
+			if (rootEl && !rootEl.contains(e.target as Node)) open = false;
+		};
 		const onKey = (e: KeyboardEvent) => {
-			if (e.key === 'Escape') open = false;
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				e.stopPropagation();
+				open = false;
+				getTriggerEl()?.focus();
+			}
 		};
 		document.addEventListener('mousedown', onDocDown);
+		document.addEventListener('focusin', onFocusIn);
 		document.addEventListener('keydown', onKey);
 		return () => {
 			document.removeEventListener('mousedown', onDocDown);
+			document.removeEventListener('focusin', onFocusIn);
 			document.removeEventListener('keydown', onKey);
 		};
 	});
 </script>
 
 <div class="ui-pop-wrap {className}" bind:this={rootEl}>
-	{@render trigger({ toggle, open })}
+	<span class="ui-pop-trigger" bind:this={triggerWrapEl}>
+		{@render trigger({ toggle, open, controls: popoverId })}
+	</span>
 
 	{#if open}
 		<div
+			id={popoverId}
 			class="ui-popover ui-pop-{placement} ui-pop-align-{align}"
 			class:is-torn={torn}
 			class:has-drawn-tear={Boolean(tearPath)}
@@ -140,6 +174,10 @@
 		position: relative;
 		display: inline-block;
 		font-family: var(--ui-font, inherit);
+	}
+
+	.ui-pop-trigger {
+		display: contents;
 	}
 
 	.ui-popover {

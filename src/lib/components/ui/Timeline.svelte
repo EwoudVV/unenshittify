@@ -13,10 +13,11 @@
 	interface Props {
 		items: TimelineItem[];
 		compact?: boolean;
+		label?: string;
 		class?: string;
 	}
 
-	let { items, compact = false, class: className = '' }: Props = $props();
+	let { items, compact = false, label = '', class: className = '' }: Props = $props();
 
 	function defaultIcon(status?: TimelineItem['status']): PixelIconName {
 		if (status === 'done') return 'check';
@@ -24,13 +25,20 @@
 		if (status === 'active') return 'sparkles';
 		return 'calendar';
 	}
+
+	function statusLabel(status: TimelineItem['status']): string {
+		if (status === 'done') return 'Completed';
+		if (status === 'active') return 'In progress';
+		if (status === 'danger') return 'Attention needed';
+		return 'Pending';
+	}
 </script>
 
-<ol class="ui-timeline {compact ? 'is-compact' : ''} {className}">
+<ol class="ui-timeline {compact ? 'is-compact' : ''} {className}" aria-label={label || undefined}>
 	{#each items as item, i (item.id)}
 		{@const status = item.status ?? 'pending'}
 		{@const isLast = i === items.length - 1}
-		<li class="ui-tl-item ui-tl-{status}">
+		<li class="ui-tl-item ui-tl-{status}" aria-current={status === 'active' ? 'step' : undefined}>
 			<div class="ui-tl-rail" aria-hidden="true">
 				<span class="ui-tl-node">
 					<Icon name={item.icon ?? defaultIcon(status)} size={14} />
@@ -42,7 +50,9 @@
 
 			<div class="ui-tl-content">
 				<div class="ui-tl-head">
-					<strong class="ui-tl-title">{item.title}</strong>
+					<strong class="ui-tl-title">
+						{item.title}<span class="ui-sr-only"> ({statusLabel(status)})</span>
+					</strong>
 					{#if item.date}
 						<span class="ui-tl-date">{item.date}</span>
 					{/if}
@@ -159,5 +169,17 @@
 		font-size: 0.87rem;
 		line-height: 1.45;
 		color: var(--ui-muted, #6b4718);
+	}
+
+	.ui-sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
 	}
 </style>

@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
-	import Button from '#lib/components/ui/Button.svelte';
-	import Card from '#lib/components/ui/Card.svelte';
-	import Input from '#lib/components/ui/Input.svelte';
-	import '#lib/components/ui/tokens.css';
+	import Button from '#ui/Button.svelte';
+	import Card from '#ui/Card.svelte';
+	import Input from '#ui/Input.svelte';
+	import '#ui/tokens.css';
 
 	let { data, children } = $props();
 

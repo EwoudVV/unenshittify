@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Wobble from '#lib/components/Wobble.svelte';
+	import { firstEnabledIndex, lastEnabledIndex, nextEnabledIndex } from './a11y.ts';
 	import { hitTestNearestInGroup, projectSlidingPill, trackPointerDrag } from './drag.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
@@ -31,6 +32,7 @@
 		class: className = ''
 	}: Props = $props();
 
+	const labelId = $props.id();
 	const wob = createWobbleState(() => wobble);
 	let groupEl: HTMLDivElement | undefined = $state();
 	let btnEls: (HTMLButtonElement | undefined)[] = $state([]);
@@ -44,6 +46,14 @@
 	let pillH = $state(0);
 	let hasPill = $state(false);
 	let suppressClick = false;
+
+	const isOptDisabled = (idx: number) => Boolean(disabled || options[idx]?.disabled);
+	const singleTabIndexTarget = $derived.by(() => {
+		if (type !== 'single') return -1;
+		const idx = options.findIndex((o, i) => o.value === value && !isOptDisabled(i));
+		if (idx >= 0) return idx;
+		return firstEnabledIndex(options.length, isOptDisabled);
+	});
 
 	function currentMulti(): string[] {
 		return Array.isArray(value) ? value : value ? [value] : [];
@@ -199,11 +209,38 @@
 			}
 		);
 	}
+
+	function onItemKeyDown(index: number, e: KeyboardEvent) {
+		let targetIdx = -1;
+		if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+			targetIdx = nextEnabledIndex(options.length, index, 1, isOptDisabled);
+		} else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+			targetIdx = nextEnabledIndex(options.length, index, -1, isOptDisabled);
+		} else if (e.key === 'Home') {
+			targetIdx = firstEnabledIndex(options.length, isOptDisabled);
+		} else if (e.key === 'End') {
+			targetIdx = lastEnabledIndex(options.length, isOptDisabled);
+		} else if (e.key === ' ' || e.key === 'Enter') {
+			wob.onkeydown(true);
+			return;
+		} else {
+			return;
+		}
+
+		e.preventDefault();
+		if (targetIdx >= 0) {
+			if (type === 'single') {
+				wob.onkeydown(false);
+				value = options[targetIdx].value;
+			}
+			btnEls[targetIdx]?.focus();
+		}
+	}
 </script>
 
 <div class="ui-field {className}">
 	{#if label}
-		<span class="ui-label">{label}</span>
+		<span id={labelId} class="ui-label">{label}</span>
 	{/if}
 
 	<div
@@ -211,8 +248,9 @@
 		class="ui-toggle-group ui-tg-{size}"
 		class:is-dragging={dragging}
 		class:is-single={type === 'single'}
-		role="group"
-		aria-label={label || 'Options'}
+		role={type === 'single' ? 'radiogroup' : 'group'}
+		aria-labelledby={label ? labelId : undefined}
+		aria-label={label ? undefined : 'Options'}
 	>
 		{#if type === 'single' && hasPill}
 			<span
@@ -240,7 +278,10 @@
 				class="ui-tg-btn"
 				class:is-pressed={visualPressed}
 				class:has-wobble={showBtnWobble}
-				aria-pressed={pressed}
+				role={type === 'single' ? 'radio' : undefined}
+				aria-checked={type === 'single' ? pressed : undefined}
+				aria-pressed={type === 'multiple' ? pressed : undefined}
+				tabindex={type === 'single' ? (i === singleTabIndexTarget ? 0 : -1) : undefined}
 				disabled={disabled || opt.disabled}
 				onpointerdown={(e) => onItemPointerDown(i, opt, e)}
 				onclick={() => {
@@ -250,9 +291,7 @@
 					}
 					toggle(opt.value);
 				}}
-				onkeydown={(e) => {
-					if (e.key === ' ' || e.key === 'Enter') wob.onkeydown(true);
-				}}
+				onkeydown={(e) => onItemKeyDown(i, e)}
 				onkeyup={wob.onkeyup}
 			>
 				{#if showBtnWobble}

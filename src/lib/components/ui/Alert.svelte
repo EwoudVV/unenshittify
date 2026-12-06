@@ -42,6 +42,8 @@
 		class="ui-alert ui-alert-{variant} {className}"
 		class:has-wobble={wob.active}
 		role={variant === 'danger' ? 'alert' : 'status'}
+		aria-live={variant === 'danger' ? 'assertive' : 'polite'}
+		aria-atomic="true"
 		onpointerdown={wob.onpointerdown}
 	>
 		{#if wob.active}
@@ -55,7 +57,12 @@
 			{/if}
 		</div>
 		{#if dismissible}
-			<button type="button" class="ui-alert-close" onclick={dismiss} aria-label="Dismiss notice">
+			<button
+				type="button"
+				class="ui-alert-close"
+				onclick={dismiss}
+				aria-label={title ? `Dismiss ${title}` : 'Dismiss notice'}
+			>
 				<SvgIcon def={ICON_CLOSE} size={14} />
 			</button>
 		{/if}
@@ -139,5 +146,11 @@
 	.ui-alert-close:hover {
 		opacity: 1;
 		background: rgba(128, 128, 128, 0.14);
+	}
+
+	.ui-alert-close:focus-visible {
+		opacity: 1;
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: 2px;
 	}
 </style>

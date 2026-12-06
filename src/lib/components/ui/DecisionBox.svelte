@@ -64,11 +64,26 @@
 	{/if}
 
 	{#snippet footer()}
-		{#if cancelLabel}
-			<Button size="sm" variant="outline" onclick={onCancel}>{cancelLabel}</Button>
-		{/if}
-		{#if confirmLabel}
-			<Button size="sm" variant={confirmVariant} onclick={onConfirm}>{confirmLabel}</Button>
-		{/if}
+		<div
+			class="ui-decision-actions"
+			role="group"
+			aria-label={title ? `${title} actions` : 'Decision actions'}
+		>
+			{#if cancelLabel}
+				<Button size="sm" variant="outline" onclick={onCancel}>{cancelLabel}</Button>
+			{/if}
+			{#if confirmLabel}
+				<Button size="sm" variant={confirmVariant} onclick={onConfirm}>{confirmLabel}</Button>
+			{/if}
+		</div>
 	{/snippet}
 </Card>
+
+<style>
+	.ui-decision-actions {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+</style>

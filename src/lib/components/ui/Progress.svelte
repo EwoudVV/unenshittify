@@ -35,6 +35,7 @@
 		class: className = ''
 	}: Props = $props();
 
+	const labelId = $props.id();
 	const smooth = createSmoothedValue(
 		() => value,
 		() => autoIncrement,
@@ -42,6 +43,8 @@
 	);
 
 	const pct = $derived(max > 0 ? Math.min(100, Math.max(0, (smooth.current / max) * 100)) : 0);
+	const clampedVal = $derived(Math.round(Math.min(max, Math.max(0, value))));
+	const valueText = $derived(variant === 'indeterminate' ? 'Working' : `${Math.round(pct)}%`);
 	const segCount = $derived(Math.min(20, Math.max(2, Math.round(segments))));
 
 	// Auto-increment timer when enabled (skipped in indeterminate mode)
@@ -63,12 +66,12 @@
 	{#if label || showValue}
 		<div class="ui-prog-head">
 			{#if label}
-				<span class="ui-prog-label">{label}</span>
+				<span id={labelId} class="ui-prog-label">{label}</span>
 			{:else}
 				<span></span>
 			{/if}
 			{#if showValue}
-				<span class="ui-prog-val">
+				<span class="ui-prog-val" aria-hidden="true">
 					{variant === 'indeterminate' ? 'Working...' : `${Math.round(pct)}%`}
 				</span>
 			{/if}
@@ -80,16 +83,18 @@
 			class="ui-prog-segs ui-prog-h-{thickness} ui-prog-tone-{tone}"
 			class:is-square={!rounded}
 			role="progressbar"
-			aria-label={label || 'Progress'}
+			aria-labelledby={label ? labelId : undefined}
+			aria-label={label ? undefined : 'Progress'}
 			aria-valuemin={0}
 			aria-valuemax={max}
-			aria-valuenow={Math.round(value)}
+			aria-valuenow={clampedVal}
+			aria-valuetext={valueText}
 		>
 			{#each Array.from({ length: segCount }, (_, i) => i) as i (i)}
 				{@const segStart = (i / segCount) * 100}
 				{@const segSpan = 100 / segCount}
 				{@const fillPct = Math.max(0, Math.min(100, ((pct - segStart) / segSpan) * 100))}
-				<span class="ui-prog-seg">
+				<span class="ui-prog-seg" aria-hidden="true">
 					<span class="ui-prog-seg-fill" style:width="{fillPct}%"></span>
 				</span>
 			{/each}
@@ -99,12 +104,15 @@
 			class="ui-prog-track ui-prog-h-{thickness} ui-prog-tone-{tone}"
 			class:is-square={!rounded}
 			role="progressbar"
-			aria-label={label || 'Progress'}
+			aria-labelledby={label ? labelId : undefined}
+			aria-label={label ? undefined : 'Progress'}
 			aria-valuemin={0}
 			aria-valuemax={max}
-			aria-valuenow={variant === 'indeterminate' ? undefined : Math.round(value)}
+			aria-valuenow={variant === 'indeterminate' ? undefined : clampedVal}
+			aria-valuetext={valueText}
+			aria-busy={variant === 'indeterminate' || undefined}
 		>
-			<div class="ui-prog-clip">
+			<div class="ui-prog-clip" aria-hidden="true">
 				<div
 					class="ui-prog-bar"
 					class:is-striped={variant === 'striped'}

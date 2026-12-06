@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Wobble from '#lib/components/Wobble.svelte';
 	import type { Snippet } from 'svelte';
+	import { firstEnabledIndex, lastEnabledIndex, nextEnabledIndex } from './a11y.ts';
 	import { projectSlidingPill, trackPointerDrag } from './drag.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
@@ -14,6 +15,8 @@
 	interface Props {
 		value?: string;
 		items: TabItem[];
+		label?: string;
+		orientation?: 'horizontal' | 'vertical';
 		size?: 'sm' | 'md' | 'lg';
 		fullWidth?: boolean;
 		wobble?: WobbleMode;
@@ -24,6 +27,8 @@
 	let {
 		value = $bindable(''),
 		items,
+		label = '',
+		orientation = 'horizontal',
 		size = 'md',
 		fullWidth = false,
 		wobble = 'off',
@@ -31,6 +36,7 @@
 		children
 	}: Props = $props();
 
+	const baseId = $props.id();
 	const wob = createWobbleState(() => wobble);
 	let listEl: HTMLDivElement | undefined = $state();
 	let btnEls: (HTMLButtonElement | undefined)[] = $state([]);
@@ -43,14 +49,28 @@
 	let hasPill = $state(false);
 	let suppressClick = false;
 
-	const activeItem = $derived(items.find((t) => t.value === value) ?? items[0]);
-	const visualActiveValue = $derived(
-		dragging && pendingValue !== null ? pendingValue : value || activeItem?.value
+	const isTabDisabled = (idx: number) => Boolean(items[idx]?.disabled);
+	const activeItem = $derived(
+		items.find((t) => t.value === value) ?? items.find((t) => !t.disabled) ?? items[0]
 	);
+	const activeValue = $derived(
+		items.some((t) => t.value === value) ? value : (activeItem?.value ?? '')
+	);
+	const activeIndex = $derived(items.findIndex((t) => t.value === activeValue));
+	const focusableIndex = $derived.by(() => {
+		if (activeIndex >= 0 && !isTabDisabled(activeIndex)) return activeIndex;
+		return firstEnabledIndex(items.length, isTabDisabled);
+	});
+	const visualActiveValue = $derived(
+		dragging && pendingValue !== null ? pendingValue : activeValue
+	);
+	const hasPanel = $derived(Boolean(children || activeItem?.content));
+	const panelId = `${baseId}-panel`;
+	const activeTabId = $derived(activeIndex >= 0 ? `${baseId}-tab-${activeIndex}` : undefined);
 
 	function syncPill() {
 		if (dragging) return;
-		const idx = items.findIndex((t) => t.value === (value || activeItem?.value));
+		const idx = items.findIndex((t) => t.value === activeValue);
 		const el = idx >= 0 ? btnEls[idx] : undefined;
 		if (!el) {
 			hasPill = false;
@@ -68,6 +88,7 @@
 		void items;
 		void size;
 		void fullWidth;
+		void orientation;
 		if (!dragging) syncPill();
 	});
 
@@ -146,20 +167,30 @@
 	}
 
 	function onKeyDown(index: number, e: KeyboardEvent) {
-		if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-			e.preventDefault();
-			wob.onkeydown(false);
-			const dir = e.key === 'ArrowRight' ? 1 : -1;
-			for (let step = 1; step <= items.length; step++) {
-				const next = (index + dir * step + items.length) % items.length;
-				if (!items[next].disabled) {
-					value = items[next].value;
-					btnEls[next]?.focus();
-					break;
-				}
-			}
+		const nextKey = orientation === 'vertical' ? 'ArrowDown' : 'ArrowRight';
+		const prevKey = orientation === 'vertical' ? 'ArrowUp' : 'ArrowLeft';
+		let targetIdx = -1;
+
+		if (e.key === nextKey) {
+			targetIdx = nextEnabledIndex(items.length, index, 1, isTabDisabled);
+		} else if (e.key === prevKey) {
+			targetIdx = nextEnabledIndex(items.length, index, -1, isTabDisabled);
+		} else if (e.key === 'Home') {
+			targetIdx = firstEnabledIndex(items.length, isTabDisabled);
+		} else if (e.key === 'End') {
+			targetIdx = lastEnabledIndex(items.length, isTabDisabled);
 		} else if (e.key === ' ' || e.key === 'Enter') {
 			wob.onkeydown(true);
+			return;
+		} else {
+			return;
+		}
+
+		e.preventDefault();
+		if (targetIdx >= 0) {
+			wob.onkeydown(false);
+			value = items[targetIdx].value;
+			btnEls[targetIdx]?.focus();
 		}
 	}
 </script>
@@ -169,8 +200,11 @@
 		bind:this={listEl}
 		class="ui-tab-list ui-tabs-{size}"
 		class:is-full={fullWidth}
+		class:is-vertical={orientation === 'vertical'}
 		class:is-dragging={dragging}
 		role="tablist"
+		aria-orientation={orientation}
+		aria-label={label || undefined}
 	>
 		{#if hasPill}
 			<span
@@ -189,14 +223,18 @@
 		{/if}
 
 		{#each items as item, i (item.value)}
-			{@const selected = (value || activeItem?.value) === item.value}
+			{@const selected = activeValue === item.value}
 			{@const visualSelected = visualActiveValue === item.value}
+			{@const tabId = `${baseId}-tab-${i}`}
 			<button
 				bind:this={btnEls[i]}
+				id={tabId}
 				type="button"
 				role="tab"
 				aria-selected={selected}
-				tabindex={selected ? 0 : -1}
+				aria-controls={hasPanel && (children || item.content) ? panelId : undefined}
+				aria-disabled={item.disabled ? 'true' : undefined}
+				tabindex={i === focusableIndex ? 0 : -1}
 				disabled={item.disabled}
 				class="ui-tab-btn"
 				class:is-selected={visualSelected}
@@ -216,8 +254,14 @@
 		{/each}
 	</div>
 
-	{#if children || activeItem?.content}
-		<div class="ui-tab-panel" role="tabpanel">
+	{#if hasPanel}
+		<div
+			id={panelId}
+			class="ui-tab-panel"
+			role="tabpanel"
+			aria-labelledby={activeTabId}
+			tabindex={0}
+		>
 			{#if children}
 				{@render children(activeItem?.value ?? '')}
 			{:else if activeItem?.content}
@@ -254,6 +298,10 @@
 	.ui-tab-list.is-full {
 		display: flex;
 		width: 100%;
+	}
+
+	.ui-tab-list.is-vertical {
+		flex-direction: column;
 	}
 
 	.ui-tab-list.is-full .ui-tab-btn {
@@ -345,6 +393,11 @@
 		background: var(--ui-surface, #ffffff);
 		border: var(--ui-border-width, 2px) solid var(--ui-border-soft, #d5c6bd);
 		border-radius: var(--ui-radius, 10px);
+	}
+
+	.ui-tab-panel:focus-visible {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: 2px;
 	}
 
 	.ui-tab-copy {

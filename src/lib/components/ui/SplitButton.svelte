@@ -1,8 +1,10 @@
 <script lang="ts">
 	import Wobble from '#lib/components/Wobble.svelte';
 	import { outline } from '#lib/wobble.ts';
+	import { tick } from 'svelte';
 	import type { DropdownMenuItem } from './DropdownMenu.svelte';
 	import Icon, { type PixelIconName } from './Icon.svelte';
+	import { firstEnabledIndex, lastEnabledIndex, nextEnabledIndex } from './a11y.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	interface Props {
@@ -40,56 +42,126 @@
 	let open = $state(false);
 	let highlighted = $state(-1);
 	let rootEl: HTMLDivElement | undefined = $state();
+	let toggleEl: HTMLButtonElement | undefined = $state();
+	let itemEls: (HTMLElement | undefined)[] = $state([]);
 	let menuW = $state(0);
 	let menuH = $state(0);
 	const menuId = $props.id();
+	const toggleId = `${menuId}-toggle`;
+	const sheetId = `${menuId}-menu`;
 	const wob = createWobbleState(() => wobble);
 
-	const selectableIndices = $derived(
-		items.reduce<number[]>((acc, item, i) => {
-			if (!item.separator && !item.disabled) acc.push(i);
-			return acc;
-		}, [])
-	);
+	const isItemDisabled = (index: number) => {
+		const item = items[index];
+		return !item || Boolean(item.separator || item.disabled);
+	};
 
 	const tearPath = $derived(
 		torn && menuW && menuH ? outline(menuW, menuH, 71, 0, { jitter: 0, radius: 10, tear: 13 }) : ''
 	);
 
+	async function focusItem(index: number) {
+		if (index < 0) return;
+		highlighted = index;
+		await tick();
+		if (!open || highlighted !== index) return;
+		itemEls[index]?.focus();
+	}
+
+	function openMenu(initialIndex = firstEnabledIndex(items.length, isItemDisabled)) {
+		if (disabled || loading) return;
+		open = true;
+		highlighted = initialIndex;
+		if (initialIndex >= 0) {
+			void focusItem(initialIndex);
+		}
+	}
+
+	function closeMenu(restoreFocus = false) {
+		open = false;
+		highlighted = -1;
+		if (restoreFocus) toggleEl?.focus();
+	}
+
 	function toggleMenu() {
 		if (disabled || loading) return;
-		open = !open;
 		if (open) {
-			highlighted = selectableIndices[0] ?? -1;
+			closeMenu(false);
+		} else {
+			openMenu();
 		}
 	}
 
 	function pick(item: DropdownMenuItem) {
 		if (item.disabled || item.separator) return;
-		open = false;
+		closeMenu(!item.href);
 		onSelect?.(item);
 	}
 
-	function onKeyDown(e: KeyboardEvent) {
-		if (e.key === 'Escape') {
-			open = false;
+	function onToggleKeyDown(e: KeyboardEvent) {
+		if (e.key === ' ' || e.key === 'Enter') {
+			wob.onkeydown(true);
+		}
+		if (e.key === 'Escape' && open) {
+			e.preventDefault();
+			e.stopPropagation();
+			closeMenu(true);
 			return;
 		}
-		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+		if (e.key === 'ArrowDown') {
 			e.preventDefault();
 			if (!open) {
-				toggleMenu();
-				return;
+				openMenu(firstEnabledIndex(items.length, isItemDisabled));
+			} else {
+				focusItem(nextEnabledIndex(items.length, highlighted, 1, isItemDisabled));
 			}
-			if (selectableIndices.length === 0) return;
-			const curPos = selectableIndices.indexOf(highlighted);
-			const dir = e.key === 'ArrowDown' ? 1 : -1;
-			const nextPos =
-				curPos === -1 ? 0 : (curPos + dir + selectableIndices.length) % selectableIndices.length;
-			highlighted = selectableIndices[nextPos];
+		} else if (e.key === 'ArrowUp') {
+			e.preventDefault();
+			if (!open) {
+				openMenu(lastEnabledIndex(items.length, isItemDisabled));
+			} else {
+				focusItem(nextEnabledIndex(items.length, highlighted, -1, isItemDisabled));
+			}
+		}
+	}
+
+	function onMenuKeyDown(e: KeyboardEvent) {
+		if (e.key === 'Escape') {
+			e.preventDefault();
+			e.stopPropagation();
+			closeMenu(true);
 			return;
 		}
-		if (e.key === 'Enter' && open && highlighted >= 0 && items[highlighted]) {
+		if (e.key === 'Tab') {
+			closeMenu(false);
+			return;
+		}
+		if (e.key === 'ArrowDown') {
+			e.preventDefault();
+			focusItem(nextEnabledIndex(items.length, highlighted, 1, isItemDisabled));
+		} else if (e.key === 'ArrowUp') {
+			e.preventDefault();
+			focusItem(nextEnabledIndex(items.length, highlighted, -1, isItemDisabled));
+		} else if (e.key === 'Home') {
+			e.preventDefault();
+			focusItem(firstEnabledIndex(items.length, isItemDisabled));
+		} else if (e.key === 'End') {
+			e.preventDefault();
+			focusItem(lastEnabledIndex(items.length, isItemDisabled));
+		} else if (e.key === ' ' && highlighted >= 0 && items[highlighted]) {
+			e.preventDefault();
+			const el = itemEls[highlighted];
+			if (el?.tagName === 'A') {
+				el.click();
+			} else {
+				pick(items[highlighted]);
+			}
+		} else if (
+			e.key === 'Enter' &&
+			e.target === e.currentTarget &&
+			highlighted >= 0 &&
+			items[highlighted]
+		) {
 			e.preventDefault();
 			pick(items[highlighted]);
 		}
@@ -98,10 +170,17 @@
 	$effect(() => {
 		if (!open) return;
 		const onDocClick = (e: MouseEvent) => {
-			if (rootEl && !rootEl.contains(e.target as Node)) open = false;
+			if (rootEl && !rootEl.contains(e.target as Node)) closeMenu(false);
+		};
+		const onFocusIn = (e: FocusEvent) => {
+			if (rootEl && !rootEl.contains(e.target as Node)) closeMenu(false);
 		};
 		document.addEventListener('mousedown', onDocClick);
-		return () => document.removeEventListener('mousedown', onDocClick);
+		document.addEventListener('focusin', onFocusIn);
+		return () => {
+			document.removeEventListener('mousedown', onDocClick);
+			document.removeEventListener('focusin', onFocusIn);
+		};
 	});
 </script>
 
@@ -121,6 +200,7 @@
 			type="button"
 			class="ui-sb-main"
 			disabled={disabled || loading}
+			aria-busy={loading || undefined}
 			onpointerdown={wob.onpointerdown}
 			onclick={() => {
 				if (!disabled && !loading) onPrimaryClick?.();
@@ -137,20 +217,19 @@
 		<span class="ui-sb-divider" aria-hidden="true"></span>
 
 		<button
+			bind:this={toggleEl}
+			id={toggleId}
 			type="button"
 			class="ui-sb-toggle"
 			class:is-open={open}
 			disabled={disabled || loading}
 			aria-haspopup="menu"
 			aria-expanded={open}
-			aria-controls="{menuId}-menu"
-			aria-label="More options"
+			aria-controls={sheetId}
+			aria-label={label ? `More ${label} options` : 'More options'}
 			onpointerdown={wob.onpointerdown}
 			onclick={toggleMenu}
-			onkeydown={(e) => {
-				if (e.key === ' ' || e.key === 'Enter') wob.onkeydown(true);
-				onKeyDown(e);
-			}}
+			onkeydown={onToggleKeyDown}
 			onkeyup={wob.onkeyup}
 		>
 			<span class="ui-sb-chev" aria-hidden="true">
@@ -161,13 +240,16 @@
 
 	{#if open}
 		<div
-			id="{menuId}-menu"
+			id={sheetId}
 			role="menu"
+			aria-labelledby={toggleId}
+			tabindex="-1"
 			class="ui-sb-sheet ui-sb-{placement}"
 			class:is-torn={torn}
 			class:drawn={Boolean(tearPath)}
 			bind:clientWidth={menuW}
 			bind:clientHeight={menuH}
+			onkeydown={onMenuKeyDown}
 		>
 			{#if tearPath}
 				<svg
@@ -186,8 +268,10 @@
 					<div class="ui-sb-sep" role="separator"></div>
 				{:else if item.href && !item.disabled}
 					<a
+						bind:this={itemEls[i]}
 						href={item.href}
 						role="menuitem"
+						tabindex={i === highlighted ? 0 : -1}
 						class="ui-sb-item"
 						class:is-danger={item.danger}
 						class:is-highlighted={i === highlighted}
@@ -206,9 +290,12 @@
 					</a>
 				{:else}
 					<button
+						bind:this={itemEls[i]}
 						type="button"
 						role="menuitem"
+						tabindex={i === highlighted ? 0 : -1}
 						disabled={item.disabled}
+						aria-disabled={item.disabled ? 'true' : undefined}
 						class="ui-sb-item"
 						class:is-danger={item.danger}
 						class:is-highlighted={i === highlighted}
@@ -309,6 +396,12 @@
 	.ui-sb-main:hover:not(:disabled),
 	.ui-sb-toggle:hover:not(:disabled) {
 		background: color-mix(in srgb, currentColor 12%, transparent);
+	}
+
+	.ui-sb-main:focus-visible,
+	.ui-sb-toggle:focus-visible {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: -4px;
 	}
 
 	.ui-sb-main:disabled,
@@ -443,6 +536,11 @@
 
 	.ui-sb-item.is-highlighted:not(:disabled) {
 		background: var(--ui-surface-muted, #f1e6dc);
+	}
+
+	.ui-sb-item:focus-visible {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: -2px;
 	}
 
 	.ui-sb-item.is-danger {
