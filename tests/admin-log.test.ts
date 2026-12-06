@@ -3,8 +3,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/env/private', () => ({ DATABASE_URL: 'postgres://test', INITIAL_STAFF_IDS: '' }));
 vi.mock('../src/lib/server/prisma.ts', () => ({ getPrisma: () => db.client }));
-// slack names: none here, so staff show by the name the site has for them
-vi.mock('../src/lib/server/slackProfiles.ts', () => ({ slackProfiles: async () => new Map() }));
+// slack names: none unless a test sets some, so people show by the name the site has for them
+const slack = vi.hoisted(() => ({
+	profiles: new Map<string, { name: string; avatar: string | null }>(),
+	asked: [] as string[][]
+}));
+vi.mock('../src/lib/server/slackProfiles.ts', () => ({
+	slackProfiles: async (ids: string[]) => {
+		slack.asked.push([...ids]);
+		return slack.profiles;
+	}
+}));
 
 import { load } from '../src/routes/(app)/admin/log/+page.server.ts';
 
@@ -102,6 +111,8 @@ async function open(query = ''): Promise<LogData> {
 describe('/admin/log', () => {
 	beforeEach(() => {
 		db = fakeDb([]);
+		slack.profiles = new Map();
+		slack.asked = [];
 	});
 
 	it('is a 404 for anyone who isnt an admin', async () => {
@@ -143,6 +154,23 @@ describe('/admin/log', () => {
 			details: '{"before":["support"],"after":["support","reviewer"]}'
 		});
 		expect(data.events[3].details).toBeNull();
+	});
+
+	it('uses the slack name for makers too, so one person reads the same in every row', async () => {
+		db = fakeDb([
+			row(3, { actorType: 'user', actorId: '2', action: 'project.create', targetType: 'project' }),
+			row(2, { actorType: 'user', actorId: '1', action: 'project.create', targetType: 'project' }),
+			row(1)
+		]);
+		slack.profiles = new Map([[ADMIN, { name: 'not so jolly duck', avatar: null }]]);
+		const data = await open();
+		// ellie made a project and changed roles: both rows say her slack name. kid has no slack id
+		expect(data.events.map((e) => e.who)).toEqual([
+			'kid',
+			'not so jolly duck',
+			'not so jolly duck'
+		]);
+		expect(slack.asked).toEqual([[ADMIN]]);
 	});
 
 	it('only loads names, never addresses or birthdays', async () => {

@@ -84,14 +84,21 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				})
 			: []
 	]);
-	const byUserId = new Map(people.map((person) => [String(person.id), person.firstName]));
+	const byUserId = new Map(people.map((person) => [String(person.id), person]));
 	const bySlackId = new Map(people.map((person) => [person.slackId, person.firstName]));
-	// staff by their slack name, also people who never logged in to the site
-	const profiles = await slackProfiles(slackIds);
+	// everyone by their slack name, makers too, so one person reads the same in every row.
+	// staff who never logged in to the site get theirs as well
+	const profiles = await slackProfiles(
+		unique([...slackIds, ...people.flatMap((person) => (person.slackId ? [person.slackId] : []))])
+	);
 	const projectNames = new Map(projects.map((project) => [project.id, project.name]));
 
 	function who(event: (typeof events)[number]): string {
-		if (event.actorType === 'user') return byUserId.get(event.actorId) || `user ${event.actorId}`;
+		if (event.actorType === 'user') {
+			const person = byUserId.get(event.actorId);
+			const slackName = person?.slackId ? profiles.get(person.slackId)?.name : undefined;
+			return slackName || person?.firstName || `user ${event.actorId}`;
+		}
 		if (event.actorType === 'staff') {
 			return profiles.get(event.actorId)?.name || bySlackId.get(event.actorId) || event.actorId;
 		}

@@ -223,6 +223,8 @@
 		flex-wrap: wrap;
 		align-items: baseline;
 		gap: 4px 12px;
+		/* takes the room next to remove, so a long slack name wraps there instead of pushing it down */
+		flex: 1 1 12rem;
 		min-width: 0;
 	}
 
