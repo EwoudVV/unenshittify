@@ -1,6 +1,10 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	// loaded up front so the server-rendered markdown fallback is styled before
+	// the lazy Markdown.svelte chunk arrives (no doubled formulas or layout jump)
+	import 'katex/dist/katex.min.css';
+	import '#lib/components/markdown.css';
 	import Accordion from '#ui/Accordion.svelte';
 	import Alert from '#ui/Alert.svelte';
 	import Avatar from '#ui/Avatar.svelte';
