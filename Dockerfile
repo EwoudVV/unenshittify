@@ -32,5 +32,7 @@ EXPOSE 3000
 
 USER bun
 
-# brings the database in line with prisma/schema.prisma, then starts the site
-CMD ["sh", "-c", "bunx prisma db push --skip-generate && exec bun ./build"]
+# brings the database in line with prisma/schema.prisma, adds the triggers that keep
+# audit_events and rolls_ledger append-only (prisma runs the sql, so the image needs no psql),
+# then starts the site
+CMD ["sh", "-c", "bunx prisma db push --skip-generate && bunx prisma db execute --schema prisma/schema.prisma --file prisma/audit-immutability.sql && exec bun ./build"]
