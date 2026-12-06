@@ -407,9 +407,11 @@
 		background: color-mix(in srgb, currentColor 12%, transparent);
 	}
 
+	/* the ring sits inside the fill, so draw it in the label color: --ui-ring matches
+	   the primary fill in light mode and is too faint on cream in dark mode */
 	.ui-sb-main:focus-visible,
 	.ui-sb-toggle:focus-visible {
-		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline: 2px dashed var(--sb-fg, var(--ui-ring, #2b0f54));
 		outline-offset: -4px;
 	}
 
