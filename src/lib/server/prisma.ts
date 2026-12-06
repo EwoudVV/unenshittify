@@ -50,7 +50,8 @@ export async function seedInitialTeamMembers(): Promise<void> {
 	await prisma.teamMember.createMany({
 		data: ids.map((slackUserId) => ({
 			slackUserId,
-			roles: ['admin', 'support']
+			// support only: admin is for whoever runs the program, and they set it at /admin/team
+			roles: ['support']
 		})),
 		skipDuplicates: true
 	});

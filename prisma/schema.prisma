@@ -171,6 +171,9 @@ model User {
   rollBalance    RollBalance?
   rollsLedger    RollsLedger[]
   sessions       Session[]
+  quickChecks    Ship[]         @relation("QuickChecks")
+  reviews        Ship[]         @relation("Reviews")
+  reviewClaims   ReviewClaim[]
 
   @@index([email])
   @@map("users")
@@ -232,35 +235,45 @@ model Project {
 }
 
 model Ship {
-  id                             Int        @id @default(autoincrement())
-  projectId                      Int        @map("project_id")
-  shipType                       ShipType?  @map("ship_type")
-  status                         ShipStatus @default(pending)
-  demoUrl                        String     @map("demo_url")
-  demoType                       String?    @map("demo_type")
-  screenshots                    String[]   @default([])
-  hackatimeProjects              String[]   @default([]) @map("hackatime_projects")
-  usedAi                         Boolean    @default(false) @map("used_ai")
-  aiUsageDetails                 String?    @map("ai_usage_details")
-  makerNotes                     String?    @map("maker_notes")
-  journalLink                    String?    @map("journal_link")
-  bomTotal                       Decimal?   @map("bom_total") @db.Decimal(10, 2)
-  approvedHours                  Decimal?   @map("approved_hours") @db.Decimal(8, 2)
-  rollsFulfilled                 Boolean    @default(false) @map("rolls_fulfilled")
-  flags                          String[]   @default([])
-  noteToMaker                    String?    @map("note_to_maker")
-  technicalFeatures              String?    @map("technical_features")
-  deflationJustification         String?    @map("deflation_justification")
-  alternateTrackingJustification String?    @map("alternate_tracking_justification")
-  additionalJustification        String?    @map("additional_justification")
-  duplicateCheckConfirmed        Boolean    @default(false) @map("duplicate_check_confirmed")
-  duplicateJustification         String?    @map("duplicate_justification")
-  ageOverrideJustification       String?    @map("age_override_justification")
-  airtableId                     String?    @unique @map("airtable_id")
-  createdAt                      DateTime   @default(now()) @map("created_at")
-  updatedAt                      DateTime   @updatedAt @map("updated_at")
+  id                             Int          @id @default(autoincrement())
+  projectId                      Int          @map("project_id")
+  shipType                       ShipType?    @map("ship_type")
+  status                         ShipStatus   @default(pending)
+  demoUrl                        String       @map("demo_url")
+  demoType                       String?      @map("demo_type")
+  screenshots                    String[]     @default([])
+  hackatimeProjects              String[]     @default([]) @map("hackatime_projects")
+  usedAi                         Boolean      @default(false) @map("used_ai")
+  aiUsageDetails                 String?      @map("ai_usage_details")
+  makerNotes                     String?      @map("maker_notes")
+  journalLink                    String?      @map("journal_link")
+  bomTotal                       Decimal?     @map("bom_total") @db.Decimal(10, 2)
+  approvedHours                  Decimal?     @map("approved_hours") @db.Decimal(8, 2)
+  rollsFulfilled                 Boolean      @default(false) @map("rolls_fulfilled")
+  flags                          String[]     @default([])
+  noteToMaker                    String?      @map("note_to_maker")
+  technicalFeatures              String?      @map("technical_features")
+  deflationJustification         String?      @map("deflation_justification")
+  alternateTrackingJustification String?      @map("alternate_tracking_justification")
+  additionalJustification        String?      @map("additional_justification")
+  duplicateCheckConfirmed        Boolean      @default(false) @map("duplicate_check_confirmed")
+  duplicateJustification         String?      @map("duplicate_justification")
+  ageOverrideJustification       String?      @map("age_override_justification")
+  airtableId                     String?      @unique @map("airtable_id")
+  quickCheckedAt                 DateTime?    @map("quick_checked_at")
+  quickCheckedById               Int?         @map("quick_checked_by_id")
+  reviewedAt                     DateTime?    @map("reviewed_at")
+  reviewedById                   Int?         @map("reviewed_by_id")
+  claimedHours                   Decimal?     @map("claimed_hours") @db.Decimal(8, 2)
+  tierAtReview                   ProjectTier? @map("tier_at_review")
+  internalNotes                  String?      @map("internal_notes")
+  createdAt                      DateTime     @default(now()) @map("created_at")
+  updatedAt                      DateTime     @updatedAt @map("updated_at")
 
-  project Project @relation(fields: [projectId], references: [id])
+  project        Project      @relation(fields: [projectId], references: [id])
+  quickCheckedBy User?        @relation("QuickChecks", fields: [quickCheckedById], references: [id])
+  reviewedBy     User?        @relation("Reviews", fields: [reviewedById], references: [id])
+  claim          ReviewClaim?
 
   @@index([projectId, createdAt(sort: Desc)])
   @@index([status, createdAt])
@@ -433,4 +446,19 @@ model Session {
   @@index([userId])
   @@index([expiresAt])
   @@map("sessions")
+}
+
+// someone has a ship open for review. nobody else can submit a review for it while
+// last_seen_at is fresh (the page pings it), and it lapses 5 minutes after they leave
+model ReviewClaim {
+  shipId     Int      @id @map("ship_id")
+  userId     Int      @map("user_id")
+  claimedAt  DateTime @default(now()) @map("claimed_at")
+  lastSeenAt DateTime @default(now()) @map("last_seen_at")
+
+  ship Ship @relation(fields: [shipId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("review_claims")
 }

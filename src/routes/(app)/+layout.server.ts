@@ -1,5 +1,6 @@
 import { hasDatabase } from '#lib/server/auth/config.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
+import { staffAccess } from '#lib/server/access.ts';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async ({ locals, setHeaders }) => {
@@ -7,7 +8,7 @@ export const load: LayoutServerLoad = async ({ locals, setHeaders }) => {
 	setHeaders({ 'cache-control': 'private, no-store' });
 
 	const user = locals.user;
-	if (!user) return { signedIn: false, rolls: null };
+	if (!user) return { signedIn: false, rolls: null, staff: { review: false, admin: false } };
 
 	let rolls = 0;
 	if (hasDatabase()) {
@@ -17,5 +18,11 @@ export const load: LayoutServerLoad = async ({ locals, setHeaders }) => {
 		});
 		rolls = balance ? Number(balance.balance) : 0;
 	}
-	return { signedIn: true, rolls };
+	const access = hasDatabase() ? await staffAccess(user) : null;
+	return {
+		signedIn: true,
+		rolls,
+		// which staff links the nav shows
+		staff: { review: Boolean(access?.quickCheck), admin: Boolean(access?.admin) }
+	};
 };
