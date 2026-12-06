@@ -8,10 +8,8 @@ function isLoginError(value: string | null): value is LoginError {
 	return (LOGIN_ERRORS as readonly string[]).includes(value ?? '');
 }
 
-export const load: PageServerLoad = ({ locals, url, setHeaders }) => {
-	// it shows someone's own email, so no cache anywhere should keep a copy
-	setHeaders({ 'cache-control': 'private, no-store' });
-
+// the layout already sets cache-control: private, no-store for every logged in page
+export const load: PageServerLoad = ({ locals, url }) => {
 	const error = url.searchParams.get('error');
 	const user = locals.user;
 	return {

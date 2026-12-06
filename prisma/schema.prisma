@@ -235,6 +235,7 @@ model Ship {
   shipType                       ShipType?  @map("ship_type")
   status                         ShipStatus @default(pending)
   demoUrl                        String     @map("demo_url")
+  demoType                       String?    @map("demo_type")
   screenshots                    String[]   @default([])
   hackatimeProjects              String[]   @default([]) @map("hackatime_projects")
   usedAi                         Boolean    @default(false) @map("used_ai")

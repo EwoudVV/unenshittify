@@ -70,5 +70,28 @@ export const variables = defineEnvVars({
 	HCA_URL: {
 		description: 'hack club auth itself. only change it to test against a fake server',
 		schema: (value) => (optional(value) ?? 'https://auth.hackclub.com').replace(/\/+$/, '')
+	},
+	GITHUB_TOKEN: {
+		description:
+			'optional github token for the repo check on new projects. without it github allows 60 checks an hour',
+		schema: optional
+	},
+	CDN_API_KEY: {
+		description:
+			'hack club cdn key (sk_cdn_...) for uploading ship screenshots. shipping is off without it',
+		schema: optional
+	},
+	CDN_URL: {
+		description: 'the hack club cdn itself. only change it to test against a fake server',
+		schema: (value) => (optional(value) ?? 'https://cdn.hackclub.com').replace(/\/+$/, '')
+	},
+	HACKATIME_URL: {
+		description: 'hackatime itself. only change it to test against a fake server',
+		schema: (value) => (optional(value) ?? 'https://hackatime.hackclub.com').replace(/\/+$/, '')
+	},
+	SEASON_START: {
+		description:
+			'the day season 1 starts, like 2027-01-10. hours before it dont count. unset shows all hours',
+		schema: optional
 	}
 });

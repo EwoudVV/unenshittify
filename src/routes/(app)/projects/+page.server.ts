@@ -1,0 +1,21 @@
+import { getHcaConfig } from '#lib/server/auth/config.ts';
+import { listProjects } from '#lib/server/projects.ts';
+import type { PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async ({ locals }) => {
+	if (!locals.user) return { projects: null, loginOpen: getHcaConfig() !== null };
+
+	const rows = await listProjects(locals.user.id);
+	return {
+		projects: rows.map((project) => ({
+			id: project.id,
+			name: project.name,
+			kind: project.kind,
+			replacesWhat: project.replacesWhat ?? '',
+			description: project.description,
+			latestStatus: project.ships[0]?.status ?? null,
+			ships: project._count.ships
+		})),
+		loginOpen: true
+	};
+};
