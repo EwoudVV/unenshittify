@@ -33,7 +33,11 @@ vi.mock('$app/env/private', () => ({
 	INITIAL_STAFF_IDS: ''
 }));
 
-import { clearSlackEmojiCache, lookupSlackEmojis } from '../src/lib/server/emojis.ts';
+import {
+	clearSlackEmojiCache,
+	lookupSlackEmojis,
+	syncCachetEmojisToDb
+} from '../src/lib/server/emojis.ts';
 
 describe('slack emoji SQL catalog normalization and bulk sync', () => {
 	afterEach(() => {
@@ -135,7 +139,7 @@ describe('slack emoji SQL catalog normalization and bulk sync', () => {
 		expect(executeRaw).toHaveBeenCalledTimes(2);
 	});
 
-	it('guards prototype keys and performs at most 1 single-flight Cachet catalog fetch for multiple missing emojis', async () => {
+	it('guards prototype keys, syncs single-flight in background, and never fetches during lookupSlackEmojis', async () => {
 		const fetchMock = vi.fn(async () => ({
 			ok: true,
 			json: async () => [
@@ -163,22 +167,44 @@ describe('slack emoji SQL catalog normalization and bulk sync', () => {
 			'blobhaj',
 			'missing1',
 			'missing2',
-			'missing3',
-			'missing4',
-			'missing5',
-			'missing6',
-			'missing7',
-			'missing8'
+			'missing3'
 		];
 
-		const resolved = await lookupSlackEmojis(names);
+		// Lookup before background sync finishes must return immediately with zero network fetches.
+		const beforeSync = await lookupSlackEmojis(names);
+		expect(beforeSync).toEqual({});
+		expect(fetchMock).toHaveBeenCalledTimes(0);
 
+		// Background sync performs 1 single-flight catalog fetch even under concurrent calls.
+		await Promise.all([syncCachetEmojisToDb(), syncCachetEmojisToDb()]);
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		expect(fetchMock).toHaveBeenCalledWith('https://cachet.dunkirk.sh/emojis', expect.any(Object));
+
+		const resolved = await lookupSlackEmojis(names);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 		expect(resolved.yay).toBe('https://emoji.slack-edge.com/T0/yay/abc.gif');
 		expect(resolved.blobhaj).toBe('https://emoji.slack-edge.com/T0/blobhaj/b.png');
 		expect(Object.hasOwn(resolved, 'constructor')).toBe(false);
 		expect(Object.hasOwn(resolved, 'toString')).toBe(false);
 		expect(Object.hasOwn(resolved, '__proto__')).toBe(false);
+	});
+
+	it('backs off after a Cachet outage instead of refetching repeatedly', async () => {
+		const fetchMock = vi.fn(async () => ({
+			ok: false,
+			status: 503,
+			statusText: 'Service Unavailable'
+		}));
+		vi.stubGlobal('fetch', fetchMock);
+
+		await expect(syncCachetEmojisToDb()).rejects.toThrow('503');
+		// Subsequent sync attempts during backoff return 0 without calling fetch again.
+		for (let i = 0; i < 5; i++) {
+			expect(await syncCachetEmojisToDb()).toBe(0);
+			const res = await lookupSlackEmojis([`outage_${i}`]);
+			expect(res).toEqual({});
+		}
+
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 });

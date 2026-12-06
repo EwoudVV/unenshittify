@@ -233,7 +233,24 @@ describe('markdown + katex + slack emoji renderer', () => {
 		expect(html).not.toContain('javascript:');
 		expect(html).not.toContain('vbscript:');
 		expect(html).not.toContain('alert(1)');
-		expect(html).toContain('<p>a b c d e <a href="https://example.com/a&#58;b">ok</a></p>');
+		expect(html).toContain('<p>a b c d e <a href="https://example.com/a:b">ok</a></p>');
+	});
+
+	it('strips base, meta refresh, and svg animate tags even when allowHtml is enabled on SSR', () => {
+		const md = [
+			'<base href="https://evil.example/">',
+			'<meta http-equiv="refresh" content="0;url=https://evil.example">',
+			'<svg><animate onbegin="alert(1)" attributeName="href" values="javascript:alert(1)" /></svg>',
+			'<span class="custom-badge">ok</span>'
+		].join('\n');
+
+		const html = renderMarkdown(md, { allowHtml: true });
+		expect(html).not.toContain('<base');
+		expect(html).not.toContain('<meta');
+		expect(html).not.toContain('<svg');
+		expect(html).not.toContain('<animate');
+		expect(html).not.toContain('alert(1)');
+		expect(html).toContain('<span class="custom-badge">ok</span>');
 	});
 
 	it('does not crash or leak Object.prototype properties for :constructor: / :__proto__: emojis', () => {
@@ -250,12 +267,22 @@ describe('markdown + katex + slack emoji renderer', () => {
 		expect(html).toContain('<img class="md-emoji"');
 	});
 
-	it('clamps oversized KaTeX rules using maxSize so huge dimensions cannot black out the page', () => {
-		const html = renderMarkdown('$\\rule{9999em}{9999em}$');
-		expect(html).toContain('katex');
-		expect(html).toContain('width="10em" height="10em"');
-		expect(html).toContain('border-right-width:10em;border-top-width:10em');
-		expect(html).not.toContain('width:9999em');
-		expect(html).not.toContain('width="9999em"');
+	it('clamps oversized and negative KaTeX rule/raisebox sizes to [-10em, 10em]', () => {
+		const pos = renderMarkdown('$\\rule{9999em}{9999em}$');
+		expect(pos).toContain('katex');
+		expect(pos).toContain('width="10em" height="10em"');
+		expect(pos).toContain('border-right-width:10em;border-top-width:10em');
+		expect(pos).not.toContain('width:9999em');
+		expect(pos).not.toContain('width="9999em"');
+
+		const negRule = renderMarkdown('$\\rule[-9999em]{1em}{1em}$');
+		expect(negRule).not.toContain('height:9999em');
+		expect(negRule).not.toContain('vertical-align:-9999em');
+		expect(negRule).not.toContain('bottom:-9999em');
+		expect(negRule).toContain('vertical-align:-10em');
+
+		const negRaise = renderMarkdown('$\\raisebox{-9999em}{hi}$');
+		expect(negRaise).not.toContain('height:9999em');
+		expect(negRaise).not.toContain('vertical-align:-9999em');
 	});
 });

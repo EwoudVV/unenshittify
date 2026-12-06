@@ -208,7 +208,7 @@ SOFTWARE.
 
 - **Core & Packaging:** https://github.com/shikijs/shiki (MIT License — Copyright (c) 2021 Pine Wu, Copyright (c) 2023 Anthony Fu)
 - **Themes Used (`src/lib/codeHighlight.ts`):**
-  - `github-light` & `github-dark-default` — `primer/github-vscode-theme` (**MIT**)
+  - `light-plus` & `dark-plus` — `microsoft/vscode` (**MIT**)
 - **Precompiled TextMate Grammars Loaded on Demand (`src/lib/codeHighlight.ts`, via `shikijs/textmate-grammars-themes`):**
   - **MIT (`microsoft/vscode`):** `bash` (`shellscript`), `bat`, `c`, `clojure`, `cpp`, `csharp`, `css`, `dart`, `diff`, `dockerfile` (`docker`), `fsharp`, `go`, `groovy`, `html`, `ini`, `java`, `javascript`, `json`, `jsonc`, `jsx`, `julia`, `latex`, `less`, `lua`, `makefile` (`make`), `markdown`, `perl`, `php`, `powershell`, `python`, `ruby`, `rust`, `scss`, `sql`, `tsx`, `typescript`, `xml`
   - **MIT (Upstream TextMate Grammars):** `astro` (`withastro/language-tools`), `cmake` (`twxs/vs.language.cmake`), `crystal` (`crystal-lang-tools/vscode-crystal-lang`), `dotenv` (`dotenvx/dotenv-vscode`), `elm` (`elm-tooling/elm-language-client-vscode`), `graphql` (`graphql/vscode-graphql`), `http` (`Huachao/vscode-restclient`), `mdx` (`wooorm/markdown-tm-language`), `nim` (`pragmagic/vscode-nim`), `nix` (`nix-community/vscode-nix-ide`), `proto` (`zxh0/vscode-proto3`), `r` (`posit-dev/positron`), `sass` (`TheRealSyler/vscode-sass-indented`), `scala` (`scala/vscode-scala-syntax`), `solidity` (`juanfranblanco/vscode-solidity`), `stylus` (`d4rkr00t/language-stylus`), `svelte` (`sveltejs/language-tools`), `swift` (`jtbandes/swift-tmlanguage`), `toml` (`textmate/toml.tmbundle`), `vue` (`vuejs/language-tools`), `wasm` (`wasmerio/vscode-wasm`), `yaml` (`textmate/yaml.tmbundle`), `zig` (`ziglang/vscode-zig`)
@@ -306,11 +306,11 @@ SOFTWARE.
 
 ---
 
-## 9. DOMPurify (`dompurify`) — Apache License 2.0 / MPL 2.0
+## 9. Isomorphic DOMPurify (`isomorphic-dompurify`), DOMPurify (`dompurify`) & jsdom (`jsdom`)
 
-- **Source:** https://github.com/cure53/DOMPurify
-- **Authors:** Mario Heiderich, Cure53, and contributors
-- **License:** Dual-licensed under the **Apache License, Version 2.0** (terms in Section 2 above) or the **Mozilla Public License, Version 2.0** (https://www.mozilla.org/en-US/MPL/2.0/).
+- **Isomorphic DOMPurify (`isomorphic-dompurify`):** https://github.com/kkomelin/isomorphic-dompurify — **MIT License** (Copyright (c) 2020 Konstantin Komelin)
+- **DOMPurify (`dompurify`):** https://github.com/cure53/DOMPurify (Mario Heiderich, Cure53, and contributors) — Dual-licensed under the **Apache License, Version 2.0** (terms in Section 2 above) or the **Mozilla Public License, Version 2.0** (https://www.mozilla.org/en-US/MPL/2.0/).
+- **jsdom (`jsdom`, SSR DOM used by `isomorphic-dompurify`):** https://github.com/jsdom/jsdom (Copyright (c) 2010 Elijah Insua and contributors) — **MIT License** (with included CSS Color 4 W3C Software and Document License 2023 notice and Unicode Character Database UCD Unicode License v3).
 
 ---
 

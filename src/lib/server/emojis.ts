@@ -14,6 +14,9 @@ const POSITIVE_TTL_MS = 15 * 60 * 1000;
 const NEGATIVE_TTL_MS = 60 * 1000;
 const MAX_CACHE_ENTRIES = 10_000;
 const EMOJI_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const CACHET_FETCH_TIMEOUT_MS = 5_000;
+const CACHET_INITIAL_BACKOFF_MS = 3 * 60 * 1000;
+const CACHET_MAX_BACKOFF_MS = 30 * 60 * 1000;
 
 export interface SlackEmojiSearchResult {
 	name: string;
@@ -31,8 +34,12 @@ const globalForEmojis = globalThis as typeof globalThis & {
 	slackEmojiTablePopulated?: boolean;
 	cachetCatalogCache?: Map<string, string>;
 	cachetCatalogFetchedAt?: number;
+	cachetBackoffUntil?: number;
+	cachetConsecutiveFailures?: number;
 	pendingCatalogSync?: Promise<number> | null;
 	emojiSyncTimer?: ReturnType<typeof setInterval>;
+	emojiRetryTimer?: ReturnType<typeof setTimeout>;
+	emojiSyncStarted?: boolean;
 };
 
 function getCache(): Map<string, CacheEntry> {
@@ -60,6 +67,8 @@ export function clearSlackEmojiCache(): void {
 	globalForEmojis.slackEmojiTablePopulated = undefined;
 	globalForEmojis.cachetCatalogCache = undefined;
 	globalForEmojis.cachetCatalogFetchedAt = undefined;
+	globalForEmojis.cachetBackoffUntil = undefined;
+	globalForEmojis.cachetConsecutiveFailures = undefined;
 }
 
 /** Bulk upsert normalized emojis into PostgreSQL `slack_emojis` via UNNEST arrays. */
@@ -84,9 +93,19 @@ function updateInMemoryCatalog(entries: readonly NormalizedSlackEmoji[]): void {
 	globalForEmojis.cachetCatalogFetchedAt = Date.now();
 }
 
+function recordCachetFailure(): void {
+	const failures = (globalForEmojis.cachetConsecutiveFailures ?? 0) + 1;
+	globalForEmojis.cachetConsecutiveFailures = failures;
+	const backoff = Math.min(
+		CACHET_MAX_BACKOFF_MS,
+		CACHET_INITIAL_BACKOFF_MS * 2 ** Math.min(failures - 1, 4)
+	);
+	globalForEmojis.cachetBackoffUntil = Date.now() + backoff;
+}
+
 async function fetchCachetCatalog(): Promise<NormalizedSlackEmoji[]> {
 	const res = await fetch(CACHET_EMOJIS_URL, {
-		signal: AbortSignal.timeout(30_000)
+		signal: AbortSignal.timeout(CACHET_FETCH_TIMEOUT_MS)
 	});
 	if (!res.ok) {
 		throw new Error(`Cachet fetch failed: ${res.status} ${res.statusText}`);
@@ -99,13 +118,21 @@ async function fetchCachetCatalog(): Promise<NormalizedSlackEmoji[]> {
 
 /**
  * Sync the full emoji catalog from `cachet.dunkirk.sh` into PostgreSQL `slack_emojis`
- * (single-flight so concurrent requests never stampede Cachet).
+ * (single-flight with failure backoff so Cachet outages never stampede or hang requests).
  */
 export async function syncCachetEmojisToDb(
 	opts: { force?: boolean; maxAgeMs?: number } = {}
 ): Promise<number> {
 	if (globalForEmojis.pendingCatalogSync) {
 		return globalForEmojis.pendingCatalogSync;
+	}
+
+	if (
+		!opts.force &&
+		globalForEmojis.cachetBackoffUntil &&
+		Date.now() < globalForEmojis.cachetBackoffUntil
+	) {
+		return 0;
 	}
 
 	const maxAgeMs = opts.maxAgeMs ?? EMOJI_SYNC_INTERVAL_MS;
@@ -141,7 +168,17 @@ export async function syncCachetEmojisToDb(
 			return 0;
 		}
 
-		const entries = await fetchCachetCatalog();
+		let entries: NormalizedSlackEmoji[];
+		try {
+			entries = await fetchCachetCatalog();
+		} catch (err) {
+			recordCachetFailure();
+			throw err;
+		}
+
+		globalForEmojis.cachetConsecutiveFailures = 0;
+		globalForEmojis.cachetBackoffUntil = undefined;
+
 		if (entries.length === 0) return 0;
 
 		if (hasDb) {
@@ -156,40 +193,62 @@ export async function syncCachetEmojisToDb(
 	return run;
 }
 
+function scheduleBackgroundRetry(): void {
+	if (!globalForEmojis.emojiSyncStarted || globalForEmojis.emojiRetryTimer) return;
+	const backoffUntil = globalForEmojis.cachetBackoffUntil ?? Date.now() + CACHET_INITIAL_BACKOFF_MS;
+	const delayMs = Math.max(1000, backoffUntil - Date.now());
+	globalForEmojis.emojiRetryTimer = setTimeout(() => {
+		globalForEmojis.emojiRetryTimer = undefined;
+		runBackgroundEmojiSync();
+	}, delayMs);
+	globalForEmojis.emojiRetryTimer.unref?.();
+}
+
+function runBackgroundEmojiSync(): void {
+	void syncCachetEmojisToDb()
+		.then(() => {
+			if (globalForEmojis.emojiRetryTimer) {
+				clearTimeout(globalForEmojis.emojiRetryTimer);
+				globalForEmojis.emojiRetryTimer = undefined;
+			}
+		})
+		.catch((err) => {
+			console.warn('Background Cachet emoji sync failed; backing off:', err);
+			scheduleBackgroundRetry();
+		});
+}
+
 /** Start periodic background Cachet -> PostgreSQL emoji catalog sync on server boot. */
 export function startEmojiSync(): void {
 	if (globalForEmojis.emojiSyncTimer) return;
+	globalForEmojis.emojiSyncStarted = true;
 
-	void syncCachetEmojisToDb().catch((err) => {
-		console.warn('Initial Cachet emoji sync failed:', err);
-	});
+	runBackgroundEmojiSync();
 
-	globalForEmojis.emojiSyncTimer = setInterval(() => {
-		void syncCachetEmojisToDb().catch((err) => {
-			console.warn('Scheduled Cachet emoji sync failed:', err);
-		});
-	}, EMOJI_SYNC_INTERVAL_MS);
+	globalForEmojis.emojiSyncTimer = setInterval(runBackgroundEmojiSync, EMOJI_SYNC_INTERVAL_MS);
 	globalForEmojis.emojiSyncTimer.unref?.();
 }
 
 /** Stop periodic background Cachet emoji sync during graceful shutdown. */
 export function stopEmojiSync(): void {
+	globalForEmojis.emojiSyncStarted = false;
 	if (globalForEmojis.emojiSyncTimer) {
 		clearInterval(globalForEmojis.emojiSyncTimer);
 		globalForEmojis.emojiSyncTimer = undefined;
+	}
+	if (globalForEmojis.emojiRetryTimer) {
+		clearTimeout(globalForEmojis.emojiRetryTimer);
+		globalForEmojis.emojiRetryTimer = undefined;
 	}
 }
 
 const PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 /**
- * Look up a batch of custom emoji names from PostgreSQL `slack_emojis` (synced from Cachet),
- * falling back to a single-flight Cachet catalog sync + in-memory map if the table is still empty.
+ * Look up a batch of custom emoji names instantaneously from the in-memory cache,
+ * PostgreSQL `slack_emojis`, or the already-warmed background catalog (never blocks on Cachet).
  */
-export async function lookupSlackEmojis(
-	names: readonly string[],
-	opts: { allowCachetFallback?: boolean } = {}
-): Promise<Record<string, string>> {
+export async function lookupSlackEmojis(names: readonly string[]): Promise<Record<string, string>> {
 	const clean = Array.from(
 		new Set(
 			names
@@ -246,21 +305,14 @@ export async function lookupSlackEmojis(
 		dbReady = false;
 	}
 
-	// Table is empty or DB isn't configured: perform at most one single-flight catalog sync
-	// from Cachet rather than hitting Cachet once per emoji name.
-	if (opts.allowCachetFallback !== false && !dbReady) {
-		try {
-			await syncCachetEmojisToDb();
-		} catch {
-			// Best effort fallback; callers keep plain :name: text if Cachet is unreachable.
-		}
-		const catalog = globalForEmojis.cachetCatalogCache;
-		if (catalog) {
-			for (const name of missing) {
-				const url = catalog.get(name) ?? null;
-				if (url) result[name] = url;
-				setCached(name, url);
-			}
+	// If Postgres has not yet been populated or is unavailable, read only from an already-warmed
+	// background catalog without issuing HTTP requests during request handling.
+	const catalog = !dbReady ? globalForEmojis.cachetCatalogCache : undefined;
+	if (catalog) {
+		for (const name of missing) {
+			const url = catalog.get(name) ?? null;
+			if (url) result[name] = url;
+			setCached(name, url);
 		}
 	}
 

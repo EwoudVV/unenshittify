@@ -483,10 +483,21 @@
 		border: 1.5px solid var(--ui-border-soft, #d5c6bd);
 	}
 
+	.md-prose :global(.md-math-inline) {
+		display: inline-block;
+		max-width: 100%;
+		max-height: 12em;
+		vertical-align: baseline;
+		overflow: hidden;
+		contain: layout paint;
+	}
+
 	.md-prose :global(.md-math-display) {
+		position: relative;
 		margin: 0.85em 0;
 		overflow-x: auto;
 		overflow-y: hidden;
+		contain: layout paint;
 		padding: 2px 0;
 	}
 
