@@ -18,6 +18,8 @@ export interface Shape {
 	tearEdges?: readonly TornEdge[];
 	/** optional y-coordinate for left & right semicircular receipt perforation notches */
 	notchY?: number;
+	/** optional array of y-coordinates for multiple side perforation notches */
+	notchYs?: readonly number[];
 	/** radius of side notches in px (defaults to 7) */
 	notchRadius?: number;
 }
@@ -139,7 +141,11 @@ function legacyOutline(width: number, height: number, seed: number, frame: numbe
 
 /** the svg path for one frame of an outline around a width × height box */
 export function outline(width: number, height: number, seed: number, frame: number, shape: Shape) {
-	if (!shape.tearEdges && typeof shape.notchY !== 'number') {
+	if (
+		!shape.tearEdges &&
+		typeof shape.notchY !== 'number' &&
+		(!shape.notchYs || shape.notchYs.length === 0)
+	) {
 		return legacyOutline(width, height, seed, frame, shape);
 	}
 
@@ -253,10 +259,23 @@ export function outline(width: number, height: number, seed: number, frame: numb
 				: [0, 0];
 
 	const nr = Math.max(4, shape.notchRadius ?? 7);
-	const ny = shape.notchY;
-	const canNotchRight =
-		!rightPts && typeof ny === 'number' && ny > r + nr + 6 && ny < h - r - nr - 6;
-	const canNotchLeft = !leftPts && typeof ny === 'number' && ny > r + nr + 6 && ny < h - r - nr - 6;
+	const minNotchY = Math.max(trAfter[1], tlBefore[1], r) + nr + 4;
+	const maxNotchY = Math.min(brBefore[1], blAfter[1], h - r) - nr - 4;
+	const rawNotchYs = shape.notchYs
+		? shape.notchYs
+		: typeof shape.notchY === 'number'
+			? [shape.notchY]
+			: [];
+	const validNotches: number[] = [];
+	for (const y of [...rawNotchYs].sort((a, b) => a - b)) {
+		if (!Number.isFinite(y) || y <= minNotchY || y >= maxNotchY) continue;
+		const prev = validNotches[validNotches.length - 1];
+		if (prev === undefined || y - prev >= nr * 2 + 4) {
+			validNotches.push(y);
+		}
+	}
+	const canNotchRight = !rightPts && validNotches.length > 0;
+	const canNotchLeft = !leftPts && validNotches.length > 0;
 
 	const drawEdge = (pts: Point[] | null, start: Point, end: Point) =>
 		pts
@@ -271,10 +290,15 @@ export function outline(width: number, height: number, seed: number, frame: numb
 
 	if (roundTR) path += `Q${xy(j([w, 0]))} ${xy(trAfter)}`;
 	else if (edges.has('top') && edges.has('right')) path += `L${xy(trAfter)}`;
-	if (canNotchRight && typeof ny === 'number') {
-		const topN: Point = [w, ny - nr];
-		const botN: Point = [w, ny + nr];
-		path += traceEdge(trAfter, topN) + `A${nr} ${nr} 0 0 0 ${xy(botN)}` + traceEdge(botN, brBefore);
+	if (canNotchRight) {
+		let cur = trAfter;
+		for (const ny of validNotches) {
+			const topN: Point = [w, ny - nr];
+			const botN: Point = [w, ny + nr];
+			path += traceEdge(cur, topN) + `A${nr} ${nr} 0 0 0 ${xy(botN)}`;
+			cur = botN;
+		}
+		path += traceEdge(cur, brBefore);
 	} else {
 		path += drawEdge(rightPts, trAfter, brBefore);
 	}
@@ -285,10 +309,16 @@ export function outline(width: number, height: number, seed: number, frame: numb
 
 	if (roundBL) path += `Q${xy(j([0, h]))} ${xy(blAfter)}`;
 	else if (edges.has('bottom') && edges.has('left')) path += `L${xy(blAfter)}`;
-	if (canNotchLeft && typeof ny === 'number') {
-		const botN: Point = [0, ny + nr];
-		const topN: Point = [0, ny - nr];
-		path += traceEdge(blAfter, botN) + `A${nr} ${nr} 0 0 0 ${xy(topN)}` + traceEdge(topN, tlBefore);
+	if (canNotchLeft) {
+		let cur = blAfter;
+		for (let i = validNotches.length - 1; i >= 0; i--) {
+			const ny = validNotches[i];
+			const botN: Point = [0, ny + nr];
+			const topN: Point = [0, ny - nr];
+			path += traceEdge(cur, botN) + `A${nr} ${nr} 0 0 0 ${xy(topN)}`;
+			cur = topN;
+		}
+		path += traceEdge(cur, tlBefore);
 	} else {
 		path += drawEdge(leftPts, blAfter, tlBefore);
 	}

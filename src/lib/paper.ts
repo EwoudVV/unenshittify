@@ -4,6 +4,8 @@
 // wraps toroidally with integer-winding folds, and provides exact field evaluation
 // so embedded stickers warp and inherit the exact creases and grain beneath them.
 
+import { renderCrumpledPaperGpu } from './paperGpu.ts';
+
 function mulberry32(seed: number) {
 	let s = seed | 0;
 	return () => {
@@ -14,12 +16,19 @@ function mulberry32(seed: number) {
 	};
 }
 
-function makePeriodicNoise(seed: number, gx: number, gy: number) {
+interface PeriodicNoise {
+	(nx: number, ny: number): number;
+	g: Float32Array;
+	gx: number;
+	gy: number;
+}
+
+function makePeriodicNoise(seed: number, gx: number, gy: number): PeriodicNoise {
 	const rng = mulberry32(seed);
 	const g = new Float32Array(gx * gy);
 	for (let i = 0; i < g.length; i++) g[i] = rng() * 2 - 1;
 
-	return (nx: number, ny: number): number => {
+	const fn = ((nx: number, ny: number): number => {
 		const fx = (((nx % 1) + 1) % 1) * gx;
 		const fy = (((ny % 1) + 1) % 1) * gy;
 		const ix0 = Math.floor(fx) % gx;
@@ -38,7 +47,32 @@ function makePeriodicNoise(seed: number, gx: number, gy: number) {
 		const a = v00 + (v10 - v00) * ux;
 		const b = v01 + (v11 - v01) * ux;
 		return a + (b - a) * uy;
-	};
+	}) as PeriodicNoise;
+	fn.g = g;
+	fn.gx = gx;
+	fn.gy = gy;
+	return fn;
+}
+
+interface AxisLookup {
+	i0: Uint16Array;
+	i1: Uint16Array;
+	u: Float32Array;
+}
+
+function buildAxisLookup(len: number, gridSize: number): AxisLookup {
+	const i0 = new Uint16Array(len);
+	const i1 = new Uint16Array(len);
+	const u = new Float32Array(len);
+	for (let k = 0; k < len; k++) {
+		const f = (k / len) * gridSize;
+		const base = Math.floor(f);
+		const t = f - base;
+		i0[k] = base % gridSize;
+		i1[k] = (base + 1) % gridSize;
+		u[k] = t * t * t * (t * (t * 6 - 15) + 10);
+	}
+	return { i0, i1, u };
 }
 
 interface TorusFold {
@@ -52,7 +86,7 @@ interface TorusFold {
 	bevel: number;
 	amp: number;
 	flip: number;
-	env: (nx: number, ny: number) => number;
+	env: PeriodicNoise;
 }
 
 const WINDINGS: readonly [number, number][] = [
@@ -98,11 +132,22 @@ function smoothstep01(t: number): number {
 	return c * c * (3 - 2 * c);
 }
 
+interface PaperSample {
+	foldVal: number;
+	grainBase: number;
+	dx: number;
+	dy: number;
+}
+
 interface PaperEvaluator {
-	evalSample: (
-		nx: number,
-		ny: number
-	) => { foldVal: number; grainBase: number; dx: number; dy: number };
+	warpCoarseX: PeriodicNoise;
+	warpCoarseY: PeriodicNoise;
+	warpMidX: PeriodicNoise;
+	warpMidY: PeriodicNoise;
+	toothCoarse: PeriodicNoise;
+	toothFiber: PeriodicNoise;
+	folds: TorusFold[];
+	evalInto: (nx: number, ny: number, needDisplacement: boolean, out: PaperSample) => void;
 }
 
 const evaluators = new Map<string, PaperEvaluator>();
@@ -124,19 +169,27 @@ function getEvaluator(seed: number, aspect: number): PaperEvaluator {
 	const ly = -0.73;
 
 	ev = {
-		evalSample(nx: number, ny: number) {
+		warpCoarseX,
+		warpCoarseY,
+		warpMidX,
+		warpMidY,
+		toothCoarse,
+		toothFiber,
+		folds,
+		evalInto(nx: number, ny: number, needDisplacement: boolean, out: PaperSample) {
 			const wx = warpCoarseX(nx, ny);
 			const wy = warpCoarseY(nx, ny);
 			const u = nx + wx * 0.052 + warpMidX(nx, ny) * 0.01;
 			const v = ny + wy * 0.044 + warpMidY(nx, ny) * 0.008;
 
 			let foldVal = 0;
-			let dx = wx * 0.35;
-			let dy = wy * 0.35;
+			let dx = needDisplacement ? wx * 0.35 : 0;
+			let dy = needDisplacement ? wy * 0.35 : 0;
 
 			for (let k = 0; k < folds.length; k++) {
 				const f = folds[k];
-				const phase = (((f.kx * u + f.ky * v + f.offset) % 1) + 1) % 1;
+				let phase = f.kx * u + f.ky * v + f.offset;
+				phase -= Math.floor(phase);
 				const sd = (phase >= 0.5 ? phase - 1 : phase) * f.scale;
 				const absD = Math.abs(sd);
 				if (absD > 0.24) continue;
@@ -152,20 +205,45 @@ function getEvaluator(seed: number, aspect: number): PaperEvaluator {
 				const slope = (eBevel - eSharp) * lit * 0.9;
 				foldVal += (ridge + slope) * f.amp * strength;
 
-				// Continuous 3D fold ridge height + slope foreshortening (strictly continuous at sd=0,
-				// so stickers arch smoothly over creases without ever shearing or slicing).
-				const hRidge = eBevel * f.flip * f.amp * strength;
-				const pinch = sd * eBevel * f.flip * f.amp * strength * 14;
-				dx += -0.45 * hRidge * 3.2 - f.normX * pinch;
-				dy += -0.82 * hRidge * 3.2 - f.normY * pinch;
+				if (needDisplacement) {
+					// Continuous 3D fold ridge height + slope foreshortening (strictly continuous at sd=0,
+					// so stickers arch smoothly over creases without ever shearing or slicing).
+					const hRidge = eBevel * f.flip * f.amp * strength;
+					const pinch = sd * eBevel * f.flip * f.amp * strength * 14;
+					dx += -0.45 * hRidge * 3.2 - f.normX * pinch;
+					dy += -0.82 * hRidge * 3.2 - f.normY * pinch;
+				}
 			}
 
-			const grainBase = toothCoarse(nx, ny) * 0.032 + toothFiber(nx, ny) * 0.034;
-			return { foldVal, grainBase, dx, dy };
+			out.foldVal = foldVal;
+			out.grainBase = toothCoarse(nx, ny) * 0.032 + toothFiber(nx, ny) * 0.034;
+			out.dx = dx;
+			out.dy = dy;
 		}
 	};
 	evaluators.set(key, ev);
 	return ev;
+}
+
+function sampleRowGrid(
+	g: Float32Array,
+	gx: number,
+	iy0: number,
+	iy1: number,
+	uy: number,
+	ax: AxisLookup,
+	x: number
+): number {
+	const r0 = iy0 * gx;
+	const r1 = iy1 * gx;
+	const ix0 = ax.i0[x];
+	const ix1 = ax.i1[x];
+	const ux = ax.u[x];
+	const v00 = g[r0 + ix0];
+	const v01 = g[r1 + ix0];
+	const a = v00 + (g[r0 + ix1] - v00) * ux;
+	const b = v01 + (g[r1 + ix1] - v01) * ux;
+	return a + (b - a) * uy;
 }
 
 /**
@@ -173,18 +251,89 @@ function getEvaluator(seed: number, aspect: number): PaperEvaluator {
  * gentle folds (toroidally seamless across edges, zero background whitewash).
  */
 export function buildCrumpledPaperPixels(w: number, h: number, seed = 707): Uint8ClampedArray {
-	const rng = mulberry32(seed);
 	const ev = getEvaluator(seed, w / h);
+	const { warpCoarseX, warpCoarseY, warpMidX, warpMidY, toothCoarse, toothFiber, folds } = ev;
 
+	// Precompute periodic grid lookups once per axis instead of repeating modulo/floor per pixel.
+	const axEnv = buildAxisLookup(w, 3);
+	const ayEnv = buildAxisLookup(h, 4);
+	const axCoarse = buildAxisLookup(w, 4);
+	const ayCoarse = buildAxisLookup(h, 5);
+	const axMid = buildAxisLookup(w, 12);
+	const ayMid = buildAxisLookup(h, 15);
+	const axToothC = buildAxisLookup(w, 48);
+	const axToothF = buildAxisLookup(w, 96);
+	const ayTooth = buildAxisLookup(h, 60);
+
+	const invW = 1 / w;
+	const invH = 1 / h;
+	const lx = -0.68;
+	const ly = -0.73;
+	const nFolds = folds.length;
+
+	let rngState = seed | 0;
 	const rgba = new Uint8ClampedArray(w * h * 4);
-	for (let y = 0; y < h; y++) {
-		const ny = y / h;
-		const row = y * w;
-		for (let x = 0; x < w; x++) {
-			const nx = x / w;
-			const { foldVal, grainBase } = ev.evalSample(nx, ny);
-			const signed = foldVal + grainBase + (rng() - 0.5) * 0.145;
 
+	for (let y = 0; y < h; y++) {
+		const ny = y * invH;
+		const row = y * w;
+		const cy0 = ayCoarse.i0[y];
+		const cy1 = ayCoarse.i1[y];
+		const cuy = ayCoarse.u[y];
+		const my0 = ayMid.i0[y];
+		const my1 = ayMid.i1[y];
+		const muy = ayMid.u[y];
+		const ty0 = ayTooth.i0[y];
+		const ty1 = ayTooth.i1[y];
+		const tuy = ayTooth.u[y];
+		const ey0 = ayEnv.i0[y];
+		const ey1 = ayEnv.i1[y];
+		const euy = ayEnv.u[y];
+
+		for (let x = 0; x < w; x++) {
+			const nx = x * invW;
+			const wx = sampleRowGrid(warpCoarseX.g, 4, cy0, cy1, cuy, axCoarse, x);
+			const wy = sampleRowGrid(warpCoarseY.g, 4, cy0, cy1, cuy, axCoarse, x);
+			const mx = sampleRowGrid(warpMidX.g, 12, my0, my1, muy, axMid, x);
+			const my = sampleRowGrid(warpMidY.g, 12, my0, my1, muy, axMid, x);
+			const u = nx + wx * 0.052 + mx * 0.01;
+			const v = ny + wy * 0.044 + my * 0.008;
+
+			let foldVal = 0;
+			for (let k = 0; k < nFolds; k++) {
+				const f = folds[k];
+				let phase = f.kx * u + f.ky * v + f.offset;
+				phase -= Math.floor(phase);
+				const sd = (phase >= 0.5 ? phase - 1 : phase) * f.scale;
+				const absD = sd < 0 ? -sd : sd;
+				if (absD > 0.24) continue;
+
+				const envRaw = sampleRowGrid(f.env.g, 3, ey0, ey1, euy, axEnv, x);
+				let t = (envRaw + 0.35) * 1.15;
+				if (t <= 0) continue;
+				if (t > 1) t = 1;
+				const strength = t * t * (3 - 2 * t);
+				if (strength <= 0.01) continue;
+
+				const eSharp = Math.exp(-absD * f.sharpness);
+				const eBevel = Math.exp(-absD * f.bevel);
+				const ridge = eSharp * 0.58 * f.flip;
+				const signD = sd >= 0 ? 1 : -1;
+				const lit = (f.normX * lx + f.normY * ly) * signD * f.flip;
+				const slope = (eBevel - eSharp) * lit * 0.9;
+				foldVal += (ridge + slope) * f.amp * strength;
+			}
+
+			const grainBase =
+				sampleRowGrid(toothCoarse.g, 48, ty0, ty1, tuy, axToothC, x) * 0.032 +
+				sampleRowGrid(toothFiber.g, 96, ty0, ty1, tuy, axToothF, x) * 0.034;
+
+			rngState = (rngState + 0x6d2b79f5) | 0;
+			let rt = Math.imul(rngState ^ (rngState >>> 15), 1 | rngState);
+			rt = (rt + Math.imul(rt ^ (rt >>> 7), 61 | rt)) ^ rt;
+			const rand = ((rt ^ (rt >>> 14)) >>> 0) / 4294967296;
+
+			const signed = foldVal + grainBase + (rand - 0.5) * 0.145;
 			const p = (row + x) * 4;
 			if (signed >= 0) {
 				const a = Math.min(44, Math.round(signed * 140));
@@ -250,7 +399,8 @@ function renderToDataUrl(w: number, h: number, pixels: Uint8ClampedArray): strin
 	canvas.height = h;
 	const ctx = canvas.getContext('2d');
 	if (!ctx) return '';
-	const img = new ImageData(new Uint8ClampedArray(pixels), w, h);
+	const img = ctx.createImageData(w, h);
+	img.data.set(pixels);
 	ctx.putImageData(img, 0, 0);
 	// Lossless PNG preserves delicate low-alpha paper hairlines without WebP blockiness.
 	return canvas.toDataURL('image/png');
@@ -304,6 +454,7 @@ export function bakePaperSticker(img: HTMLImageElement, opts: StickerBakeOpts): 
 	const src = sctx.getImageData(0, 0, bw, bh).data;
 	const dst = new Uint8ClampedArray(bw * bh * 4);
 	const ev = getEvaluator(seed, 0.8);
+	const sample: PaperSample = { foldVal: 0, grainBase: 0, dx: 0, dy: 0 };
 	const rng = mulberry32(seed + Math.round(u0 * 997 + v0 * 499));
 	const fiberA = makePeriodicNoise(seed + 811, 140, 90);
 	const fiberB = makePeriodicNoise(seed + 823, 90, 140);
@@ -314,7 +465,8 @@ export function bakePaperSticker(img: HTMLImageElement, opts: StickerBakeOpts): 
 		const row = y * bw;
 		for (let x = 0; x < bw; x++) {
 			const nx = u0 + (x / bw) * uSpan;
-			const { foldVal, grainBase, dx, dy } = ev.evalSample(nx, ny);
+			ev.evalInto(nx, ny, true, sample);
+			const { foldVal, grainBase, dx, dy } = sample;
 
 			// Displace sampling coordinates along local fold normal so sticker bends over creases.
 			const sx = x - dx * warpScale;
@@ -393,17 +545,20 @@ export function getCrumpledPaperUrl(seed = 707, w = 640, h = 800): string {
 	const key = `crumple:${seed}:${w}x${h}`;
 	let url = cache.get(key);
 	if (!url) {
-		url = renderToDataUrl(w, h, buildCrumpledPaperPixels(w, h, seed));
+		const ev = getEvaluator(seed, w / h);
+		url =
+			renderCrumpledPaperGpu(w, h, seed, ev) ||
+			renderToDataUrl(w, h, buildCrumpledPaperPixels(w, h, seed));
 		if (url) cache.set(key, url);
 	}
 	return url;
 }
 
-/** Picks a lighter mobile tile (384x480) on narrow screens so phones don't compute 512k px synchronously. */
+/** Picks a compact tile matching the 4:5 CSS display aspect so initial paint stays fast on phones and desktop. */
 export function getResponsiveCrumpledPaperUrl(seed = 707): string {
 	if (typeof window === 'undefined') return '';
 	const mobile = window.matchMedia('(max-width: 860px)').matches;
-	return mobile ? getCrumpledPaperUrl(seed, 384, 480) : getCrumpledPaperUrl(seed, 640, 800);
+	return mobile ? getCrumpledPaperUrl(seed, 192, 240) : getCrumpledPaperUrl(seed, 320, 400);
 }
 
 /** Browser-only cached data URL for seamless fine cotton grain. */

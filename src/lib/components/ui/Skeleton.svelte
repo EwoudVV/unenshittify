@@ -175,15 +175,21 @@
 	});
 </script>
 
-{#snippet skeletonMarkup(extraClass: string)}
+{#snippet skeletonMarkup(extraClass: string, decorative: boolean)}
+	{@const statusRole = !decorative && loading ? 'status' : undefined}
+	{@const busy = !decorative && loading ? true : undefined}
+	{@const live = !decorative && loading ? 'polite' : undefined}
 	{#if variant === 'card'}
 		<div
 			class="ui-skel-card {animated ? 'is-anim' : ''} {extraClass}"
 			style:width={width || undefined}
-			aria-busy="true"
-			aria-label="Loading content"
+			role={statusRole}
+			aria-live={live}
+			aria-busy={busy}
+			aria-label={!decorative && loading ? 'Loading content' : undefined}
+			aria-hidden={decorative || !loading ? 'true' : undefined}
 		>
-			<div class="ui-skel-row">
+			<div class="ui-skel-row" aria-hidden="true">
 				<span class="ui-skel-block ui-skel-avatar" style:--delay="0ms"></span>
 				<div class="ui-skel-col">
 					<span class="ui-skel-block ui-skel-title" style:--delay="70ms"></span>
@@ -195,8 +201,9 @@
 				style:min-height={height || '72px'}
 				style:height={height || undefined}
 				style:--delay="180ms"
+				aria-hidden="true"
 			></span>
-			<div class="ui-skel-foot">
+			<div class="ui-skel-foot" aria-hidden="true">
 				<span class="ui-skel-block ui-skel-pill" style:--delay="240ms"></span>
 				<span class="ui-skel-block ui-skel-pill is-short" style:--delay="300ms"></span>
 			</div>
@@ -206,8 +213,11 @@
 			class="ui-skel-block ui-skel-avatar {animated ? 'is-anim' : ''} {extraClass}"
 			style:width={width || undefined}
 			style:height={height || width || undefined}
-			aria-busy="true"
-			aria-label="Loading avatar"
+			role={statusRole}
+			aria-live={live}
+			aria-busy={busy}
+			aria-label={!decorative && loading ? 'Loading avatar' : undefined}
+			aria-hidden={decorative || !loading ? 'true' : undefined}
 		></span>
 	{:else if variant === 'rect'}
 		<div
@@ -215,15 +225,21 @@
 			style:width={width || '100%'}
 			style:min-height={height || '88px'}
 			style:height={height || undefined}
-			aria-busy="true"
-			aria-label="Loading block"
+			role={statusRole}
+			aria-live={live}
+			aria-busy={busy}
+			aria-label={!decorative && loading ? 'Loading block' : undefined}
+			aria-hidden={decorative || !loading ? 'true' : undefined}
 		></div>
 	{:else}
 		<div
 			class="ui-skel-lines {animated ? 'is-anim' : ''} {extraClass}"
 			style:width={width || '100%'}
-			aria-busy="true"
-			aria-label="Loading lines"
+			role={statusRole}
+			aria-live={live}
+			aria-busy={busy}
+			aria-label={!decorative && loading ? 'Loading lines' : undefined}
+			aria-hidden={decorative || !loading ? 'true' : undefined}
 		>
 			{#each Array.from({ length: safeLines }, (_, i) => i) as idx (idx)}
 				<span
@@ -231,6 +247,7 @@
 					style:width={idx === safeLines - 1 && safeLines > 1 ? '64%' : '100%'}
 					style:height={height || undefined}
 					style:--delay="{idx * 90}ms"
+					aria-hidden="true"
 				></span>
 			{/each}
 		</div>
@@ -251,11 +268,15 @@
 		style:--ui-skel-reveal-ms="{safeRevealMs}ms"
 		aria-busy={loading}
 	>
+		{#if loading}
+			<span class="ui-sr-only" role="status" aria-live="polite">Loading content</span>
+		{/if}
 		<div
 			class="ui-skel-content"
 			bind:clientWidth={contentW}
 			bind:clientHeight={contentH}
 			aria-hidden={loading ? 'true' : undefined}
+			inert={loading || undefined}
 		>
 			{@render children()}
 		</div>
@@ -267,7 +288,7 @@
 				bind:clientHeight={skelH}
 				aria-hidden="true"
 			>
-				{@render skeletonMarkup('')}
+				{@render skeletonMarkup('', true)}
 			</div>
 		{/if}
 
@@ -276,7 +297,7 @@
 		{/if}
 	</div>
 {:else}
-	{@render skeletonMarkup(className)}
+	{@render skeletonMarkup(className, false)}
 {/if}
 
 <style>
@@ -543,5 +564,36 @@
 		.ui-skel-morph-border {
 			display: none;
 		}
+	}
+
+	:global([data-ui-motion='reduced']) .ui-skel-lines.is-anim .ui-skel-block::after,
+	:global([data-ui-motion='reduced']) .ui-skel-card.is-anim .ui-skel-block::after,
+	:global([data-ui-motion='reduced']) .ui-skel-block.is-anim::after {
+		animation: none;
+		transform: none;
+		opacity: 0.25;
+	}
+	:global([data-ui-motion='reduced']) .ui-skel-stage.is-animate-box {
+		transition: none;
+	}
+	:global([data-ui-motion='reduced']) .ui-skel-stage.is-revealing .ui-skel-content {
+		animation: none;
+		clip-path: none;
+	}
+	:global([data-ui-motion='reduced']) .ui-skel-stage.is-revealing .ui-skel-overlay,
+	:global([data-ui-motion='reduced']) .ui-skel-morph-border {
+		display: none;
+	}
+
+	.ui-sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
 	}
 </style>
