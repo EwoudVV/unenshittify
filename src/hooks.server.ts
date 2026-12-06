@@ -1,14 +1,44 @@
 import { building } from '$app/env';
 import { DATABASE_URL } from '$app/env/private';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
-import { startSweeping } from '#lib/server/invite.ts';
-import { seedInitialTeamMembers } from '#lib/server/prisma.ts';
+import { startEmojiSync, stopEmojiSync } from '#lib/server/emojis.ts';
+import { startSweeping, stopSweeping } from '#lib/server/invite.ts';
+import { disconnectPrisma, seedInitialTeamMembers } from '#lib/server/prisma.ts';
 import { importLegacyRsvpsIfPresent } from '#lib/server/rsvps.ts';
-import { startSlackSocketModeIfConfigured } from '#lib/server/tickets/runtime.ts';
+import {
+	startSlackSocketModeIfConfigured,
+	stopSlackSocketMode
+} from '#lib/server/tickets/runtime.ts';
+
+// on a restart, systemd sends SIGTERM. adapter-bun then stops taking requests and emits
+// 'sveltekit:shutdown', but the slack socket and the database connection would keep the
+// process alive until systemd kills it. so close them and exit.
+// `vite dev` never emits this event, and the flag keeps reloads from adding more listeners
+function exitCleanlyOnShutdown() {
+	const global = globalThis as { shutdownHooked?: boolean };
+	if (global.shutdownHooked) return;
+	global.shutdownHooked = true;
+
+	process.once('sveltekit:shutdown', async (reason: string) => {
+		// if closing something hangs, go anyway
+		setTimeout(() => process.exit(0), 5000).unref();
+		stopSweeping();
+		stopEmojiSync();
+		await Promise.allSettled([stopSlackSocketMode(), disconnectPrisma()]);
+		console.log(`shut down cleanly (${reason})`);
+		process.exit(0);
+	});
+}
+
+// Eagerly begin Cachet emoji sync as soon as the server hooks module loads (idempotent).
+if (!building) {
+	startEmojiSync();
+}
 
 // runs once when the server starts
 export const init: ServerInit = async () => {
 	if (building) return;
+	exitCleanlyOnShutdown();
 
 	if (DATABASE_URL ?? process.env.DATABASE_URL) {
 		// separate steps, so one failing doesn't skip the others
@@ -29,6 +59,8 @@ export const init: ServerInit = async () => {
 	} else {
 		console.warn('DATABASE_URL is not set; skipping RSVP sweep and DB seed.');
 	}
+
+	startEmojiSync();
 
 	// not awaited: socket mode keeps retrying while slack is unreachable, and the site
 	// shouldn't wait for that. it catches and logs its own errors

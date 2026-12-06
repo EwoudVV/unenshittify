@@ -7,10 +7,12 @@ import {
 	SLACK_BOT_TOKEN,
 	SLACK_HELP_CHANNEL_ID,
 	SLACK_SIGNING_SECRET,
+	SLACK_STAFF_CHANNEL_ID,
 	SLACK_TICKETS_CHANNEL_ID,
 	SLACK_WORKSPACE_URL
 } from '$app/env/private';
 import { PrismaRoleStore, type RoleStore } from '../roles.ts';
+import { StaffChannel, StaffRoleStore, slackChannelMembers } from '../staff.ts';
 import {
 	ACTION_IDS,
 	containsBroadcastMention,
@@ -40,6 +42,7 @@ const globalForSlack = globalThis as typeof globalThis & {
 	slackWebClient?: WebClient;
 	slackBoltApp?: App;
 	slackSocketStarted?: boolean;
+	staffChannel?: StaffChannel;
 };
 
 export function getSlackWebClient(): WebClient {
@@ -49,10 +52,26 @@ export function getSlackWebClient(): WebClient {
 	return globalForSlack.slackWebClient;
 }
 
+/** everyone in the staff channel, kept for a few minutes and shared by every staff check */
+function getStaffChannel(): StaffChannel {
+	if (!globalForSlack.staffChannel) {
+		globalForSlack.staffChannel = new StaffChannel(
+			SLACK_STAFF_CHANNEL_ID,
+			slackChannelMembers(SLACK_BOT_TOKEN)
+		);
+	}
+	return globalForSlack.staffChannel;
+}
+
+/** who counts as staff: team_members, plus everyone in the staff channel */
+export function getStaffRoles(): RoleStore {
+	return new StaffRoleStore(new PrismaRoleStore(), getStaffChannel());
+}
+
 export function getTicketService(): TicketService {
 	return new TicketService(
 		new PrismaTicketStore(),
-		new PrismaRoleStore(),
+		getStaffRoles(),
 		getSlackWebClient() as unknown as SlackApiClient,
 		{
 			ticketsChannelId: SLACK_TICKETS_CHANNEL_ID ?? '',
@@ -99,7 +118,7 @@ export async function handleSlackMessageEvent(
 
 	// Allow support/admin staff to post clean announcements (e.g. starting with 📌 or [no-ticket]) without spawning a ticket
 	if (startsWithStaffSkipPrefix(msg.text)) {
-		const roles = deps.roles ?? new PrismaRoleStore();
+		const roles = deps.roles ?? getStaffRoles();
 		if (await roles.hasSupportAccess(msg.user)) {
 			return false;
 		}
@@ -247,8 +266,18 @@ export async function startSlackSocketModeIfConfigured(): Promise<void> {
 		await app.start();
 		globalForSlack.slackBoltApp = app;
 		console.log('Wipey Slack bot connected via Socket Mode');
+		// look the staff channel up once now, so a missing scope or invite shows in the log right away
+		void getStaffChannel().warm();
 	} catch (error) {
 		globalForSlack.slackSocketStarted = false;
 		console.error('Failed to start Slack Socket Mode:', error);
 	}
+}
+
+/** closes the socket mode connection, so the process can exit when the site shuts down */
+export async function stopSlackSocketMode(): Promise<void> {
+	const app = globalForSlack.slackBoltApp;
+	globalForSlack.slackBoltApp = undefined;
+	globalForSlack.slackSocketStarted = false;
+	await app?.stop();
 }

@@ -39,6 +39,10 @@ export const variables = defineEnvVars({
 		description: 'private #unenshittify-tickets channel id where open ticket cards are posted',
 		schema: optional
 	},
+	SLACK_STAFF_CHANNEL_ID: {
+		description: 'private team channel. everyone in it counts as support staff for wipey',
+		schema: (value) => optional(value) ?? 'C0CLYDJGRB8'
+	},
 	SLACK_WORKSPACE_URL: {
 		description: 'base slack workspace url used to build thread links',
 		schema: (value) => (optional(value) ?? 'https://hackclub.slack.com').replace(/\/+$/, '')
@@ -49,7 +53,7 @@ export const variables = defineEnvVars({
 	},
 	DOCS_URL: {
 		description: 'docs url linked inside the help-channel confirmation message',
-		schema: (value) => optional(value) ?? 'https://unenshittify.duck.hackclub.app'
+		schema: (value) => optional(value) ?? 'https://unenshittify.duck.hackclub.app/docs'
 	},
 	RSVP_DATA_DIR: {
 		description: 'optional folder containing legacy rsvps.json to import into postgres',

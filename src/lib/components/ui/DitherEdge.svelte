@@ -1,0 +1,226 @@
+<script lang="ts">
+	import { paperTexture } from '#lib/paper.ts';
+
+	interface Props {
+		side?: 'bottom' | 'top' | 'left' | 'right';
+		tone?: 'auto' | 'accent' | 'ink' | 'muted';
+		color?: string;
+		midColor?: string;
+		bgColor?: string;
+		cellSize?: number;
+		rows?: number;
+		seed?: number;
+		paper?: boolean;
+		class?: string;
+	}
+
+	let {
+		side = 'bottom',
+		tone = 'auto',
+		color = '',
+		midColor = '',
+		bgColor = '',
+		cellSize = 5,
+		rows = 22,
+		seed = 77,
+		paper = false,
+		class: className = ''
+	}: Props = $props();
+
+	const patId = $props.id();
+	const COLS = 160;
+	const PAD = 20;
+
+	const cell = $derived(Math.min(10, Math.max(3, Math.round(cellSize))));
+	const rowCount = $derived(Math.min(36, Math.max(6, Math.round(rows))));
+	const W = $derived(COLS * cell);
+	const H = $derived(rowCount * cell);
+	const isVertical = $derived(side === 'left' || side === 'right');
+
+	function mulberry32(s0: number) {
+		let s = s0 | 0;
+		return () => {
+			s = (s + 0x6d2b79f5) | 0;
+			let t = Math.imul(s ^ (s >>> 15), 1 | s);
+			t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+			return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+		};
+	}
+
+	const rects = $derived.by(() => {
+		const rng = mulberry32(Math.round(seed) || 1);
+		const p1 = rng() * Math.PI * 2;
+		const p2 = rng() * Math.PI * 2;
+		const p3 = rng() * Math.PI * 2;
+		const grid: number[][] = Array.from({ length: rowCount }, () => new Array(COLS).fill(0));
+
+		for (let r = 0; r < rowCount; r++) {
+			const base = r / (rowCount - 1);
+			for (let c = 0; c < COLS; c++) {
+				const a = (2 * Math.PI * c) / COLS;
+				const rawWave =
+					0.45 * Math.sin(a + p1) +
+					0.3 * Math.sin(2 * a + p2) +
+					0.17 * Math.sin(3 * a + p3) +
+					0.08 * Math.sin(5 * a + p1 * 0.7);
+				const center = 0.5 + 0.14 * rawWave;
+				const noise = (rng() - 0.5) * 0.28;
+				let val = Math.max(0, Math.min(1, 0.5 + (base - center) / 0.56 + noise));
+				if (r === 0) val = rng() < 0.08 ? 0.15 : 0;
+				if (r === rowCount - 1) val = 1;
+				grid[r][c] = val;
+			}
+		}
+
+		const levels = [0, 1 / 3, 2 / 3, 1];
+		const tones = ['', 'var(--d1)', 'var(--d2)', 'var(--d3)'];
+		const out: { x: number; y: number; fill: string }[] = [];
+
+		for (let r = 0; r < rowCount; r++) {
+			for (let c = 0; c < COLS; c++) {
+				const old = Math.max(0, Math.min(1, grid[r][c]));
+				let lvl = 0;
+				if (r === rowCount - 1) {
+					lvl = 3;
+				} else {
+					let best = Infinity;
+					for (let k = 0; k < 4; k++) {
+						const diff = Math.abs(old - levels[k]);
+						if (diff < best) {
+							best = diff;
+							lvl = k;
+						}
+					}
+				}
+				if (lvl > 0) out.push({ x: c * cell, y: r * cell, fill: tones[lvl] });
+				const err = old - levels[lvl];
+				grid[r][(c + 1) % COLS] += (err * 7) / 16;
+				if (r + 1 < rowCount) {
+					grid[r + 1][(c - 1 + COLS) % COLS] += (err * 3) / 16;
+					grid[r + 1][c] += (err * 5) / 16;
+					grid[r + 1][(c + 1) % COLS] += (err * 1) / 16;
+				}
+			}
+		}
+		return out;
+	});
+
+	const patTransform = $derived(
+		side === 'top'
+			? `translate(0, ${H + PAD}) scale(1, -1)`
+			: side === 'left'
+				? `translate(${H + PAD}, 0) rotate(90)`
+				: side === 'right'
+					? `translate(${-PAD}, 0) rotate(90) scale(1, -1)`
+					: `translate(0, ${-PAD})`
+	);
+</script>
+
+<div
+	class="ui-dither-edge ui-dither-side-{side} ui-dither-tone-{tone} {className}"
+	class:is-vertical={isVertical}
+	style:--d-custom={color || undefined}
+	style:--d-mid-custom={midColor || undefined}
+	style:--d-bg-custom={bgColor || undefined}
+	style:--d-band="{H}px"
+	aria-hidden="true"
+>
+	<svg
+		class="ui-dither-svg"
+		width={isVertical ? H : '100%'}
+		height={isVertical ? '100%' : H}
+		shape-rendering="crispEdges"
+	>
+		<defs>
+			<!-- 20px vertical buffer above & below prevents fractional-DPR tile wrapping seams -->
+			<pattern
+				id={patId}
+				width={W}
+				height={H + PAD * 2}
+				patternUnits="userSpaceOnUse"
+				patternTransform={patTransform}
+			>
+				{#if bgColor !== 'transparent'}
+					<rect x="0" y="0" width={W} height={PAD} fill="var(--d-base)" />
+				{/if}
+				{#each rects as p (p.x + ':' + p.y)}
+					<rect x={p.x} y={p.y + PAD} width={cell} height={cell} fill={p.fill} />
+				{/each}
+				<rect x="0" y={H + PAD} width={W} height={PAD} fill="var(--d3)" />
+			</pattern>
+		</defs>
+		{#if bgColor !== 'transparent'}
+			<rect width="100%" height="100%" fill="var(--d-base)" />
+		{/if}
+		<rect width="100%" height="100%" fill="url(#{patId})" />
+	</svg>
+	{#if paper}
+		<canvas
+			class="ui-dither-paper"
+			use:paperTexture={{ seed: 707, tileWidth: 480, tileHeight: 600, centered: true }}
+			aria-hidden="true"
+		></canvas>
+	{/if}
+</div>
+
+<style>
+	.ui-dither-edge {
+		--d-base: var(--d-bg-custom, var(--ui-bg, #fff5ed));
+		--d-deep: var(--d-custom, var(--ui-border, #2b0f54));
+		--d-accent: var(--d-mid-custom, color-mix(in srgb, var(--d-deep) 52%, var(--d-base)));
+		--d1: color-mix(in srgb, var(--d-accent) 36%, var(--d-base));
+		--d2: var(--d-accent);
+		--d3: var(--d-deep);
+		position: relative;
+		display: block;
+		width: 100%;
+		height: var(--d-band, 110px);
+		margin: -1px 0;
+		line-height: 0;
+		pointer-events: none;
+		user-select: none;
+		overflow: hidden;
+		flex: none;
+	}
+
+	.ui-dither-edge.is-vertical {
+		width: var(--d-band, 110px);
+		height: auto;
+		min-height: 200px;
+		margin: 0 -1px;
+	}
+
+	.ui-dither-tone-accent {
+		--d-accent: var(--d-mid-custom, var(--ui-accent, #ffbfea));
+	}
+
+	.ui-dither-tone-ink {
+		--d-deep: var(--d-custom, var(--ui-ink, #2b0f54));
+		--d-accent: var(--d-mid-custom, color-mix(in srgb, var(--d-deep) 44%, var(--d-base)));
+	}
+
+	.ui-dither-tone-muted {
+		--d-deep: var(--d-custom, var(--ui-muted, #6b4718));
+		--d-accent: var(--d-mid-custom, color-mix(in srgb, var(--d-deep) 45%, var(--d-base)));
+	}
+
+	.ui-dither-svg {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+
+	.ui-dither-paper {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		display: block;
+		pointer-events: none;
+		opacity: 0.92;
+	}
+
+	:global([data-ui-mode='dark']) .ui-dither-paper {
+		opacity: 0.55;
+	}
+</style>

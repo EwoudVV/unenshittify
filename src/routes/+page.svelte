@@ -72,7 +72,7 @@
 		<p class="kicker">a hack club ysws</p>
 		<p class="lede">
 			apps and gadgets keep getting worse on purpose. build an open source version that doesn't, and
-			get screws for every hour you put in.
+			get rolls for every hour you put in.
 		</p>
 		<RsvpForm where="top" answer={form} />
 	</section>
@@ -133,11 +133,11 @@
 			<li>
 				<span class="num"><Wobble radius={99} />3</span>
 				<p>
-					ship it. after a review, your hours turn into screws, and screws turn into parts and
-					prizes.
+					ship it. after a review, your hours turn into rolls, and rolls turn into parts and prizes.
 				</p>
 			</li>
 		</ol>
+		<p class="more">the full rules are in <a href="/docs">the docs</a>.</p>
 	</section>
 
 	<hr />
@@ -152,6 +152,7 @@
 				</div>
 			{/each}
 		</dl>
+		<p class="more">more answers in <a href="/docs#faq">the docs</a>.</p>
 	</section>
 
 	<hr />
@@ -164,6 +165,7 @@
 </main>
 
 <footer>
+	<p><a href="/docs">read the docs</a></p>
 	<p>mascot by httperry. fonts: pirkkala by otto ojala, pixellari by zacchary dempsey-plante.</p>
 	<p>no trackers, no cookies, no popups.</p>
 </footer>
@@ -337,6 +339,11 @@
 
 	.steps p {
 		padding-top: 12px;
+	}
+
+	/* "the full rules are in the docs" under a section */
+	.more {
+		margin-top: 32px;
 	}
 
 	/* faq */

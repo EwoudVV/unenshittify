@@ -18,6 +18,7 @@ oauth_config:
       - channels:join
       - channels:write.invites
       - channels:history
+      - groups:read
       - chat:write
       - reactions:write
 settings:

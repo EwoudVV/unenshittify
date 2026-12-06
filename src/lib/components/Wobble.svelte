@@ -5,20 +5,25 @@
 	--fill for the inside, --line for how thick the line is.
 -->
 <script lang="ts">
-	import { outline } from '#lib/wobble.ts';
+	import { outline, type TornEdge } from '#lib/wobble.ts';
 
 	interface Props {
 		/** how round the corners are, in px. a big number makes a blob */
 		radius?: number;
 		/** how far the line wobbles, in px */
 		jitter?: number;
-		/** how tall a torn bottom edge is, in px */
+		/** how tall a torn edge is, in px */
 		tear?: number;
+		/** which edges are torn when tear > 0 */
+		tearEdges?: readonly TornEdge[];
+		/** deterministic seed for outline & tear teeth */
+		seed?: number;
 	}
-	let { radius = 10, jitter = 1.5, tear = 0 }: Props = $props();
+	let { radius = 10, jitter = 1.5, tear = 0, tearEdges, seed }: Props = $props();
 
 	// so two outlines never wobble the same way
-	const seed = Math.floor(Math.random() * 2 ** 31);
+	const fallbackSeed = Math.floor(Math.random() * 2 ** 31);
+	const effectiveSeed = $derived(seed ?? fallbackSeed);
 	// room around the box for the line and the wobble
 	const pad = 8;
 
@@ -26,7 +31,9 @@
 	let height = $state(0);
 	const frames = $derived(
 		width && height
-			? [0, 1, 2].map((frame) => outline(width, height, seed, frame, { radius, jitter, tear }))
+			? [0, 1, 2].map((frame) =>
+					outline(width, height, effectiveSeed, frame, { radius, jitter, tear, tearEdges })
+				)
 			: []
 	);
 </script>
@@ -46,7 +53,7 @@
 			viewBox="{-pad} {-pad} {width + pad * 2} {height + pad * 2}"
 		>
 			{#each frames as d, i (i)}
-				<path {d} style:animation-delay="{i / 10}s" />
+				<path {d} style:animation-delay="calc(var(--frame) * {i})" />
 			{/each}
 		</svg>
 	{/if}
@@ -54,15 +61,18 @@
 
 <style>
 	.wobble {
+		/* how long each of the 3 frames shows. the boil takes 3 of these */
+		--frame: 0.12s;
 		position: absolute;
-		inset: 0;
+		inset: var(--wobble-inset, 0px);
 		z-index: -1;
 		pointer-events: none;
 		/* until the outline is drawn (or with javascript off): a plain box in the same colors */
 		border-radius: 10px;
 		background: linear-gradient(var(--fill), var(--fill)) top / 100% calc(100% - var(--tear))
 			no-repeat;
-		box-shadow: inset 0 0 0 var(--line, 3px) var(--color-ink);
+		box-shadow: inset 0 0 0 var(--line, 3px)
+			var(--wobble-stroke, var(--ui-border, var(--color-ink)));
 	}
 
 	.drawn {
@@ -79,12 +89,12 @@
 
 	path {
 		fill: var(--fill, none);
-		stroke: var(--color-ink);
+		stroke: var(--wobble-stroke, var(--ui-border, var(--color-ink)));
 		stroke-width: var(--line, 3px);
 		stroke-linejoin: round;
-		/* the 3 frames take turns, 0.1s each, same as the mascot */
+		/* the 3 frames take turns, a little slower than the mascot's 0.1s so it feels calmer */
 		visibility: hidden;
-		animation: boil 0.3s steps(1, end) infinite;
+		animation: boil calc(var(--frame) * 3) steps(1, end) infinite;
 	}
 
 	@keyframes boil {
@@ -104,5 +114,13 @@
 		path:first-child {
 			visibility: visible;
 		}
+	}
+
+	:global([data-ui-motion='reduced']) path {
+		animation: none;
+	}
+
+	:global([data-ui-motion='reduced']) path:first-child {
+		visibility: visible;
 	}
 </style>

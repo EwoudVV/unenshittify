@@ -11,6 +11,8 @@ to set it up:
 3. put it in `/etc/unenshittify.env` as `SLACK_APP_TOKEN=xapp-...`, next to `SLACK_BOT_TOKEN`, `SLACK_HELP_CHANNEL_ID` and `SLACK_TICKETS_CHANNEL_ID`. socket mode only starts when `SLACK_APP_TOKEN`, `SLACK_BOT_TOKEN` and `SLACK_HELP_CHANNEL_ID` are all set.
 4. add wipey to #unenshittify-help and #unenshittify-tickets, then `systemctl restart unenshittify`.
 
+team access: everyone in #unenshittify-bts counts as staff (they can resolve and reopen tickets), so invite wipey to #unenshittify-bts too. it needs the `groups:read` scope to see who's in there. `INITIAL_STAFF_IDS` and the members api below are the manual fallback.
+
 the site doesn't wait for slack when it starts. if slack can't be reached, the bot keeps retrying in the background (see `journalctl -u unenshittify`).
 
 ## backend api
@@ -25,15 +27,15 @@ COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -czf - build package.json b
   ssh duck@hackclub.app 'cd /opt/unenshittify && rm -rf build && tar --no-same-owner -xzf - &&
     /opt/bun/bin/bun install --production --frozen-lockfile &&
     /opt/bun/bin/bun x prisma generate &&
-    (set -a; . /etc/unenshittify.env; set +a; /opt/bun/bin/bun x prisma db push) &&
+    (set -a; . /etc/unenshittify.env; set +a; /opt/bun/bin/bun x prisma db push && psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/audit-immutability.sql) &&
     systemctl restart unenshittify'
 ```
 
-it runs as root on the vm, so /opt/unenshittify stays root-owned and world-readable. the service only reads it; only /var/lib/unenshittify belongs to the `unenshittify` user. `prisma db push` gets `DATABASE_URL` from /etc/unenshittify.env.
+it runs as root on the vm, so /opt/unenshittify stays root-owned and world-readable. the service only reads it; only /var/lib/unenshittify belongs to the `unenshittify` user. `prisma db push` and `audit-immutability.sql` get `DATABASE_URL` from /etc/unenshittify.env.
 
 ## deploying on orchard
 
-[orchard](https://docs.orchard.hackclub.com) is hack club's hosting. it builds the `Dockerfile` from github and runs the site on port 3000. every start runs `prisma db push` before the site comes up, so schema changes ship with a normal deploy. if a change would lose data, the push refuses and the new version doesn't start (the reason is in the app's logs).
+[orchard](https://docs.orchard.hackclub.com) is hack club's hosting. it builds the `Dockerfile` from github and runs the site on port 3000. every start runs `prisma db push` and then `prisma/audit-immutability.sql` (the triggers that keep `audit_events` and `rolls_ledger` append-only) before the site comes up, so schema changes ship with a normal deploy. if a change would lose data, the push refuses and the new version doesn't start (the reason is in the app's logs).
 
 when you make the app:
 
@@ -46,6 +48,7 @@ secret variables. mark them secret, so nobody can read them back and orchard kee
 - `DATABASE_URL`: choose "use a resource" and pick the orchard postgres database. the connection string stays secret that way.
 - `SLACK_BOT_TOKEN` and `SLACK_APP_TOKEN`: wipey's tokens (see "wipey, the slack bot").
 - `BACKEND_API_KEY`: see "backend api".
+- `UI_DEV_PASSWORD`: the password for the ui kit at /ui. without it /ui is a 404.
 
 plain variables:
 
@@ -58,7 +61,7 @@ not needed on orchard:
 
 - `RSVP_DATA_DIR`: it only points at the old rsvps.json import, and there's no such file on orchard.
 - `SLACK_SIGNING_SECRET`: socket mode doesn't use it.
-- `SLACK_CHANNEL_ID` and `SLACK_WORKSPACE_URL`: the defaults (#unenshittify and hack club's slack) are right.
+- `SLACK_CHANNEL_ID`, `SLACK_STAFF_CHANNEL_ID` and `SLACK_WORKSPACE_URL`: the defaults (#unenshittify, #unenshittify-bts and hack club's slack) are right.
 - `HOST` and `PORT`: the dockerfile sets them.
 
 the domain: add `unenshittify.hackclub.com` under network → domains, then add this record to `hackclub.com.yaml` in [hackclub/dns](https://github.com/hackclub/dns). it's the proxied cname hq uses for orchard apps:

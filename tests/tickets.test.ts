@@ -229,11 +229,8 @@ describe('merged unenshittify tickets + multi-role team permissions', () => {
 		// #unenshittify-tickets card has only Mark Resolved (no Claim)
 		const ticketsBlocks = buildTicketsChannelBlocks(ticket, 'https://hackclub.slack.com');
 		const actions = ticketsBlocks.find((b) => b.type === 'actions') as
-			| { elements: Array<{ action_id: string }> }
-			| undefined;
-		expect(actions?.elements.map((e) => e.action_id)).toEqual([
-			ACTION_IDS.TICKETS_CHANNEL_RESOLVE
-		]);
+			{ elements: Array<{ action_id: string }> } | undefined;
+		expect(actions?.elements.map((e) => e.action_id)).toEqual([ACTION_IDS.TICKETS_CHANNEL_RESOLVE]);
 
 		expect(await service.canActOnTicket(ticket, 'U_CREATOR')).toBe(true);
 		expect(await service.canActOnTicket(ticket, 'U_HYBRID')).toBe(true);

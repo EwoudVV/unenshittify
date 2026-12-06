@@ -1,0 +1,319 @@
+/* markdown prose styles. global so the server-rendered fallback on /ui looks the same
+   before the lazy Markdown.svelte chunk loads (everything is under .md-prose) */
+
+.md-prose {
+	color: var(--ui-ink, #2b0f54);
+	font-family: var(--ui-font, inherit);
+	line-height: 1.6;
+	overflow-wrap: break-word;
+}
+
+.md-prose > :first-child {
+	margin-top: 0;
+}
+
+.md-prose > :last-child {
+	margin-bottom: 0;
+}
+
+.md-prose h1,
+.md-prose h2,
+.md-prose h3,
+.md-prose h4,
+.md-prose h5,
+.md-prose h6 {
+	font-family: var(--ui-font-heading, inherit);
+	line-height: 1.25;
+	margin: 1.2em 0 0.5em;
+	color: var(--ui-ink, #2b0f54);
+}
+
+.md-prose h1 {
+	font-size: 1.55rem;
+	padding-bottom: 0.3em;
+	border-bottom: 2px solid var(--ui-border-soft, #d5c6bd);
+}
+
+.md-prose h2 {
+	font-size: 1.28rem;
+	padding-bottom: 0.25em;
+	border-bottom: 1.5px dashed var(--ui-border-soft, #d5c6bd);
+}
+
+.md-prose h3 {
+	font-size: 1.08rem;
+}
+
+.md-prose h4 {
+	font-size: 0.96rem;
+}
+
+.md-prose h5 {
+	font-size: 0.88rem;
+	letter-spacing: 0.02em;
+}
+
+.md-prose h6 {
+	font-size: 0.8rem;
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+	color: var(--ui-muted, #6b4718);
+}
+
+.md-prose hr {
+	border: 0;
+	border-top: 2px dashed var(--ui-border-soft, #d5c6bd);
+	margin: 1.25em 0;
+}
+
+.md-prose p,
+.md-prose ul,
+.md-prose ol,
+.md-prose blockquote,
+.md-prose pre,
+.md-prose table {
+	margin: 0.65em 0;
+}
+
+.md-prose ul,
+.md-prose ol {
+	padding-left: 1.45em;
+}
+
+.md-prose ul {
+	list-style-type: disc;
+}
+
+.md-prose ul ul {
+	list-style-type: circle;
+	margin: 0.25em 0;
+}
+
+.md-prose ul ul ul {
+	list-style-type: square;
+}
+
+.md-prose ol {
+	list-style-type: decimal;
+}
+
+.md-prose ol ol,
+.md-prose ul ol,
+.md-prose ol ul {
+	margin: 0.25em 0;
+}
+
+.md-prose li + li {
+	margin-top: 0.22em;
+}
+
+.md-prose li:has(> input[type='checkbox']) {
+	list-style: none;
+	margin-left: -1.1em;
+}
+
+.md-prose li > input[type='checkbox'] {
+	accent-color: var(--ui-accent, #ffbfea);
+	margin-right: 0.45em;
+	vertical-align: -0.1em;
+}
+
+.md-prose a {
+	color: var(--ui-link, #2b0f54);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+.md-prose del {
+	opacity: 0.68;
+	text-decoration-thickness: 1.5px;
+}
+
+.md-prose code {
+	font-family: var(--ui-font-mono, monospace);
+	font-size: 0.88em;
+	padding: 0.12em 0.35em;
+	border-radius: 5px;
+	background: var(--ui-surface-muted, #f1e6dc);
+}
+
+.md-prose pre {
+	padding: 12px 14px;
+	border-radius: 8px;
+	border: 1.5px solid var(--ui-border-soft, #d5c6bd);
+	background: var(--ui-surface-muted, #f1e6dc);
+	overflow-x: auto;
+}
+
+.md-prose pre code {
+	padding: 0;
+	background: transparent;
+	font-size: 0.86rem;
+	line-height: 1.55;
+}
+
+.md-prose .md-code {
+	margin: 0.75em 0;
+	border-radius: var(--ui-radius, 10px);
+	border: var(--ui-border-width, 2px) solid var(--ui-border, #2b0f54);
+	background: var(--ui-surface, #ffffff);
+	color: var(--ui-ink, #2b0f54);
+	overflow: hidden;
+	contain: layout style;
+}
+
+.md-prose .md-code pre.shiki {
+	margin: 0;
+	padding: 14px 16px;
+	border: 0;
+	border-radius: 0;
+	background: transparent !important;
+	overflow-x: auto;
+}
+
+[data-ui-mode='dark'] .md-prose pre.shiki,
+[data-ui-mode='dark'] .md-prose pre.shiki span,
+.dark .md-prose pre.shiki,
+.dark .md-prose pre.shiki span {
+	color: var(--shiki-dark) !important;
+}
+
+.md-prose .md-code-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 5px 10px 5px 12px;
+	border-top: 1.5px dashed var(--ui-border-soft, #d5c6bd);
+	background: color-mix(in srgb, var(--ui-surface-muted, #f1e6dc) 55%, var(--ui-surface, #fff));
+	font-family: var(--ui-font-mono, monospace);
+	font-size: 0.75rem;
+	color: var(--ui-muted, #6b4718);
+}
+
+.md-prose .md-code-lang {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+	font-weight: 700;
+	color: var(--ui-ink, #2b0f54);
+}
+
+.md-prose .md-lang-logo {
+	flex: none;
+	display: block;
+	border-radius: 4.5px;
+	overflow: hidden;
+}
+
+.md-prose .md-code-copy {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border-radius: var(--ui-radius-sm, 7px);
+	border: 1.5px solid transparent;
+	background: transparent;
+	color: var(--ui-muted, #6b4718);
+	cursor: pointer;
+	transition:
+		background-color 0.14s ease,
+		border-color 0.14s ease,
+		color 0.14s ease;
+}
+
+.md-prose .md-code-copy:hover {
+	background: color-mix(in srgb, var(--ui-surface-muted, #f1e6dc) 80%, transparent);
+	border-color: var(--ui-border-soft, #d5c6bd);
+	color: var(--ui-ink, #2b0f54);
+}
+
+.md-prose .md-code-copy:focus-visible {
+	outline: 2px dashed var(--ui-ring, #2b0f54);
+	outline-offset: 2px;
+}
+
+.md-prose .md-code-copy[data-copied='true'] {
+	background: var(--ui-success-bg, color-mix(in srgb, #1b873f 14%, transparent));
+	border-color: var(--ui-success, #1b873f);
+	color: var(--ui-success, #1b873f);
+}
+
+.md-prose blockquote {
+	padding: 0.45em 0.9em;
+	border-left: 3px solid var(--ui-accent, #ffbfea);
+	border-radius: 0 8px 8px 0;
+	background: color-mix(in srgb, var(--ui-surface-muted, #f1e6dc) 45%, transparent);
+	color: var(--ui-muted, #6b4718);
+}
+
+.md-prose blockquote > :first-child {
+	margin-top: 0;
+}
+
+.md-prose blockquote > :last-child {
+	margin-bottom: 0;
+}
+
+.md-prose table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.92em;
+}
+
+.md-prose th,
+.md-prose td {
+	padding: 7px 11px;
+	border: 1.5px solid var(--ui-border-soft, #d5c6bd);
+}
+
+.md-prose th:not([align]),
+.md-prose td:not([align]) {
+	text-align: left;
+}
+
+.md-prose th {
+	background: var(--ui-surface-muted, #f1e6dc);
+	font-weight: 700;
+}
+
+.md-prose tbody tr:nth-child(even) {
+	background: color-mix(in srgb, var(--ui-surface-muted, #f1e6dc) 38%, transparent);
+}
+
+.md-prose img:not(.md-emoji) {
+	max-width: 100%;
+	height: auto;
+	border-radius: 8px;
+	border: 1.5px solid var(--ui-border-soft, #d5c6bd);
+}
+
+.md-prose .md-math-inline {
+	display: inline-block;
+	max-width: 100%;
+	max-height: 12em;
+	vertical-align: baseline;
+	overflow: hidden;
+	contain: layout paint;
+}
+
+.md-prose .md-math-display {
+	position: relative;
+	margin: 0.85em 0;
+	overflow-x: auto;
+	overflow-y: hidden;
+	contain: layout paint;
+	padding: 2px 0;
+}
+
+.md-prose .md-emoji {
+	display: inline-block;
+	width: 1.25em;
+	height: 1.25em;
+	vertical-align: -0.24em;
+	object-fit: contain;
+}
