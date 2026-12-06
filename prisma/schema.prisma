@@ -152,6 +152,7 @@ model User {
   githubUsername     String?   @map("github_username")
   verificationStatus String?   @map("verification_status")
   yswsEligible       Boolean   @default(false) @map("ysws_eligible")
+  hackatimeId        String?   @unique @map("hackatime_id")
   birthday           DateTime?
   addressLine1       String?   @map("address_line_1")
   addressLine2       String?   @map("address_line_2")

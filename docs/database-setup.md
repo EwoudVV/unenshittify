@@ -43,8 +43,8 @@ _(In production, also revoke `UPDATE`, `DELETE`, and `TRUNCATE` on `audit_events
 
 Stores maker accounts authenticated via Hack Club Auth (`hcaId`) and shipping PII:
 
-- **Identity & Auth:** `id`, `hcaId` (`unique`), `email` (`indexed`), `firstName`, `lastName`, `slackId` (`unique`), `slackUsername`, `githubUsername`, `verificationStatus`, `yswsEligible` _(user Hackatime OAuth/ID fields are intentionally deferred until Hackatime integration details are finalized with the POC)_
-- **Shipping / Sensitive PII:** `birthday` _(restricted — **not** visible to `reviewer` or `fulfillment`)_, `addressLine1`, `addressLine2`, `city`, `stateProvince`, `country`, `zipCode`
+- **Identity & Auth:** `id`, `hcaId` (`unique`), `email` (`indexed`), `firstName`, `lastName`, `slackId` (`unique`), `slackUsername`, `githubUsername`, `verificationStatus`, `yswsEligible`, `hackatimeId` (`unique`, nullable — only the id, which the Unified hours justification needs; no Hackatime tokens are stored)
+- **Shipping / Sensitive PII** _(only `fulfillment` and `admin` can see these, not `reviewer`)_: `birthday`, `addressLine1`, `addressLine2`, `city`, `stateProvince`, `country`, `zipCode`
 - **Timestamps:** `createdAt`, `updatedAt`
 
 ### 2. `projects` (`Project`), `ships` (`Ship`) & `payout` (`Payout`)
