@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { getCodeLangLogoSvg, getFileLogoSvg } from '#lib/codeHighlight.ts';
 	import { getResponsiveCrumpledPaperUrl } from '#lib/paper.ts';
-	import Icon, { type PixelIconName } from './Icon.svelte';
+	import LazyIcon from './LazyIcon.svelte';
+	import SvgIcon from './SvgIcon.svelte';
+	import { ICON_CHEVRON_RIGHT, ICON_FILE, ICON_FOLDER } from './builtin-icons.ts';
+	import type { PixelIconName } from './pixelarticons.ts';
 	import { firstEnabledIndex, lastEnabledIndex, nextEnabledIndex } from './a11y.ts';
 
 	export interface TreeNode {
@@ -222,7 +225,7 @@
 					{#if hasKids}
 						<span class="ui-tree-toggle" aria-hidden="true">
 							<span class="ui-tree-chev" class:is-open={open}>
-								<Icon name="chevron-right" size={14} />
+								<SvgIcon def={ICON_CHEVRON_RIGHT} size={14} />
 							</span>
 						</span>
 					{:else}
@@ -232,8 +235,10 @@
 					<span class="ui-tree-btn">
 						{#if langSvg}
 							<span class="ui-tree-lang-ico" aria-hidden="true">{@html langSvg}</span>
+						{:else if node.icon}
+							<LazyIcon name={node.icon} size={compact ? 14 : 15} />
 						{:else}
-							<Icon name={node.icon ?? (hasKids ? 'folder' : 'file')} size={compact ? 14 : 15} />
+							<SvgIcon def={hasKids ? ICON_FOLDER : ICON_FILE} size={compact ? 14 : 15} />
 						{/if}
 						<span class="ui-tree-label">{node.label}</span>
 						{#if node.badge}

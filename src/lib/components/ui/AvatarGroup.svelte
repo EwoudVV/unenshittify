@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Avatar from './Avatar.svelte';
-	import type { PixelIconName } from './Icon.svelte';
+	import type { PixelIconName } from './pixelarticons.ts';
 
 	export interface AvatarGroupItem {
 		name: string;

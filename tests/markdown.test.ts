@@ -218,4 +218,44 @@ describe('markdown + katex + slack emoji renderer', () => {
 		const csharpAfter = renderMarkdown(csMd);
 		expect(csharpAfter).toContain('#A31515'); // C# string literal color in Light+
 	});
+
+	it('blocks HTML-entity and control-char obfuscated javascript/vbscript URLs', () => {
+		const md = [
+			'[a](javascript&#58;alert(1))',
+			'[b](javascript&colon;alert(1))',
+			'[c](&#x6a;avascript:alert(1))',
+			'[d](java&#x09;script:alert(1))',
+			'[e](vbscript&#58;msgbox(1))',
+			'[ok](https://example.com/a&#58;b)'
+		].join(' ');
+
+		const html = renderMarkdown(md);
+		expect(html).not.toContain('javascript:');
+		expect(html).not.toContain('vbscript:');
+		expect(html).not.toContain('alert(1)');
+		expect(html).toContain('<p>a b c d e <a href="https://example.com/a&#58;b">ok</a></p>');
+	});
+
+	it('does not crash or leak Object.prototype properties for :constructor: / :__proto__: emojis', () => {
+		const md = ':constructor: :toString: :__proto__: :hasOwnProperty: :yay:';
+		const html = renderMarkdown(md, {
+			emojis: { yay: 'https://emoji.slack-edge.com/T0/yay/yay.gif' }
+		});
+
+		expect(html).toContain(':constructor:');
+		expect(html).toContain(':toString:');
+		expect(html).toContain('proto');
+		expect(html).toContain(':hasOwnProperty:');
+		expect(html).not.toContain('function Object');
+		expect(html).toContain('<img class="md-emoji"');
+	});
+
+	it('clamps oversized KaTeX rules using maxSize so huge dimensions cannot black out the page', () => {
+		const html = renderMarkdown('$\\rule{9999em}{9999em}$');
+		expect(html).toContain('katex');
+		expect(html).toContain('width="10em" height="10em"');
+		expect(html).toContain('border-right-width:10em;border-top-width:10em');
+		expect(html).not.toContain('width:9999em');
+		expect(html).not.toContain('width="9999em"');
+	});
 });

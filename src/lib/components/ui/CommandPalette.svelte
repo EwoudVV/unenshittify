@@ -1,5 +1,8 @@
 <script lang="ts">
-	import Icon, { type PixelIconName } from './Icon.svelte';
+	import LazyIcon from './LazyIcon.svelte';
+	import SvgIcon from './SvgIcon.svelte';
+	import { ICON_CLOSE, ICON_SEARCH } from './builtin-icons.ts';
+	import type { PixelIconName } from './pixelarticons.ts';
 	import { firstEnabledIndex, lastEnabledIndex, nextEnabledIndex } from './a11y.ts';
 	import { focusTrap } from './focusTrap.ts';
 
@@ -151,7 +154,7 @@
 			use:focusTrap
 		>
 			<div class="ui-cmd-search">
-				<Icon name="search" size={18} />
+				<SvgIcon def={ICON_SEARCH} size={18} />
 				<input
 					bind:this={inputEl}
 					type="text"
@@ -176,7 +179,7 @@
 						}}
 						aria-label="Clear search"
 					>
-						<Icon name="close" size={14} />
+						<SvgIcon def={ICON_CLOSE} size={14} />
 					</button>
 				{/if}
 			</div>
@@ -206,7 +209,7 @@
 								>
 									<span class="ui-cmd-left">
 										{#if item.icon}
-											<Icon name={item.icon} size={16} />
+											<LazyIcon name={item.icon} size={16} />
 										{/if}
 										<span>{item.label}</span>
 									</span>

@@ -1,5 +1,6 @@
 <script lang="ts">
-	import Icon, { type PixelIconName } from './Icon.svelte';
+	import LazyIcon from './LazyIcon.svelte';
+	import type { PixelIconName } from './pixelarticons.ts';
 	import { joinIds } from './a11y.ts';
 
 	interface Props {
@@ -172,11 +173,11 @@
 				onclick={(e) => handleClick(e, idx)}
 			>
 				<span class="ui-rate-base" aria-hidden="true">
-					<Icon name={icon} size={iconPx} />
+					<LazyIcon name={icon} size={iconPx} />
 				</span>
 				{#if fill !== 'empty'}
 					<span class="ui-rate-fill" class:is-half={fill === 'half'} aria-hidden="true">
-						<Icon name={icon} size={iconPx} />
+						<LazyIcon name={icon} size={iconPx} />
 					</span>
 				{/if}
 			</button>

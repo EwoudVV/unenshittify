@@ -2,7 +2,10 @@
 	import Wobble from '#lib/components/Wobble.svelte';
 	import { outline } from '#lib/wobble.ts';
 	import { tick, type Snippet } from 'svelte';
-	import Icon, { type PixelIconName } from './Icon.svelte';
+	import LazyIcon from './LazyIcon.svelte';
+	import SvgIcon from './SvgIcon.svelte';
+	import { ICON_CHEVRON_DOWN } from './builtin-icons.ts';
+	import type { PixelIconName } from './pixelarticons.ts';
 	import { firstEnabledIndex, lastEnabledIndex, nextEnabledIndex } from './a11y.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
@@ -208,7 +211,7 @@
 		{:else}
 			<span>{label}</span>
 			<span class="ui-menu-chev" aria-hidden="true">
-				<Icon name="chevron-down" size={15} />
+				<SvgIcon def={ICON_CHEVRON_DOWN} size={15} />
 			</span>
 		{/if}
 	</button>
@@ -255,7 +258,7 @@
 					>
 						<span class="ui-menu-left">
 							{#if item.icon}
-								<Icon name={item.icon} size={15} />
+								<LazyIcon name={item.icon} size={15} />
 							{/if}
 							<span>{item.label}</span>
 						</span>
@@ -281,7 +284,7 @@
 					>
 						<span class="ui-menu-left">
 							{#if item.icon}
-								<Icon name={item.icon} size={15} />
+								<LazyIcon name={item.icon} size={15} />
 							{/if}
 							<span>{item.label}</span>
 						</span>

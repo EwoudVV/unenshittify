@@ -1,5 +1,8 @@
 <script lang="ts">
-	import Icon, { type PixelIconName } from './Icon.svelte';
+	import LazyIcon from './LazyIcon.svelte';
+	import SvgIcon from './SvgIcon.svelte';
+	import { ICON_ARROW_RIGHT, ICON_CHEVRON_RIGHT } from './builtin-icons.ts';
+	import type { PixelIconName } from './pixelarticons.ts';
 
 	export interface BreadcrumbItem {
 		label: string;
@@ -35,7 +38,7 @@
 				{#if isLast}
 					<span class="ui-crumb-current" aria-current="page">
 						{#if item.icon}
-							<Icon name={item.icon} size={14} />
+							<LazyIcon name={item.icon} size={14} />
 						{/if}
 						<span>{item.label}</span>
 					</span>
@@ -51,14 +54,14 @@
 						}}
 					>
 						{#if item.icon}
-							<Icon name={item.icon} size={14} />
+							<LazyIcon name={item.icon} size={14} />
 						{/if}
 						<span>{item.label}</span>
 					</a>
 				{:else}
 					<button type="button" class="ui-crumb-link" onclick={() => onNavigate?.(item, i)}>
 						{#if item.icon}
-							<Icon name={item.icon} size={14} />
+							<LazyIcon name={item.icon} size={14} />
 						{/if}
 						<span>{item.label}</span>
 					</button>
@@ -69,9 +72,9 @@
 						{#if separator === 'slash'}
 							/
 						{:else if separator === 'arrow'}
-							<Icon name="arrow-right" size={14} />
+							<SvgIcon def={ICON_ARROW_RIGHT} size={14} />
 						{:else}
-							<Icon name="chevron-right" size={14} />
+							<SvgIcon def={ICON_CHEVRON_RIGHT} size={14} />
 						{/if}
 					</span>
 				{/if}

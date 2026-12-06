@@ -3,7 +3,8 @@
 	import { outline } from '#lib/wobble.ts';
 	import type { Snippet } from 'svelte';
 	import Button from './Button.svelte';
-	import Icon, { type PixelIconName } from './Icon.svelte';
+	import LazyIcon from './LazyIcon.svelte';
+	import type { PixelIconName } from './pixelarticons.ts';
 
 	interface Props {
 		icon?: PixelIconName;
@@ -91,7 +92,7 @@
 
 	<div class="ui-empty-inner">
 		<span class="ui-empty-badge" aria-hidden="true">
-			<Icon name={icon} size={32} />
+			<LazyIcon name={icon} size={32} />
 		</span>
 		{#if title}<h3 id={titleId} class="ui-empty-title">{title}</h3>{/if}
 		{#if description}<p id={descId} class="ui-empty-desc">{description}</p>{/if}

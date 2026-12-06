@@ -90,7 +90,6 @@ const PRECOMPILED_LOADERS: Record<string, LangLoader> = {
 	toml: () => import('@shikijs/langs-precompiled/toml'),
 	ini: () => import('@shikijs/langs-precompiled/ini'),
 	dotenv: () => import('@shikijs/langs-precompiled/dotenv'),
-	nginx: () => import('@shikijs/langs-precompiled/nginx'),
 	c: () => import('@shikijs/langs-precompiled/c'),
 	cpp: () => import('@shikijs/langs-precompiled/cpp'),
 	csharp: () => import('@shikijs/langs-precompiled/csharp'),

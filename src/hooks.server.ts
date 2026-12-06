@@ -1,6 +1,7 @@
 import { building } from '$app/env';
 import { DATABASE_URL } from '$app/env/private';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
+import { startEmojiSync, stopEmojiSync } from '#lib/server/emojis.ts';
 import { startSweeping, stopSweeping } from '#lib/server/invite.ts';
 import { disconnectPrisma, seedInitialTeamMembers } from '#lib/server/prisma.ts';
 import { importLegacyRsvpsIfPresent } from '#lib/server/rsvps.ts';
@@ -22,6 +23,7 @@ function exitCleanlyOnShutdown() {
 		// if closing something hangs, go anyway
 		setTimeout(() => process.exit(0), 5000).unref();
 		stopSweeping();
+		stopEmojiSync();
 		await Promise.allSettled([stopSlackSocketMode(), disconnectPrisma()]);
 		console.log(`shut down cleanly (${reason})`);
 		process.exit(0);
@@ -49,6 +51,7 @@ export const init: ServerInit = async () => {
 			console.error('Legacy RSVP import failed:', err);
 		}
 		startSweeping();
+		startEmojiSync();
 	} else {
 		console.warn('DATABASE_URL is not set; skipping RSVP sweep and DB seed.');
 	}
