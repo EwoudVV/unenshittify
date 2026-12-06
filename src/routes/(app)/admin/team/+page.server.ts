@@ -1,0 +1,167 @@
+import { Prisma, type Role } from '@prisma/client';
+import { error, fail } from '@sveltejs/kit';
+import { requireStaff } from '#lib/server/access.ts';
+import { logEvent } from '#lib/server/audit.ts';
+import { getPrisma } from '#lib/server/prisma.ts';
+import { PrismaRoleStore } from '#lib/server/roles.ts';
+import {
+	parseAddForm,
+	parseRemoveForm,
+	parseRolesForm,
+	sortRoles,
+	type TeamErrors,
+	type TeamValues
+} from '#lib/server/team.ts';
+import type { Actions, PageServerLoad } from './$types';
+
+const roleStore = new PrismaRoleStore();
+
+const NOT_ON_TEAM = 'theyre not on the team anymore';
+
+type TeamAction = 'roles' | 'add' | 'remove';
+
+/** a form that needs fixing. the page shows it on that persons row, or on the add form */
+function failed(
+	status: number,
+	action: TeamAction,
+	slackId: string,
+	errors: TeamErrors,
+	values?: TeamValues
+) {
+	return fail(status, { action, slackId, errors, values });
+}
+
+/** it worked. the page says so on that persons row, or under the add form */
+function done(action: TeamAction, slackId: string) {
+	return { action, slackId };
+}
+
+/** the admin doing this, by slack id. anyone else gets a 404 */
+async function adminSlackId(locals: App.Locals): Promise<string> {
+	const { user } = await requireStaff(locals, 'admin');
+	// roles are looked up by slack id, so an admin always has one
+	if (!user.slackId) error(404, 'Not found');
+	return user.slackId;
+}
+
+/** the audit event for a change here: whose roles, and what they were before and after */
+function logTeamEvent(
+	tx: Prisma.TransactionClient,
+	event: {
+		actor: string;
+		action: `team.${TeamAction}`;
+		slackId: string;
+		before: Role[];
+		after: Role[];
+	}
+) {
+	return logEvent(
+		{
+			actorType: 'staff',
+			actorId: event.actor,
+			domain: 'team',
+			action: event.action,
+			targetType: 'team_member',
+			targetId: event.slackId,
+			details: { before: event.before, after: event.after }
+		},
+		tx
+	);
+}
+
+export const load: PageServerLoad = async ({ locals }) => {
+	const me = await adminSlackId(locals);
+	const members = await roleStore.listMembers();
+	// names for whoever has logged in. only names, this page never loads addresses or birthdays
+	const users = await getPrisma().user.findMany({
+		where: { slackId: { in: members.map((member) => member.slackUserId) } },
+		select: { slackId: true, firstName: true, lastName: true }
+	});
+	const names = new Map(
+		users.map((user) => [user.slackId, `${user.firstName} ${user.lastName}`.trim()])
+	);
+
+	return {
+		me,
+		members: members
+			.map((member) => ({
+				slackId: member.slackUserId,
+				name: names.get(member.slackUserId) || null,
+				roles: sortRoles(member.roles)
+			}))
+			.sort((a, b) => (a.name ?? a.slackId).localeCompare(b.name ?? b.slackId))
+	};
+};
+
+export const actions: Actions = {
+	roles: async ({ locals, request }) => {
+		const actor = await adminSlackId(locals);
+		const parsed = parseRolesForm(await request.formData(), actor);
+		if (!parsed.ok) return failed(400, 'roles', parsed.values.slackId, parsed.errors);
+		const { slackId, roles } = parsed.data;
+
+		const found = await getPrisma().$transaction(async (tx) => {
+			const member = await tx.teamMember.findUnique({
+				where: { slackUserId: slackId },
+				select: { roles: true }
+			});
+			if (!member) return false;
+			const before = sortRoles(member.roles);
+			// the same roles again changes nothing, so theres nothing to log
+			if (before.join() === roles.join()) return true;
+			await tx.teamMember.update({ where: { slackUserId: slackId }, data: { roles } });
+			await logTeamEvent(tx, { actor, action: 'team.roles', slackId, before, after: roles });
+			return true;
+		});
+		if (!found) return failed(404, 'roles', slackId, { slackId: NOT_ON_TEAM });
+		return done('roles', slackId);
+	},
+
+	add: async ({ locals, request }) => {
+		const actor = await adminSlackId(locals);
+		const parsed = parseAddForm(await request.formData());
+		if (!parsed.ok) return failed(400, 'add', parsed.values.slackId, parsed.errors, parsed.values);
+		const { slackId, roles } = parsed.data;
+
+		try {
+			await getPrisma().$transaction(async (tx) => {
+				await tx.teamMember.create({ data: { slackUserId: slackId, roles } });
+				await logTeamEvent(tx, { actor, action: 'team.add', slackId, before: [], after: roles });
+			});
+		} catch (err) {
+			// P2002 is the unique slack id: theyre on the team already
+			if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+				const errors = { slackId: 'theyre already on the team, change their roles above' };
+				return failed(400, 'add', slackId, errors, { slackId, roles });
+			}
+			throw err;
+		}
+		return done('add', slackId);
+	},
+
+	remove: async ({ locals, request }) => {
+		const actor = await adminSlackId(locals);
+		const parsed = parseRemoveForm(await request.formData(), actor);
+		if (!parsed.ok) return failed(400, 'remove', parsed.values.slackId, parsed.errors);
+		const { slackId } = parsed.data;
+
+		const found = await getPrisma().$transaction(async (tx) => {
+			const member = await tx.teamMember.findUnique({
+				where: { slackUserId: slackId },
+				select: { roles: true }
+			});
+			if (!member) return false;
+			await tx.teamMember.delete({ where: { slackUserId: slackId } });
+			await logTeamEvent(tx, {
+				actor,
+				action: 'team.remove',
+				slackId,
+				before: sortRoles(member.roles),
+				after: []
+			});
+			return true;
+		});
+		if (!found) return failed(404, 'remove', slackId, { slackId: NOT_ON_TEAM });
+		return done('remove', slackId);
+	}
+};
