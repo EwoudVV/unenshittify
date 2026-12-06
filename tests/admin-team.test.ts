@@ -4,6 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/env/private', () => ({ DATABASE_URL: 'postgres://test', INITIAL_STAFF_IDS: '' }));
 vi.mock('../src/lib/server/prisma.ts', () => ({ getPrisma: () => db.client }));
+// slack names: none unless a test sets some, so the database names show
+const slack = vi.hoisted(() => ({
+	profiles: new Map<string, { name: string; avatar: string | null }>()
+}));
+vi.mock('../src/lib/server/slackProfiles.ts', () => ({
+	slackProfiles: async () => slack.profiles
+}));
 
 import {
 	parseAddForm,
@@ -265,11 +272,28 @@ describe('/admin/team', () => {
 		expect(data).toEqual({
 			me: ADMIN,
 			members: [
-				{ slackId: SAM, name: 'sam lee', roles: ['support'] },
-				{ slackId: ADMIN, name: null, roles: ['support', 'admin'] }
+				{ slackId: SAM, name: 'sam lee', avatar: null, roles: ['support'] },
+				{ slackId: ADMIN, name: null, avatar: null, roles: ['support', 'admin'] }
 			]
 		});
 		expect(Object.keys(db.userSelects[0]).sort()).toEqual(['firstName', 'lastName', 'slackId']);
+	});
+
+	it('uses slack names and pictures when slack has them, also for people who never logged in', async () => {
+		slack.profiles = new Map([
+			[ADMIN, { name: 'not so jolly duck', avatar: 'https://a.example/d.png' }]
+		]);
+		try {
+			const data = await load(event(ADMIN));
+			expect(data.members).toContainEqual({
+				slackId: ADMIN,
+				name: 'not so jolly duck',
+				avatar: 'https://a.example/d.png',
+				roles: ['support', 'admin']
+			});
+		} finally {
+			slack.profiles = new Map();
+		}
 	});
 
 	it('saves new roles and logs before and after with them', async () => {

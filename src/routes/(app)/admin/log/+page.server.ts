@@ -1,5 +1,6 @@
 import { requireStaff } from '#lib/server/access.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
+import { slackProfiles } from '#lib/server/slackProfiles.ts';
 import type { PageServerLoad } from './$types';
 
 const PER_PAGE = 50;
@@ -85,11 +86,15 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	]);
 	const byUserId = new Map(people.map((person) => [String(person.id), person.firstName]));
 	const bySlackId = new Map(people.map((person) => [person.slackId, person.firstName]));
+	// staff by their slack name, also people who never logged in to the site
+	const profiles = await slackProfiles(slackIds);
 	const projectNames = new Map(projects.map((project) => [project.id, project.name]));
 
 	function who(event: (typeof events)[number]): string {
 		if (event.actorType === 'user') return byUserId.get(event.actorId) || `user ${event.actorId}`;
-		if (event.actorType === 'staff') return bySlackId.get(event.actorId) || event.actorId;
+		if (event.actorType === 'staff') {
+			return profiles.get(event.actorId)?.name || bySlackId.get(event.actorId) || event.actorId;
+		}
 		return event.actorId;
 	}
 

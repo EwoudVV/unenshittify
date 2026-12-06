@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/env/private', () => ({ DATABASE_URL: 'postgres://test', INITIAL_STAFF_IDS: '' }));
 vi.mock('../src/lib/server/prisma.ts', () => ({ getPrisma: () => db.client }));
+// slack names: none here, so staff show by the name the site has for them
+vi.mock('../src/lib/server/slackProfiles.ts', () => ({ slackProfiles: async () => new Map() }));
 
 import { load } from '../src/routes/(app)/admin/log/+page.server.ts';
 

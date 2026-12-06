@@ -4,6 +4,7 @@ import { requireStaff } from '#lib/server/access.ts';
 import { logEvent } from '#lib/server/audit.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
 import { PrismaRoleStore } from '#lib/server/roles.ts';
+import { slackProfiles } from '#lib/server/slackProfiles.ts';
 import {
 	parseAddForm,
 	parseRemoveForm,
@@ -81,14 +82,21 @@ export const load: PageServerLoad = async ({ locals }) => {
 		users.map((user) => [user.slackId, `${user.firstName} ${user.lastName}`.trim()])
 	);
 
+	// slack names and pictures for everyone, also people who never logged in to the site
+	const profiles = await slackProfiles(members.map((member) => member.slackUserId));
+
 	return {
 		me,
 		members: members
-			.map((member) => ({
-				slackId: member.slackUserId,
-				name: names.get(member.slackUserId) || null,
-				roles: sortRoles(member.roles)
-			}))
+			.map((member) => {
+				const slack = profiles.get(member.slackUserId);
+				return {
+					slackId: member.slackUserId,
+					name: slack?.name || names.get(member.slackUserId) || null,
+					avatar: slack?.avatar ?? null,
+					roles: sortRoles(member.roles)
+				};
+			})
 			.sort((a, b) => (a.name ?? a.slackId).localeCompare(b.name ?? b.slackId))
 	};
 };

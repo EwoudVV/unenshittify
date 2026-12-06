@@ -70,6 +70,9 @@
 			<li>
 				<div class="who">
 					<p>
+						{#if member.avatar}
+							<img class="avatar" src={member.avatar} alt="" width="32" height="32" />
+						{/if}
 						<span class="name">{label}</span>
 						{#if member.name}<span class="id">{member.slackId}</span>{/if}
 						{#if you}<span class="tag">you</span>{/if}
@@ -231,6 +234,18 @@
 
 	.id {
 		color: var(--color-eyes);
+	}
+
+	/* their slack picture, in the same ink outline as everything else */
+	.avatar {
+		display: inline-block;
+		vertical-align: middle;
+		width: 32px;
+		height: 32px;
+		border: 2px solid var(--color-ink);
+		border-radius: 8px;
+		margin-right: 8px;
+		background: var(--color-perf);
 	}
 
 	.tag {
