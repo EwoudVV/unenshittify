@@ -33,7 +33,7 @@ a project has a name, software or hardware, what it replaces, what got worse (wi
 
 every time someone ships its a new ship on the same project. a ship has:
 
-- a demo. live link, release or video. for hardware photos or a video of it working
+- a demo that meets hq's rules for its type (docs section 5), so a video alone or "build it from source" doesnt count for software. for hardware photos or a video of it working
 - at least one screenshot. has to be an image, hq doesnt take gifs or videos
 - for software their hackatime project name(s). dont let them type their hours, we read them. only hours after launch count
 - for hardware their journal link, and if its the design review or the final ship. the design review also needs the bom total in $
