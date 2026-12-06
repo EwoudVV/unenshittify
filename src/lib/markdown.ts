@@ -1,3 +1,4 @@
+import DOMPurify from 'dompurify';
 import katex from 'katex';
 import { Marked, Renderer, type RendererObject, type Tokens } from 'marked';
 import {
@@ -32,20 +33,24 @@ interface ScanResult {
 interface RenderContext {
 	emojis: Readonly<Record<string, string>>;
 	allowHtml: boolean;
+	codeBlocks: string[];
 }
 
 const MAX_RENDER_CACHE = 128;
 const MAX_MATH_CACHE = 256;
 const MAX_SCAN_CACHE = 32;
+const KATEX_MAX_SIZE_EM = 10;
+const KATEX_MAX_EXPAND = 1000;
 
 const renderCache = new Map<string, string>();
 const mathCache = new Map<string, string>();
 const scanCache = new Map<string, ScanResult>();
 
 const SENTINEL_START = '\uE000M';
+const CODE_SENTINEL_START = '\uE000C';
 const SENTINEL_END = '\uE001';
 
-let activeCtx: RenderContext = { emojis: {}, allowHtml: false };
+let activeCtx: RenderContext = { emojis: {}, allowHtml: false, codeBlocks: [] };
 
 function setBoundedCache<V>(cache: Map<string, V>, key: string, value: V, max: number) {
 	if (cache.has(key)) cache.delete(key);
@@ -65,17 +70,80 @@ function escapeHtml(raw: string): string {
 		.replace(/'/g, '&#39;');
 }
 
+const NAMED_URL_ENTITIES: Record<string, string> = {
+	colon: ':',
+	tab: '\t',
+	newline: '\n',
+	amp: '&',
+	lt: '<',
+	gt: '>',
+	quot: '"',
+	apos: "'",
+	nbsp: ' '
+};
+
+function decodeHtmlEntities(raw: string): string {
+	let current = raw;
+	for (let pass = 0; pass < 2; pass++) {
+		const next = current
+			.replace(/&#x([0-9a-f]+);?/gi, (_m, hex: string) => {
+				const cp = Number.parseInt(hex, 16);
+				return Number.isFinite(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+			})
+			.replace(/&#([0-9]+);?/g, (_m, dec: string) => {
+				const cp = Number.parseInt(dec, 10);
+				return Number.isFinite(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+			})
+			.replace(/&([a-z]+);?/gi, (m, name: string) => {
+				const key = name.toLowerCase();
+				return Object.hasOwn(NAMED_URL_ENTITIES, key) ? NAMED_URL_ENTITIES[key] : m;
+			});
+		if (next === current) break;
+		current = next;
+	}
+	return current;
+}
+
 function isSafeUrl(href: string | null | undefined): boolean {
-	if (!href) return false;
-	const trimmed = href.trim();
-	if (!trimmed) return false;
-	if (trimmed.startsWith('#') || (trimmed.startsWith('/') && !trimmed.startsWith('//'))) {
+	if (!href || typeof href !== 'string') return false;
+	// Decode HTML character references and strip ASCII control chars/whitespace before
+	// checking the scheme, since browsers decode `javascript&#58;` / control chars on click.
+	const decoded = decodeHtmlEntities(href)
+		// eslint-disable-next-line no-control-regex
+		.replace(/[\u0000-\u0020\u007f]+/g, '')
+		.trim();
+	if (!decoded) return false;
+	if (decoded.startsWith('#')) return true;
+	if (decoded.startsWith('/') && !decoded.startsWith('//') && !decoded.startsWith('/\\')) {
 		return true;
 	}
-	const colon = trimmed.indexOf(':');
+	const colon = decoded.indexOf(':');
 	if (colon === -1) return true;
-	const proto = trimmed.slice(0, colon + 1).toLowerCase();
+	const proto = decoded.slice(0, colon + 1).toLowerCase();
 	return proto === 'http:' || proto === 'https:' || proto === 'mailto:';
+}
+
+function sanitizeMarkdownHtml(html: string, allowHtml: boolean): string {
+	if (DOMPurify.isSupported) {
+		return DOMPurify.sanitize(html, {
+			USE_PROFILES: { html: true },
+			FORBID_TAGS: ['style', 'iframe', 'object', 'embed', 'script', 'form', 'button']
+		});
+	}
+	// SSR / DOM-less fallback: when allowHtml is false, Marked raw HTML was already escaped
+	// and links/images were checked by isSafeUrl; if allowHtml is true, strip dangerous tags/attrs.
+	if (!allowHtml) return html;
+	return html
+		.replace(/<\s*(script|style|iframe|object|embed|form|button)\b[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, '')
+		.replace(/<\s*(script|style|iframe|object|embed|form|button)\b[^>]*\/?>/gi, '')
+		.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+		.replace(
+			/\s+(href|src|xlink:href|formaction|action)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi,
+			(match, _attr: string, dq?: string, sq?: string, uq?: string) => {
+				const val = dq ?? sq ?? uq ?? '';
+				return isSafeUrl(val) ? match : '';
+			}
+		);
 }
 
 function isBoundaryWordOrSlash(ch: string | undefined): boolean {
@@ -133,8 +201,8 @@ function injectSlackEmojis(escapedText: string, emojis: Readonly<Record<string, 
 		) {
 			const rawName = escapedText.slice(firstColon + 1, end);
 			const key = rawName.toLowerCase();
-			const url = emojis[key];
-			if (url && isSafeUrl(url)) {
+			const url = Object.hasOwn(emojis, key) ? emojis[key] : undefined;
+			if (typeof url === 'string' && isSafeUrl(url)) {
 				const safeUrl = escapeHtml(url);
 				const safeName = escapeHtml(rawName);
 				out +=
@@ -164,7 +232,10 @@ function renderKatexCached(tex: string, displayMode: boolean): string {
 			displayMode,
 			throwOnError: false,
 			strict: 'ignore',
-			output: 'htmlAndMathml'
+			output: 'htmlAndMathml',
+			maxSize: KATEX_MAX_SIZE_EM,
+			maxExpand: KATEX_MAX_EXPAND,
+			trust: false
 		});
 		rendered = displayMode
 			? `<div class="md-math-display">${html}</div>`
@@ -186,7 +257,7 @@ const rendererOverrides: RendererObject = {
 		const { html } = highlightCodeVsCode(clean, displayLang);
 		const safeLang = escapeHtml(displayLang);
 		const logoSvg = getCodeLangLogoSvg(displayLang);
-		return (
+		const card =
 			`<div class="md-code" data-lang="${safeLang}">` +
 			html +
 			`<div class="md-code-foot">` +
@@ -195,8 +266,10 @@ const rendererOverrides: RendererObject = {
 			`<svg class="md-code-ico" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${COPY_PATH}"/></svg>` +
 			`</button>` +
 			`</div>` +
-			`</div>\n`
-		);
+			`</div>\n`;
+		const id = activeCtx.codeBlocks.length;
+		activeCtx.codeBlocks.push(card);
+		return `${CODE_SENTINEL_START}${id}${SENTINEL_END}\n`;
 	},
 
 	html({ text }: Tokens.HTML | Tokens.Tag): string {
@@ -549,7 +622,9 @@ export function renderMarkdown(source: string, opts: RenderMarkdownOptions = {})
 	const scan = getScan(source);
 	const usedNames = scan.emojiNames;
 	const emojiSig =
-		usedNames.length === 0 ? '' : usedNames.map((n) => `${n}=${emojis[n] ?? ''}`).join('&');
+		usedNames.length === 0
+			? ''
+			: usedNames.map((n) => `${n}=${Object.hasOwn(emojis, n) ? (emojis[n] ?? '') : ''}`).join('&');
 	const cacheKey = `${allowHtml ? 1 : 0}:${breaks ? 1 : 0}:${emojiSig}\0${source}`;
 
 	const cached = renderCache.get(cacheKey);
@@ -557,7 +632,8 @@ export function renderMarkdown(source: string, opts: RenderMarkdownOptions = {})
 
 	const { protectedSource, math } = scan;
 	const prevCtx = activeCtx;
-	activeCtx = { emojis, allowHtml };
+	const codeBlocks: string[] = [];
+	activeCtx = { emojis, allowHtml, codeBlocks };
 
 	let html: string;
 	try {
@@ -565,6 +641,14 @@ export function renderMarkdown(source: string, opts: RenderMarkdownOptions = {})
 		html = parser.parse(protectedSource, { async: false });
 	} finally {
 		activeCtx = prevCtx;
+	}
+
+	html = sanitizeMarkdownHtml(html, allowHtml);
+
+	if (codeBlocks.length > 0) {
+		html = html.replace(/\uE000C(\d+)\uE001/g, (_whole, idxStr: string) => {
+			return codeBlocks[Number(idxStr)] ?? '';
+		});
 	}
 
 	if (math.length > 0) {

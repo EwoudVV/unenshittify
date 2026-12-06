@@ -50,7 +50,7 @@
 
 		let merged: Record<string, string> | null = null;
 		for (const name of referencedEmojis) {
-			if (emojis[name]) continue;
+			if (Object.hasOwn(emojis, name)) continue;
 			const cached = clientEmojiCache.get(name);
 			if (cached) {
 				merged ??= { ...emojis };
@@ -85,7 +85,7 @@
 
 		const missing: string[] = [];
 		for (const name of referencedEmojis) {
-			if (emojis[name]) continue;
+			if (Object.hasOwn(emojis, name)) continue;
 			if (!clientEmojiCache.has(name)) {
 				missing.push(name);
 			}
