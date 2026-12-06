@@ -108,9 +108,15 @@ If your project stores people’s data, they **should be able to easily export i
 
 **Ways to demo your project** (required):
 
-- A web app (live link)
-- An installable app or tool, like a release that people can download, or building from source code
-- A short demo video
+- **Web app**: a public link that stays up, not behind a login (or give a demo login)
+- **Desktop app**: a GitHub release with an installer or executable, or a release on an app store or package manager
+- **Command line tool**: a package (like on PyPI, crates.io or npm), or an executable in a release
+- **Browser extension**: published on the Chrome or Firefox store
+- **Mobile app**: a store or test release, or a signed APK with install steps (a video only if none of those work)
+- **Self hosted app**: a one command install, or a public demo
+- **Custom firmware**: a release with the firmware and how to flash it, plus a video of it working on the device
+
+**A demo video alone doesn’t count** for software, and neither does building from source. You can still add a video to show it off.
 
 If it needs a server, **host it on Nest** (free) <https://hackclub.app/>, so reviewers and other people can try it
 
@@ -156,7 +162,7 @@ Ship your project, get it reviewed within 3 days, and your approved hours turn i
 **To ship your project**, send in:
 
 - Your repo link
-- A demo: a live link, a release, a video, or photos of your hardware
+- A demo (see section 5), or photos or a video of your hardware
 - Your Hackatime project, or your journal for hardware
 - The AI checkbox (see section 2)
 
