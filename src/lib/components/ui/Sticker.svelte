@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Wobble from '#lib/components/Wobble.svelte';
-	import { getResponsiveCrumpledPaperUrl } from '#lib/paper.ts';
+	import { paperTexture } from '#lib/paper.ts';
 	import type { Snippet } from 'svelte';
 	import { findHackClubSticker } from './hackclub-stickers.ts';
 	import LazyIcon from './LazyIcon.svelte';
@@ -45,7 +45,6 @@
 		class: className = ''
 	}: Props = $props();
 
-	let paperUrl = $state('');
 	const wob = createWobbleState(() => wobble);
 
 	const catalogEntry = $derived(
@@ -55,11 +54,6 @@
 	const resolvedAlt = $derived(alt || catalogEntry?.name || 'Sticker');
 	const resolvedShiny = $derived(shiny ?? catalogEntry?.shiny ?? false);
 	const resolvedTape = $derived(tape ?? (resolvedSrc ? 'none' : 'top'));
-
-	$effect(() => {
-		if (!paper) return;
-		paperUrl = getResponsiveCrumpledPaperUrl(911);
-	});
 </script>
 
 {#if resolvedSrc}
@@ -96,12 +90,12 @@
 			<Wobble radius={8} jitter={wobble === 'interact' ? 0.95 : 0.7} />
 		{/if}
 
-		{#if paper && paperUrl}
-			<div
+		{#if paper}
+			<canvas
 				class="ui-sticker-paper"
-				style:background-image={`url("${paperUrl}")`}
+				use:paperTexture={{ seed: 911, tileWidth: 320, tileHeight: 400 }}
 				aria-hidden="true"
-			></div>
+			></canvas>
 		{/if}
 
 		{#if resolvedTape === 'top'}
@@ -258,9 +252,11 @@
 	.ui-sticker-paper[aria-hidden='true'] {
 		position: absolute;
 		inset: 0;
+		width: 100%;
+		height: 100%;
+		display: block;
 		z-index: 0;
 		border-radius: calc(var(--ui-radius-sm, 7px) - 2px);
-		background-size: 320px 400px;
 		opacity: 0.72;
 		pointer-events: none;
 	}

@@ -22,8 +22,8 @@
 	import DropdownMenu from '#ui/DropdownMenu.svelte';
 	import EmptyState from '#ui/EmptyState.svelte';
 	import FileInput from '#ui/FileInput.svelte';
-	import Icon from '#ui/Icon.svelte';
 	import Input from '#ui/Input.svelte';
+	import LazyIcon from '#ui/LazyIcon.svelte';
 	import NumberStepper from '#ui/NumberStepper.svelte';
 	import OtpInput from '#ui/OtpInput.svelte';
 	import Pagination from '#ui/Pagination.svelte';
@@ -51,15 +51,8 @@
 	import Tooltip from '#ui/Tooltip.svelte';
 	import TreeView from '#ui/TreeView.svelte';
 	import { HACKCLUB_STICKERS } from '#ui/hackclub-stickers.ts';
-	import {
-		PIXELART_ICON_NAMES,
-		getIconPack,
-		type PixelIconName,
-		type PixelIconPack
-	} from '#ui/pixelarticons.ts';
+	import type { PixelIconName, PixelIconPack } from '#ui/pixelarticons.ts';
 	import '#ui/tokens.css';
-	import Markdown from '#lib/components/Markdown.svelte';
-	import { extractSlackEmojiNames } from '#lib/markdown.ts';
 	import { getResponsiveCrumpledPaperUrl } from '#lib/paper.ts';
 	import type { TornEdge } from '#lib/wobble.ts';
 	import {
@@ -86,6 +79,9 @@
 		TREE_NODES,
 		type ComponentId
 	} from '../catalog.ts';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
 
 	const COMPONENT_ID_SET = new Set<string>(COMPONENTS.map((c) => c.id));
 
@@ -186,6 +182,22 @@
 		'tree-view',
 		'sidebar'
 	]);
+	let iconPackRegistry = $state<{
+		names: readonly PixelIconName[];
+		getPack: (name: PixelIconName) => PixelIconPack;
+	} | null>(null);
+	const allIconNames = $derived(iconPackRegistry?.names ?? []);
+
+	$effect(() => {
+		if (viewMode !== 'icons' || iconPackRegistry) return;
+		void import('#ui/pixelarticons.ts').then((mod) => {
+			iconPackRegistry = {
+				names: mod.PIXELART_ICON_NAMES,
+				getPack: mod.getIconPack
+			};
+		});
+	});
+
 	let iconCfg = $state({
 		name: 'sparkles' as PixelIconName,
 		size: 32,
@@ -196,8 +208,9 @@
 	let iconVariant = $state<'all' | 'classic' | 'sharp'>('all');
 	const filteredIcons = $derived.by(() => {
 		const q = iconSearch.trim().toLowerCase();
-		return PIXELART_ICON_NAMES.filter((name) => {
-			if (iconPack !== 'all' && getIconPack(name) !== iconPack) return false;
+		const getPackFn = iconPackRegistry?.getPack;
+		return allIconNames.filter((name) => {
+			if (iconPack !== 'all' && getPackFn && getPackFn(name) !== iconPack) return false;
 			if (
 				(iconPack === 'all' || iconPack === 'pixelarticons') &&
 				iconVariant === 'sharp' &&
@@ -648,7 +661,24 @@
 		breaks: false,
 		allowHtml: false
 	});
-	const mdEmojiRefs = $derived(extractSlackEmojiNames(mdCfg.source));
+	type MarkdownComponent = typeof import('#lib/components/Markdown.svelte').default;
+	let LoadedMarkdown = $state<MarkdownComponent | null>(null);
+	let extractSlackEmojiNamesFn = $state<((source: string) => string[]) | null>(null);
+
+	$effect(() => {
+		const needsMarkdown = viewMode === 'all' || (viewMode === 'single' && activeId === 'markdown');
+		if (!needsMarkdown || (LoadedMarkdown && extractSlackEmojiNamesFn)) return;
+		void Promise.all([import('#lib/components/Markdown.svelte'), import('#lib/markdown.ts')]).then(
+			([compMod, mdMod]) => {
+				LoadedMarkdown = compMod.default;
+				extractSlackEmojiNamesFn = mdMod.extractSlackEmojiNames;
+			}
+		);
+	});
+
+	const mdEmojiRefs = $derived(
+		extractSlackEmojiNamesFn ? extractSlackEmojiNamesFn(mdCfg.source) : []
+	);
 
 	let avatarCfg = $state({
 		name: 'Perry',
@@ -2221,7 +2251,7 @@
 					<div class="crumb">Foundations · Iconography</div>
 					<h1>Pixel Icons</h1>
 					<p class="doc-desc">
-						{PIXELART_ICON_NAMES.length} crisp pixel-grid SVGs combining
+						{allIconNames.length || '3,200+'} crisp pixel-grid SVGs combining
 						<code>pixelarticons</code> (MIT, 24×24), <code>Memory Icons</code> (Apache 2.0, 22×22),
 						and <code>HackerNoon Pixel</code> (CC BY 4.0, 24×24). Click any tile to copy its
 						<code>&lt;Icon /&gt;</code> tag.
@@ -2241,7 +2271,7 @@
 							<input
 								class="icons-search"
 								type="search"
-								placeholder="Filter {PIXELART_ICON_NAMES.length} icons..."
+								placeholder="Filter {allIconNames.length || 'pixel'} icons..."
 								bind:value={iconSearch}
 								aria-label="Filter icons"
 							/>
@@ -2293,7 +2323,7 @@
 						</div>
 
 						<div class="icon-hero">
-							<Icon name={iconCfg.name} size={iconCfg.size} crisp={iconCfg.crisp} />
+							<LazyIcon name={iconCfg.name} size={iconCfg.size} crisp={iconCfg.crisp} />
 							<div class="icon-hero-meta">
 								<strong>
 									{copiedIcon === iconCfg.name ? 'Copied snippet!' : iconCfg.name}
@@ -2313,7 +2343,9 @@
 							</button>
 						</div>
 
-						{#if filteredIcons.length === 0}
+						{#if !iconPackRegistry}
+							<p class="pal-sheet-sub">Loading icon catalog…</p>
+						{:else if filteredIcons.length === 0}
 							<p class="pal-sheet-sub">No icons match "{iconSearch}".</p>
 						{:else}
 							<div class="icon-grid">
@@ -2327,7 +2359,7 @@
 										onclick={() => copyIconUsage(iconName)}
 										title={'Click to copy <Icon name="' + iconName + '" />'}
 									>
-										<Icon name={iconName} size={iconCfg.size} crisp={iconCfg.crisp} />
+										<LazyIcon name={iconName} size={iconCfg.size} crisp={iconCfg.crisp} />
 										<span class="icon-tile-name">
 											{copiedIcon === iconName ? 'copied!' : shortLabel}
 										</span>
@@ -3491,7 +3523,14 @@
 						</header>
 						<div class="all-demo">
 							<div style="width:100%;text-align:left;">
-								<Markdown source={MARKDOWN_SAMPLE} />
+								{#if LoadedMarkdown}
+									<LoadedMarkdown source={MARKDOWN_SAMPLE} emojis={data.markdownEmojis} />
+								{:else if data.markdownSsrHtml}
+									<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+									<div class="md-prose">{@html data.markdownSsrHtml}</div>
+								{:else}
+									<p class="pal-sheet-sub">Loading markdown renderer…</p>
+								{/if}
 							</div>
 						</div>
 					</article>
@@ -4341,12 +4380,20 @@
 									</div>
 								{:else if activeId === 'markdown'}
 									<div class="demo-stack" style="width:100%;max-width:680px;text-align:left;">
-										<Markdown
-											source={mdCfg.source}
-											resolveEmojis={mdCfg.resolveEmojis}
-											breaks={mdCfg.breaks}
-											allowHtml={mdCfg.allowHtml}
-										/>
+										{#if LoadedMarkdown}
+											<LoadedMarkdown
+												source={mdCfg.source}
+												emojis={mdCfg.resolveEmojis ? data.markdownEmojis : undefined}
+												resolveEmojis={mdCfg.resolveEmojis}
+												breaks={mdCfg.breaks}
+												allowHtml={mdCfg.allowHtml}
+											/>
+										{:else if data.markdownSsrHtml}
+											<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+											<div class="md-prose">{@html data.markdownSsrHtml}</div>
+										{:else}
+											<p class="pal-sheet-sub">Loading markdown renderer…</p>
+										{/if}
 									</div>
 								{:else if activeId === 'avatar'}
 									<div class="row-wrap">

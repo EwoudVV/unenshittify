@@ -142,20 +142,21 @@ describe('slack emoji SQL catalog normalization and bulk sync', () => {
 	it('guards prototype keys, syncs single-flight in background, and never fetches during lookupSlackEmojis', async () => {
 		const fetchMock = vi.fn(async () => ({
 			ok: true,
-			json: async () => [
-				{
-					name: 'yay',
-					alias: null,
-					imageUrl: 'https://emoji.slack-edge.com/T0/yay/abc.gif',
-					expiration: null
-				},
-				{
-					name: 'blobhaj',
-					alias: null,
-					imageUrl: 'https://emoji.slack-edge.com/T0/blobhaj/b.png',
-					expiration: null
-				}
-			]
+			text: async () =>
+				JSON.stringify([
+					{
+						name: 'yay',
+						alias: null,
+						imageUrl: 'https://emoji.slack-edge.com/T0/yay/abc.gif',
+						expiration: null
+					},
+					{
+						name: 'blobhaj',
+						alias: null,
+						imageUrl: 'https://emoji.slack-edge.com/T0/blobhaj/b.png',
+						expiration: null
+					}
+				])
 		}));
 		vi.stubGlobal('fetch', fetchMock);
 

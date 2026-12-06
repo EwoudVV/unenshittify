@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getResponsiveCrumpledPaperUrl } from '#lib/paper.ts';
+	import { paperTexture } from '#lib/paper.ts';
 	import { outline } from '#lib/wobble.ts';
 	import type { Snippet } from 'svelte';
 	import Button from './Button.svelte';
@@ -38,12 +38,6 @@
 
 	let boxW = $state(0);
 	let boxH = $state(0);
-	let paperUrl = $state('');
-
-	$effect(() => {
-		if (!paper) return;
-		paperUrl = getResponsiveCrumpledPaperUrl(523);
-	});
 
 	const tearPath = $derived(
 		torn && boxW && boxH
@@ -81,13 +75,13 @@
 		</svg>
 	{/if}
 
-	{#if paper && paperUrl}
-		<div
+	{#if paper}
+		<canvas
 			class="ui-empty-paper"
-			style:background-image={`url("${paperUrl}")`}
+			use:paperTexture={{ seed: 523, tileWidth: 420, tileHeight: 525 }}
 			style:clip-path={tearPath ? `path('${tearPath}')` : undefined}
 			aria-hidden="true"
-		></div>
+		></canvas>
 	{/if}
 
 	<div class="ui-empty-inner">
@@ -159,8 +153,10 @@
 	.ui-empty-paper {
 		position: absolute;
 		inset: 0;
+		width: 100%;
+		height: 100%;
+		display: block;
 		z-index: 0;
-		background-size: 420px 525px;
 		opacity: 0.85;
 		pointer-events: none;
 	}

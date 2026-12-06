@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { lookupSlackEmojis, searchSlackEmojis } from '#lib/server/emojis.ts';
+import { isEmojiCatalogReady, lookupSlackEmojis, searchSlackEmojis } from '#lib/server/emojis.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ url }) => {
@@ -10,11 +10,16 @@ export const GET: RequestHandler = async ({ url }) => {
 			.map((n) => n.trim())
 			.filter(Boolean);
 		const emojis = await lookupSlackEmojis(names);
+		const ready = isEmojiCatalogReady();
+		const cacheControl =
+			ready || Object.keys(emojis).length > 0
+				? 'public, max-age=300, stale-while-revalidate=600'
+				: 'no-store';
 		return json(
-			{ emojis },
+			{ emojis, ready },
 			{
 				headers: {
-					'cache-control': 'public, max-age=300, stale-while-revalidate=600'
+					'cache-control': cacheControl
 				}
 			}
 		);

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { getCodeLangLogoSvg, getFileLogoSvg } from '#lib/codeHighlight.ts';
-	import { getResponsiveCrumpledPaperUrl } from '#lib/paper.ts';
+	import { paperTexture } from '#lib/paper.ts';
 	import LazyIcon from './LazyIcon.svelte';
 	import SvgIcon from './SvgIcon.svelte';
 	import { ICON_CHEVRON_RIGHT, ICON_FILE, ICON_FOLDER } from './builtin-icons.ts';
@@ -45,12 +45,6 @@
 
 	let treeEl: HTMLDivElement | undefined = $state();
 	let focusedId = $state('');
-	let paperUrl = $state('');
-
-	$effect(() => {
-		if (!paper) return;
-		paperUrl = getResponsiveCrumpledPaperUrl(612);
-	});
 
 	function isExpanded(id: string) {
 		return expanded.includes(id);
@@ -261,12 +255,12 @@
 	role="tree"
 	aria-label={label || 'Tree view'}
 >
-	{#if paper && paperUrl}
-		<div
+	{#if paper}
+		<canvas
 			class="ui-tree-paper"
-			style:background-image={`url("${paperUrl}")`}
+			use:paperTexture={{ seed: 612, tileWidth: 380, tileHeight: 475 }}
 			aria-hidden="true"
-		></div>
+		></canvas>
 	{/if}
 	<div class="ui-tree-inner">
 		{@render renderBranch(nodes, 0)}
@@ -291,8 +285,10 @@
 	.ui-tree-paper {
 		position: absolute;
 		inset: 0;
+		width: 100%;
+		height: 100%;
+		display: block;
 		z-index: 0;
-		background-size: 380px 475px;
 		opacity: 0.72;
 		pointer-events: none;
 	}

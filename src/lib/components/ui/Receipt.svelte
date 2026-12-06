@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-	import { getResponsiveCrumpledPaperUrl } from '#lib/paper.ts';
+	import { paperTexture } from '#lib/paper.ts';
 	import { outline, type TornEdge } from '#lib/wobble.ts';
 	import type { Snippet } from 'svelte';
 	import {
@@ -54,14 +54,8 @@
 	let cardW = $state(0);
 	let cardH = $state(0);
 	let perfY = $state<number | undefined>(undefined);
-	let paperUrl = $state('');
 
 	const resolvedStampVariant = $derived(resolveReceiptStampVariant(stamp, stampVariant));
-
-	$effect(() => {
-		if (!paper) return;
-		paperUrl = getResponsiveCrumpledPaperUrl(seed);
-	});
 
 	$effect(() => {
 		void cardW;
@@ -115,13 +109,13 @@
 		</svg>
 	{/if}
 
-	{#if paper && paperUrl}
-		<div
+	{#if paper}
+		<canvas
 			class="ui-receipt-paper"
-			style:background-image={`url("${paperUrl}")`}
+			use:paperTexture={{ seed, tileWidth: 420, tileHeight: 525 }}
 			style:clip-path={shapePath ? `path('${shapePath}')` : undefined}
 			aria-hidden="true"
-		></div>
+		></canvas>
 	{/if}
 
 	<header class="ui-receipt-head" class:has-stamp={Boolean(stamp)}>
@@ -221,8 +215,10 @@
 	.ui-receipt-paper {
 		position: absolute;
 		inset: 0;
+		width: 100%;
+		height: 100%;
+		display: block;
 		z-index: 0;
-		background-size: 420px 525px;
 		opacity: 0.88;
 		pointer-events: none;
 	}

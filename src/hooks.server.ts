@@ -30,6 +30,11 @@ function exitCleanlyOnShutdown() {
 	});
 }
 
+// Eagerly begin Cachet emoji sync as soon as the server hooks module loads (idempotent).
+if (!building) {
+	startEmojiSync();
+}
+
 // runs once when the server starts
 export const init: ServerInit = async () => {
 	if (building) return;
@@ -51,10 +56,11 @@ export const init: ServerInit = async () => {
 			console.error('Legacy RSVP import failed:', err);
 		}
 		startSweeping();
-		startEmojiSync();
 	} else {
 		console.warn('DATABASE_URL is not set; skipping RSVP sweep and DB seed.');
 	}
+
+	startEmojiSync();
 
 	// not awaited: socket mode keeps retrying while slack is unreachable, and the site
 	// shouldn't wait for that. it catches and logs its own errors

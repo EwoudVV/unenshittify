@@ -4,7 +4,7 @@
 // wraps toroidally with integer-winding folds, and provides exact field evaluation
 // so embedded stickers warp and inherit the exact creases and grain beneath them.
 
-import { renderCrumpledPaperGpu } from './paperGpu.ts';
+import { renderCottonGrainGpuCanvas, renderCrumpledPaperGpuCanvas } from './paperGpu.ts';
 
 function mulberry32(seed: number) {
 	let s = seed | 0;
@@ -391,19 +391,47 @@ export function buildCottonGrainPixels(
 	return rgba;
 }
 
-const cache = new Map<string, string>();
+const urlCache = new Map<string, string>();
+const tileCache = new Map<string, HTMLCanvasElement>();
+const canvasPaintKeys = new WeakMap<HTMLCanvasElement, string>();
 
-function renderToDataUrl(w: number, h: number, pixels: Uint8ClampedArray): string {
+export interface PaperTextureOptions {
+	seed?: number;
+	tileWidth?: number;
+	tileHeight?: number;
+	centered?: boolean;
+}
+
+function createCanvasFromPixels(
+	w: number,
+	h: number,
+	pixels: Uint8ClampedArray
+): HTMLCanvasElement | null {
 	const canvas = document.createElement('canvas');
 	canvas.width = w;
 	canvas.height = h;
 	const ctx = canvas.getContext('2d');
-	if (!ctx) return '';
+	if (!ctx) return null;
 	const img = ctx.createImageData(w, h);
 	img.data.set(pixels);
 	ctx.putImageData(img, 0, 0);
+	return canvas;
+}
+
+function copyGpuCanvas(source: HTMLCanvasElement, w: number, h: number): HTMLCanvasElement | null {
+	const tile = document.createElement('canvas');
+	tile.width = w;
+	tile.height = h;
+	const ctx = tile.getContext('2d');
+	if (!ctx) return null;
+	ctx.drawImage(source, 0, 0);
+	return tile;
+}
+
+function renderToDataUrl(w: number, h: number, pixels: Uint8ClampedArray): string {
+	const canvas = createCanvasFromPixels(w, h, pixels);
 	// Lossless PNG preserves delicate low-alpha paper hairlines without WebP blockiness.
-	return canvas.toDataURL('image/png');
+	return canvas ? canvas.toDataURL('image/png') : '';
 }
 
 export interface StickerBakeOpts {
@@ -539,17 +567,105 @@ export function bakePaperSticker(img: HTMLImageElement, opts: StickerBakeOpts): 
 	return renderToDataUrl(bw, bh, dst);
 }
 
+/** Browser-only cached offscreen canvas tile for seamless crumpled paper overlays (no PNG roundtrip). */
+export function getCrumpledPaperTile(seed = 707, w = 640, h = 800): HTMLCanvasElement | null {
+	if (typeof document === 'undefined') return null;
+	const key = `crumple:${seed}:${w}x${h}`;
+	let tile = tileCache.get(key);
+	if (!tile) {
+		const ev = getEvaluator(seed, w / h);
+		const glCanvas = renderCrumpledPaperGpuCanvas(w, h, seed, ev);
+		tile =
+			(glCanvas ? copyGpuCanvas(glCanvas, w, h) : null) ??
+			createCanvasFromPixels(w, h, buildCrumpledPaperPixels(w, h, seed)) ??
+			undefined;
+		if (tile) tileCache.set(key, tile);
+	}
+	return tile ?? null;
+}
+
+/** Picks a compact GPU/CPU canvas tile matching the 4:5 CSS display aspect. */
+export function getResponsiveCrumpledPaperTile(seed = 707): HTMLCanvasElement | null {
+	if (typeof window === 'undefined') return null;
+	const mobile = window.matchMedia('(max-width: 860px)').matches;
+	return mobile ? getCrumpledPaperTile(seed, 192, 240) : getCrumpledPaperTile(seed, 320, 400);
+}
+
+/** Paints a tiled paper texture directly onto a target 2D canvas at native tile texel resolution. */
+export function paintPaperCanvas(
+	canvas: HTMLCanvasElement,
+	opts: PaperTextureOptions = {}
+): boolean {
+	if (typeof window === 'undefined') return false;
+	const cssW = canvas.clientWidth;
+	const cssH = canvas.clientHeight;
+	if (cssW <= 0 || cssH <= 0) return false;
+
+	const tile = getResponsiveCrumpledPaperTile(opts.seed ?? 707);
+	if (!tile) return false;
+
+	const seed = opts.seed ?? 707;
+	const tileWidth = opts.tileWidth ?? 420;
+	const tileHeight = opts.tileHeight ?? 525;
+	const centered = Boolean(opts.centered);
+	const bw = Math.max(1, Math.round((cssW * tile.width) / tileWidth));
+	const bh = Math.max(1, Math.round((cssH * tile.height) / tileHeight));
+	const paintKey = `${bw}x${bh}:${tile.width}x${tile.height}:${seed}:${tileWidth}x${tileHeight}:${centered ? 1 : 0}`;
+	if (canvasPaintKeys.get(canvas) === paintKey) return true;
+
+	const ctx = canvas.getContext('2d');
+	if (!ctx) return false;
+	const pattern = ctx.createPattern(tile, 'repeat');
+	if (!pattern) return false;
+
+	if (canvas.width !== bw) canvas.width = bw;
+	if (canvas.height !== bh) canvas.height = bh;
+	ctx.setTransform(1, 0, 0, 1, 0, 0);
+	ctx.clearRect(0, 0, bw, bh);
+
+	const offsetX = centered ? Math.round((bw - tile.width) / 2) : 0;
+	const offsetY = centered ? Math.round((bh - tile.height) / 2) : 0;
+	if (offsetX !== 0 || offsetY !== 0) {
+		ctx.setTransform(1, 0, 0, 1, offsetX, offsetY);
+	}
+	ctx.fillStyle = pattern;
+	ctx.fillRect(-offsetX, -offsetY, bw, bh);
+	ctx.setTransform(1, 0, 0, 1, 0, 0);
+	canvasPaintKeys.set(canvas, paintKey);
+	return true;
+}
+
+/** Svelte action that keeps a paper overlay `<canvas>` painted directly from the shared GPU tile. */
+export function paperTexture(node: HTMLCanvasElement, initialOpts: PaperTextureOptions = {}) {
+	let opts = initialOpts;
+	paintPaperCanvas(node, opts);
+
+	const ro =
+		typeof ResizeObserver !== 'undefined'
+			? new ResizeObserver(() => paintPaperCanvas(node, opts))
+			: null;
+	ro?.observe(node);
+
+	return {
+		update(nextOpts: PaperTextureOptions = {}) {
+			opts = nextOpts;
+			paintPaperCanvas(node, opts);
+		},
+		destroy() {
+			ro?.disconnect();
+			canvasPaintKeys.delete(node);
+		}
+	};
+}
+
 /** Browser-only cached data URL for the seamless toroidal crumpled paper overlay. */
 export function getCrumpledPaperUrl(seed = 707, w = 640, h = 800): string {
 	if (typeof document === 'undefined') return '';
 	const key = `crumple:${seed}:${w}x${h}`;
-	let url = cache.get(key);
+	let url = urlCache.get(key);
 	if (!url) {
-		const ev = getEvaluator(seed, w / h);
-		url =
-			renderCrumpledPaperGpu(w, h, seed, ev) ||
-			renderToDataUrl(w, h, buildCrumpledPaperPixels(w, h, seed));
-		if (url) cache.set(key, url);
+		url = getCrumpledPaperTile(seed, w, h)?.toDataURL('image/png') ?? '';
+		if (url) urlCache.set(key, url);
 	}
 	return url;
 }
@@ -561,14 +677,18 @@ export function getResponsiveCrumpledPaperUrl(seed = 707): string {
 	return mobile ? getCrumpledPaperUrl(seed, 192, 240) : getCrumpledPaperUrl(seed, 320, 400);
 }
 
-/** Browser-only cached data URL for seamless fine cotton grain. */
+/** Browser-only cached data URL for seamless fine cotton grain (GPU WebGL2 with CPU fallback). */
 export function getCottonGrainUrl(size = 256, mode: 'light' | 'dark' = 'light'): string {
 	if (typeof document === 'undefined') return '';
 	const key = `grain:${size}:${mode}`;
-	let url = cache.get(key);
+	let url = urlCache.get(key);
 	if (!url) {
-		url = renderToDataUrl(size, size, buildCottonGrainPixels(size, 404, mode));
-		if (url) cache.set(key, url);
+		const soft = makePeriodicNoise(404 + 7, 16, 16);
+		const glCanvas = renderCottonGrainGpuCanvas(size, 404, mode, soft.g);
+		url =
+			glCanvas?.toDataURL('image/png') ||
+			renderToDataUrl(size, size, buildCottonGrainPixels(size, 404, mode));
+		if (url) urlCache.set(key, url);
 	}
 	return url;
 }
