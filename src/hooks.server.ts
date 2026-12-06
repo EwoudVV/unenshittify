@@ -1,6 +1,14 @@
-import { building } from '$app/env';
+import { building, dev } from '$app/env';
 import { DATABASE_URL } from '$app/env/private';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
+import { hasDatabase } from '#lib/server/auth/config.ts';
+import {
+	clearSessionCookie,
+	SESSION_COOKIE,
+	setSessionCookie,
+	toSessionUser,
+	validateSession
+} from '#lib/server/auth/session.ts';
 import { startEmojiSync, stopEmojiSync } from '#lib/server/emojis.ts';
 import { startSweeping, stopSweeping } from '#lib/server/invite.ts';
 import { disconnectPrisma, seedInitialTeamMembers } from '#lib/server/prisma.ts';
@@ -69,6 +77,26 @@ export const init: ServerInit = async () => {
 
 // runs on every request
 export const handle: Handle = async ({ event, resolve }) => {
+	// who's logged in. only asks the database when there's a session cookie
+	event.locals.user = null;
+	const token = event.cookies.get(SESSION_COOKIE);
+	if (token && hasDatabase()) {
+		try {
+			const session = await validateSession(token);
+			if (session) {
+				event.locals.user = toSessionUser(session.user);
+				if (session.renewed) {
+					setSessionCookie(event.cookies, token, session.expiresAt, !dev);
+				}
+			} else {
+				clearSessionCookie(event.cookies, !dev);
+			}
+		} catch (err) {
+			// database trouble: treat them as logged out for this page, but keep the cookie
+			console.error('session check failed:', err);
+		}
+	}
+
 	const response = await resolve(event);
 	// no other site can show this page in a frame (and trick people into clicking rsvp there)
 	response.headers.set('content-security-policy', "frame-ancestors 'none'");

@@ -58,5 +58,17 @@ export const variables = defineEnvVars({
 	RSVP_DATA_DIR: {
 		description: 'optional folder containing legacy rsvps.json to import into postgres',
 		schema: (value) => optional(value) ?? '.data'
+	},
+	HCA_CLIENT_ID: {
+		description: 'client id of the "unenshittify" app on hack club auth. login is off without it',
+		schema: optional
+	},
+	HCA_CLIENT_SECRET: {
+		description: 'client secret of the same app. login is off without it',
+		schema: optional
+	},
+	HCA_URL: {
+		description: 'hack club auth itself. only change it to test against a fake server',
+		schema: (value) => (optional(value) ?? 'https://auth.hackclub.com').replace(/\/+$/, '')
 	}
 });

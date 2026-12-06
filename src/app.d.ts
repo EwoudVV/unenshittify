@@ -3,7 +3,10 @@
 declare global {
 	namespace App {
 		// interface Error {}
-		// interface Locals {}
+		interface Locals {
+			/** whoever is logged in with hack club, or null. set in hooks.server.ts */
+			user: import('#lib/server/auth/session.ts').SessionUser | null;
+		}
 		// interface PageData {}
 		// interface PageState {}
 		// interface Platform {}

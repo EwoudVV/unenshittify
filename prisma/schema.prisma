@@ -170,6 +170,7 @@ model User {
   handledOrders  ShopOrder[]    @relation("OrderHandler")
   rollBalance    RollBalance?
   rollsLedger    RollsLedger[]
+  sessions       Session[]
 
   @@index([email])
   @@map("users")
@@ -414,4 +415,19 @@ model RollsLedger {
   @@index([type, createdAt(sort: Desc)])
   @@index([referenceType, referenceId])
   @@map("rolls_ledger")
+}
+
+// one row per logged in browser. the cookie holds a random token and only its sha-256 is
+// stored, so a leaked table can't be used to log in as anyone
+model Session {
+  id        String   @id
+  userId    Int      @map("user_id")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
 }

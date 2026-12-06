@@ -19,6 +19,14 @@ the site doesn't wait for slack when it starts. if slack can't be reached, the b
 
 send the key as `Authorization: Bearer <BACKEND_API_KEY>`, and send `Content-Type: application/json` with every non-GET request (`POST`, `PATCH`, `DELETE`), even one without a body. otherwise sveltekit's csrf check takes it for a cross-site form post and answers 403. the api answers 503 until `BACKEND_API_KEY` is at least 32 characters long and not the example value from `.env.example`.
 
+## logging in
+
+people log in with hack club auth: `/auth/login` sends them there, `/auth/callback` brings them back, and `/account` shows who they are and whether they can ship (hack club verified their id and they're 13-18). it needs `HCA_CLIENT_ID` and `HCA_CLIENT_SECRET` from the "unenshittify" app on [auth.hackclub.com/developer/apps](https://auth.hackclub.com/developer/apps), and answers 503 without them.
+
+the app only sends people back to the callback urls saved on it: `https://unenshittify.duck.hackclub.app/auth/callback` and `http://localhost:5173/auth/callback`. a new domain needs its callback added there first.
+
+each login saves or updates a `users` row from hca and makes a `sessions` row. the cookie holds a random token, the table only its sha-256. sessions last 30 days and renew when someone uses the site. the hca access token isn't kept.
+
 ## ship a new version
 
 ```sh
@@ -49,6 +57,7 @@ secret variables. mark them secret, so nobody can read them back and orchard kee
 - `SLACK_BOT_TOKEN` and `SLACK_APP_TOKEN`: wipey's tokens (see "wipey, the slack bot").
 - `BACKEND_API_KEY`: see "backend api".
 - `UI_DEV_PASSWORD`: the password for the ui kit at /ui. without it /ui is a 404.
+- `HCA_CLIENT_ID` and `HCA_CLIENT_SECRET`: see "logging in". add `https://unenshittify.hackclub.com/auth/callback` to the hca app first.
 
 plain variables:
 
