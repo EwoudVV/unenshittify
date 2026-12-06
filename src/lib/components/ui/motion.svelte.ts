@@ -3,10 +3,15 @@ import { cubicInOut, linear } from 'svelte/easing';
 import { untrack } from 'svelte';
 
 export function prefersReducedMotion(): boolean {
-	return (
-		typeof window !== 'undefined' &&
+	if (typeof window === 'undefined') return false;
+	if (
 		typeof window.matchMedia === 'function' &&
 		window.matchMedia('(prefers-reduced-motion: reduce)').matches
+	) {
+		return true;
+	}
+	return (
+		typeof document !== 'undefined' && Boolean(document.querySelector('[data-ui-motion="reduced"]'))
 	);
 }
 

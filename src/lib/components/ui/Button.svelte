@@ -32,6 +32,7 @@
 <button
 	{type}
 	disabled={disabled || loading}
+	aria-disabled={disabled || loading || undefined}
 	aria-busy={loading || undefined}
 	class="ui-btn ui-btn-{variant} ui-btn-{size} {fullWidth ? 'ui-btn-full' : ''} {wob.active &&
 	variant !== 'ghost'

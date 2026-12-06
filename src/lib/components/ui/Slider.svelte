@@ -70,6 +70,11 @@
 			{max}
 			{step}
 			{disabled}
+			aria-valuemin={min}
+			aria-valuemax={max}
+			aria-valuenow={value}
+			aria-valuetext={unit ? `${value}${unit}` : undefined}
+			aria-describedby={hint ? `${sliderId}-hint` : undefined}
 			style:--pct="{pct}%"
 			onpointerdown={wob.onpointerdown}
 			onkeydown={(e) => {
@@ -89,7 +94,7 @@
 	{/if}
 
 	{#if hint}
-		<p class="ui-hint">{hint}</p>
+		<p class="ui-hint" id="{sliderId}-hint">{hint}</p>
 	{/if}
 </div>
 

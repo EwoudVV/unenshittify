@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Wobble from '#lib/components/Wobble.svelte';
 	import SvgIcon from './SvgIcon.svelte';
+	import { joinIds } from './a11y.ts';
 	import { ICON_CLOSE } from './builtin-icons.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
@@ -11,6 +12,7 @@
 		label?: string;
 		hint?: string;
 		error?: string;
+		required?: boolean;
 		disabled?: boolean;
 		wobble?: WobbleMode;
 		id?: string;
@@ -24,6 +26,7 @@
 		label = '',
 		hint = 'Drop files here or click to browse',
 		error = '',
+		required = false,
 		disabled = false,
 		wobble = 'off',
 		id: customId,
@@ -34,8 +37,15 @@
 
 	const autoId = $props.id();
 	const fileId = $derived(customId ?? autoId);
+	const labelId = $derived(`${fileId}-label`);
+	const titleId = $derived(`${fileId}-title`);
+	const hintId = $derived(`${fileId}-hint`);
+	const errorId = $derived(`${fileId}-error`);
+	const describedBy = $derived(joinIds(hintId, error && errorId));
+
 	let dragging = $state(false);
 	let inputEl: HTMLInputElement | undefined = $state();
+	let removeBtns: (HTMLButtonElement | undefined)[] = $state([]);
 
 	function addFiles(list: FileList | null) {
 		if (!list || list.length === 0 || disabled) return;
@@ -44,7 +54,17 @@
 	}
 
 	function removeAt(index: number) {
-		files = files.filter((_, i) => i !== index);
+		if (disabled) return;
+		const nextFiles = files.filter((_, i) => i !== index);
+		files = nextFiles;
+		queueMicrotask(() => {
+			if (nextFiles.length === 0) {
+				inputEl?.focus();
+			} else {
+				const targetIdx = Math.min(index, nextFiles.length - 1);
+				removeBtns[targetIdx]?.focus();
+			}
+		});
 	}
 
 	function formatSize(bytes: number): string {
@@ -56,27 +76,16 @@
 
 <div class="ui-field {className}">
 	{#if label}
-		<label class="ui-label" for={fileId}>{label}</label>
+		<label id={labelId} class="ui-label" for={fileId}>{label}</label>
 	{/if}
 
-	<div
+	<label
 		class="ui-dropzone"
 		class:is-dragging={dragging}
 		class:is-invalid={Boolean(error)}
 		class:is-disabled={disabled}
 		class:has-wobble={wob.active}
-		role="button"
-		tabindex={disabled ? -1 : 0}
-		aria-disabled={disabled || undefined}
 		onpointerdown={() => !disabled && wob.onpointerdown()}
-		onclick={() => !disabled && inputEl?.click()}
-		onkeydown={(e) => {
-			if (!disabled && (e.key === 'Enter' || e.key === ' ')) {
-				e.preventDefault();
-				wob.onkeydown(false);
-				inputEl?.click();
-			}
-		}}
 		ondragover={(e) => {
 			e.preventDefault();
 			if (!disabled) dragging = true;
@@ -96,23 +105,34 @@
 			bind:this={inputEl}
 			id={fileId}
 			type="file"
+			class="ui-sr-only"
 			{accept}
 			{multiple}
+			{required}
 			{disabled}
+			aria-labelledby={label ? `${labelId} ${titleId}` : titleId}
+			aria-describedby={describedBy}
+			aria-invalid={error ? 'true' : undefined}
+			aria-required={required || undefined}
+			onkeydown={(e) => {
+				if (!disabled && (e.key === 'Enter' || e.key === ' ')) {
+					wob.onkeydown(false);
+				}
+			}}
 			onchange={(e) => addFiles(e.currentTarget.files)}
 		/>
 
-		<span class="ui-drop-title">
+		<span id={titleId} class="ui-drop-title">
 			{dragging ? 'Drop to attach' : 'Choose file' + (multiple ? 's' : '')}
 		</span>
-		<span class="ui-drop-sub">
+		<span id={hintId} class="ui-drop-sub">
 			{hint}{#if accept}
 				· {accept}{/if}
 		</span>
-	</div>
+	</label>
 
 	{#if files.length > 0}
-		<ul class="ui-file-list">
+		<ul class="ui-file-list" aria-label="Selected files">
 			{#each files as file, i (file.name + i)}
 				<li>
 					<span class="ui-file-name">{file.name}</span>
@@ -120,6 +140,7 @@
 						<span class="ui-file-size">{formatSize(file.size)}</span>
 						{#if !disabled}
 							<button
+								bind:this={removeBtns[i]}
 								type="button"
 								class="ui-remove-btn"
 								onclick={() => removeAt(i)}
@@ -135,7 +156,7 @@
 	{/if}
 
 	{#if error}
-		<p class="ui-msg-error" role="alert">{error}</p>
+		<p id={errorId} class="ui-msg-error" role="alert">{error}</p>
 	{/if}
 </div>
 
@@ -184,7 +205,7 @@
 		--wobble-stroke: var(--ui-focus-border, var(--ui-border, #2b0f54));
 	}
 
-	.ui-dropzone:focus-visible {
+	.ui-dropzone:has(:focus-visible):not(.is-disabled) {
 		outline: 2px dashed var(--ui-ring, #2b0f54);
 		outline-offset: 3px;
 	}
@@ -204,8 +225,16 @@
 		cursor: not-allowed;
 	}
 
-	input[type='file'] {
-		display: none;
+	.ui-sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
 	}
 
 	.ui-drop-title {
@@ -272,6 +301,11 @@
 
 	.ui-remove-btn:hover {
 		background: var(--ui-surface-muted, #f1e6dc);
+	}
+
+	.ui-remove-btn:focus-visible {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: 2px;
 	}
 
 	.ui-msg-error {

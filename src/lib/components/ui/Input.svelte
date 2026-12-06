@@ -3,6 +3,7 @@
 	import type { HTMLInputAttributes } from 'svelte/elements';
 	import SvgIcon from './SvgIcon.svelte';
 	import { ICON_CLOSE } from './builtin-icons.ts';
+	import { joinIds } from './a11y.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	interface Props extends Omit<HTMLInputAttributes, 'size' | 'value'> {
@@ -34,16 +35,22 @@
 		required = false,
 		placeholder = '',
 		id: customId,
+		'aria-describedby': externalDescribedBy,
+		'aria-invalid': externalInvalid,
 		class: className = '',
 		...rest
 	}: Props = $props();
 
 	const autoId = $props.id();
 	const inputId = $derived(customId ?? autoId);
+	let inputEl: HTMLInputElement | undefined = $state();
 	let showPassword = $state(false);
 	const wob = createWobbleState(() => wobble);
 	const resolvedType = $derived(type === 'password' && showPassword ? 'text' : type);
-	const describedBy = $derived(error ? `${inputId}-error` : hint ? `${inputId}-hint` : undefined);
+	const describedBy = $derived(
+		joinIds(error ? `${inputId}-error` : hint ? `${inputId}-hint` : undefined, externalDescribedBy)
+	);
+	const resolvedInvalid = $derived(error ? 'true' : externalInvalid || undefined);
 </script>
 
 <div class="ui-field {className}">
@@ -69,6 +76,7 @@
 		{/if}
 
 		<input
+			bind:this={inputEl}
 			id={inputId}
 			type={resolvedType}
 			bind:value
@@ -76,7 +84,8 @@
 			{disabled}
 			{readonly}
 			{required}
-			aria-invalid={error ? 'true' : undefined}
+			aria-required={required || undefined}
+			aria-invalid={resolvedInvalid}
 			aria-describedby={describedBy}
 			onpointerdown={() => !disabled && wob.onpointerdown()}
 			onkeydown={() => wob.onkeydown(false)}
@@ -88,8 +97,11 @@
 				type="button"
 				class="ui-icon-btn"
 				onpointerdown={wob.onpointerdown}
-				onclick={() => (value = '')}
-				aria-label="Clear input"
+				onclick={() => {
+					value = '';
+					inputEl?.focus();
+				}}
+				aria-label={label ? `Clear ${label}` : 'Clear input'}
 			>
 				<SvgIcon def={ICON_CLOSE} size={14} />
 			</button>
@@ -99,6 +111,8 @@
 			<button
 				type="button"
 				class="ui-text-btn"
+				aria-pressed={showPassword}
+				aria-controls={inputId}
 				onpointerdown={() => !disabled && wob.onpointerdown()}
 				onclick={() => (showPassword = !showPassword)}
 				aria-label={showPassword ? 'Hide password' : 'Show password'}

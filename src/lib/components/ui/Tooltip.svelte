@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { getEnabledElements, joinIds } from './a11y.ts';
 
 	interface Props {
 		text: string;
@@ -14,6 +15,7 @@
 	const tipId = $props.id();
 	let open = $state(false);
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	let wrapEl: HTMLSpanElement | undefined = $state();
 
 	function show() {
 		clearTimeout(timer);
@@ -24,12 +26,43 @@
 		clearTimeout(timer);
 		open = false;
 	}
+
+	$effect(() => {
+		if (!open || !text) return;
+		const target =
+			getEnabledElements(
+				wrapEl,
+				'button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])'
+			)[0] ?? wrapEl;
+		const prevDescribedBy = target?.getAttribute('aria-describedby');
+		if (target) {
+			const next = joinIds(prevDescribedBy, tipId);
+			if (next) target.setAttribute('aria-describedby', next);
+		}
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.key === 'Escape') {
+				e.stopPropagation();
+				hide();
+			}
+		};
+		document.addEventListener('keydown', onKeyDown);
+		return () => {
+			document.removeEventListener('keydown', onKeyDown);
+			if (target) {
+				if (prevDescribedBy) {
+					target.setAttribute('aria-describedby', prevDescribedBy);
+				} else {
+					target.removeAttribute('aria-describedby');
+				}
+			}
+		};
+	});
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <span
+	bind:this={wrapEl}
 	class="ui-tip-wrap {className}"
-	aria-describedby={open ? tipId : undefined}
 	onpointerenter={show}
 	onpointerleave={hide}
 	onfocusin={() => {

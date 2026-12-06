@@ -35,22 +35,25 @@
 		class: className = ''
 	}: Props = $props();
 
-	const autoName = $props.id();
-	const groupName = $derived(name ?? autoName);
+	const baseId = $props.id();
+	const groupName = $derived(name ?? baseId);
 	const wob = createWobbleState(() => wobble);
 </script>
 
 <fieldset class="ui-radio-group {className}">
 	{#if label}
-		<legend class="ui-legend">{label}</legend>
+		<legend id="{baseId}-label" class="ui-legend">{label}</legend>
 	{/if}
 
 	<div
 		class="ui-list ui-list-{orientation}"
 		role="radiogroup"
+		aria-labelledby={label ? `${baseId}-label` : undefined}
+		aria-describedby={error ? `${baseId}-error` : undefined}
+		aria-orientation={orientation}
 		aria-invalid={error ? 'true' : undefined}
 	>
-		{#each options as opt (opt.value)}
+		{#each options as opt, i (opt.value)}
 			{@const isDisabled = disabled || Boolean(opt.disabled)}
 			{@const isSelected = value === opt.value}
 			<label
@@ -70,6 +73,8 @@
 						value={opt.value}
 						bind:group={value}
 						disabled={isDisabled}
+						aria-labelledby="{baseId}-opt-{i}-label"
+						aria-describedby={opt.description ? `${baseId}-opt-${i}-desc` : undefined}
 						onpointerdown={() => !isDisabled && wob.onpointerdown()}
 						onkeydown={(e) => {
 							if (e.key.startsWith('Arrow') || e.key === ' ') wob.onkeydown(false);
@@ -89,9 +94,9 @@
 				</span>
 
 				<span class="ui-copy">
-					<span class="ui-opt-label">{opt.label}</span>
+					<span class="ui-opt-label" id="{baseId}-opt-{i}-label">{opt.label}</span>
 					{#if opt.description}
-						<span class="ui-opt-desc">{opt.description}</span>
+						<span class="ui-opt-desc" id="{baseId}-opt-{i}-desc">{opt.description}</span>
 					{/if}
 				</span>
 			</label>
@@ -99,7 +104,7 @@
 	</div>
 
 	{#if error}
-		<p class="ui-msg-error" role="alert">{error}</p>
+		<p class="ui-msg-error" id="{baseId}-error" role="alert">{error}</p>
 	{/if}
 </fieldset>
 

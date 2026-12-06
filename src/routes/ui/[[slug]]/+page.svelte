@@ -1,63 +1,58 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import {
-		Accordion,
-		Alert,
-		Avatar,
-		AvatarGroup,
-		Badge,
-		Breadcrumbs,
-		Button,
-		Card,
-		Checkbox,
-		CodeBlock,
-		ColorInput,
-		Combobox,
-		CommandPalette,
-		DateInput,
-		DecisionBox,
-		Dialog,
-		DitherEdge,
-		Drawer,
-		DropdownMenu,
-		EmptyState,
-		FileInput,
-		Icon,
-		Input,
-		NumberStepper,
-		OtpInput,
-		PIXELART_ICON_NAMES,
-		type PixelIconName,
-		type PixelIconPack,
-		Pagination,
-		Popover,
-		getIconPack,
-		Progress,
-		ProgressRing,
-		RadioGroup,
-		Rating,
-		Receipt,
-		Select,
-		Separator,
-		Sidebar,
-		Skeleton,
-		Slider,
-		SplitButton,
-		Sticker,
-		HACKCLUB_STICKERS,
-		Switch,
-		Table,
-		Tabs,
-		TagInput,
-		Textarea,
-		Timeline,
-		Toast,
-		ToggleGroup,
-		Tooltip,
-		TreeView
-	} from '#lib/components/ui/index.ts';
-	import '#lib/components/ui/tokens.css';
+	import Accordion from '#ui/Accordion.svelte';
+	import Alert from '#ui/Alert.svelte';
+	import Avatar from '#ui/Avatar.svelte';
+	import AvatarGroup from '#ui/AvatarGroup.svelte';
+	import Badge from '#ui/Badge.svelte';
+	import Breadcrumbs from '#ui/Breadcrumbs.svelte';
+	import Button from '#ui/Button.svelte';
+	import Card from '#ui/Card.svelte';
+	import Checkbox from '#ui/Checkbox.svelte';
+	import CodeBlock from '#ui/CodeBlock.svelte';
+	import ColorInput from '#ui/ColorInput.svelte';
+	import Combobox from '#ui/Combobox.svelte';
+	import CommandPalette from '#ui/CommandPalette.svelte';
+	import DateInput from '#ui/DateInput.svelte';
+	import DecisionBox from '#ui/DecisionBox.svelte';
+	import Dialog from '#ui/Dialog.svelte';
+	import DitherEdge from '#ui/DitherEdge.svelte';
+	import Drawer from '#ui/Drawer.svelte';
+	import DropdownMenu from '#ui/DropdownMenu.svelte';
+	import EmptyState from '#ui/EmptyState.svelte';
+	import FileInput from '#ui/FileInput.svelte';
+	import Input from '#ui/Input.svelte';
+	import LazyIcon from '#ui/LazyIcon.svelte';
+	import NumberStepper from '#ui/NumberStepper.svelte';
+	import OtpInput from '#ui/OtpInput.svelte';
+	import Pagination from '#ui/Pagination.svelte';
+	import Popover from '#ui/Popover.svelte';
+	import Progress from '#ui/Progress.svelte';
+	import ProgressRing from '#ui/ProgressRing.svelte';
+	import RadioGroup from '#ui/RadioGroup.svelte';
+	import Rating from '#ui/Rating.svelte';
+	import Receipt, { type ReceiptStampVariant } from '#ui/Receipt.svelte';
+	import Select from '#ui/Select.svelte';
+	import Separator from '#ui/Separator.svelte';
+	import Sidebar from '#ui/Sidebar.svelte';
+	import Skeleton from '#ui/Skeleton.svelte';
+	import Slider from '#ui/Slider.svelte';
+	import SplitButton from '#ui/SplitButton.svelte';
+	import Sticker from '#ui/Sticker.svelte';
+	import Switch from '#ui/Switch.svelte';
+	import Table from '#ui/Table.svelte';
+	import Tabs from '#ui/Tabs.svelte';
+	import TagInput from '#ui/TagInput.svelte';
+	import Textarea from '#ui/Textarea.svelte';
+	import Timeline from '#ui/Timeline.svelte';
+	import Toast from '#ui/Toast.svelte';
+	import ToggleGroup from '#ui/ToggleGroup.svelte';
+	import Tooltip from '#ui/Tooltip.svelte';
+	import TreeView from '#ui/TreeView.svelte';
+	import { HACKCLUB_STICKERS } from '#ui/hackclub-stickers.ts';
+	import type { PixelIconName, PixelIconPack } from '#ui/pixelarticons.ts';
+	import '#ui/tokens.css';
 	import { getResponsiveCrumpledPaperUrl } from '#lib/paper.ts';
 	import type { TornEdge } from '#lib/wobble.ts';
 	import {
@@ -70,6 +65,7 @@
 		COMMAND_ITEMS,
 		COMPONENTS,
 		DROPDOWN_ITEMS,
+		MARKDOWN_SAMPLE,
 		RADIO_OPTIONS,
 		RECEIPT_ITEMS,
 		SELECT_OPTIONS,
@@ -83,6 +79,9 @@
 		TREE_NODES,
 		type ComponentId
 	} from '../catalog.ts';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
 
 	const COMPONENT_ID_SET = new Set<string>(COMPONENTS.map((c) => c.id));
 
@@ -113,9 +112,10 @@
 		}
 	});
 
-	// Preview stage controls (lets user evaluate light/dark mascot theme, font, & crumpled paper texture)
+	// Preview stage controls (lets user evaluate light/dark mascot theme, font, accessibility & paper texture)
 	let previewMode = $state<'light' | 'dark'>('light');
-	let previewFont = $state<'site' | 'sans'>('site');
+	let previewFont = $state<'site' | 'sans' | 'dyslexic'>('site');
+	let reducedMotion = $state(false);
 	let usePaperTexture = $state(false);
 	const paperUrl = $derived(usePaperTexture ? getResponsiveCrumpledPaperUrl(707) : '');
 
@@ -175,12 +175,29 @@
 		'receipt',
 		'timeline',
 		'code-block',
+		'markdown',
 		'skeleton',
 		'empty-state',
 		'rating',
 		'tree-view',
 		'sidebar'
 	]);
+	let iconPackRegistry = $state<{
+		names: readonly PixelIconName[];
+		getPack: (name: PixelIconName) => PixelIconPack;
+	} | null>(null);
+	const allIconNames = $derived(iconPackRegistry?.names ?? []);
+
+	$effect(() => {
+		if (viewMode !== 'icons' || iconPackRegistry) return;
+		void import('#ui/pixelarticons.ts').then((mod) => {
+			iconPackRegistry = {
+				names: mod.PIXELART_ICON_NAMES,
+				getPack: mod.getIconPack
+			};
+		});
+	});
+
 	let iconCfg = $state({
 		name: 'sparkles' as PixelIconName,
 		size: 32,
@@ -191,8 +208,9 @@
 	let iconVariant = $state<'all' | 'classic' | 'sharp'>('all');
 	const filteredIcons = $derived.by(() => {
 		const q = iconSearch.trim().toLowerCase();
-		return PIXELART_ICON_NAMES.filter((name) => {
-			if (iconPack !== 'all' && getIconPack(name) !== iconPack) return false;
+		const getPackFn = iconPackRegistry?.getPack;
+		return allIconNames.filter((name) => {
+			if (iconPack !== 'all' && getPackFn && getPackFn(name) !== iconPack) return false;
 			if (
 				(iconPack === 'all' || iconPack === 'pixelarticons') &&
 				iconVariant === 'sharp' &&
@@ -617,8 +635,10 @@
 		subtitle: 'Unenshittify ledger slip',
 		ticketId: '#UN-042',
 		totalLabel: 'BALANCE',
-		totalValue: '45 rolls',
+		totalValue: '35 rolls',
 		stamp: 'APPROVED',
+		stampVariant: 'auto' as ReceiptStampVariant,
+		showDeflations: true,
 		perforated: true,
 		torn: true,
 		paper: true
@@ -634,6 +654,31 @@
 		lineNumbers: true,
 		torn: false
 	});
+
+	let mdCfg = $state({
+		source: MARKDOWN_SAMPLE,
+		resolveEmojis: true,
+		breaks: false,
+		allowHtml: false
+	});
+	type MarkdownComponent = typeof import('#lib/components/Markdown.svelte').default;
+	let LoadedMarkdown = $state<MarkdownComponent | null>(null);
+	let extractSlackEmojiNamesFn = $state<((source: string) => string[]) | null>(null);
+
+	$effect(() => {
+		const needsMarkdown = viewMode === 'all' || (viewMode === 'single' && activeId === 'markdown');
+		if (!needsMarkdown || (LoadedMarkdown && extractSlackEmojiNamesFn)) return;
+		void Promise.all([import('#lib/components/Markdown.svelte'), import('#lib/markdown.ts')]).then(
+			([compMod, mdMod]) => {
+				LoadedMarkdown = compMod.default;
+				extractSlackEmojiNamesFn = mdMod.extractSlackEmojiNames;
+			}
+		);
+	});
+
+	const mdEmojiRefs = $derived(
+		extractSlackEmojiNamesFn ? extractSlackEmojiNamesFn(mdCfg.source) : []
+	);
 
 	let avatarCfg = $state({
 		name: 'Perry',
@@ -766,10 +811,12 @@
 	let treeCfg = $state({
 		compact: false,
 		guides: true,
-		paper: false
+		paper: false,
+		fileIcons: 'language' as 'language' | 'pixel'
 	});
 
 	let sidebarActive = $state('pitches');
+	const DEFAULT_SIDEBAR_MOBILE_ITEMS = ['overview', 'pitches', 'ships', 'receipts'];
 	let sidebarCfg = $state({
 		brand: 'unenshittify',
 		brandSub: 'sheet nav',
@@ -778,8 +825,22 @@
 		paper: true,
 		torn: true,
 		perforated: true,
-		footerNote: '100% recycled pixels'
+		footerNote: '100% recycled pixels',
+		mobileItems: [...DEFAULT_SIDEBAR_MOBILE_ITEMS],
+		showSelectedLabel: true,
+		previewLayout: 'auto' as 'auto' | 'desktop' | 'mobile'
 	});
+
+	function toggleSidebarMobileItem(id: string) {
+		const order = SIDEBAR_SECTIONS.flatMap((section) => section.items.map((item) => item.id));
+		const next = new Set(sidebarCfg.mobileItems);
+		if (next.has(id)) {
+			next.delete(id);
+		} else {
+			next.add(id);
+		}
+		sidebarCfg.mobileItems = order.filter((entry) => next.has(entry));
+	}
 
 	const PALETTE_LIGHT_MAIN = [
 		{ name: 'purple', hex: '#2b0f54' },
@@ -817,6 +878,16 @@
 			file: '/fonts/pixellari.ttf',
 			grid: '16px pixel grid (sharpest at 16, 32, 48, 64px)',
 			specimen: 'hand-crafted paper widgets without dark patterns.',
+			alphabet: 'abcdefghijklmnopqrstuvwxyz 0123456789 !?&'
+		},
+		{
+			id: 'opendyslexic',
+			name: 'OpenDyslexic',
+			role: 'Dyslexia-Friendly Mode (by Abbie Gonzalez, OFL-1.1)',
+			token: '--ui-font-dyslexic',
+			file: '/fonts/opendyslexic-400.woff2',
+			grid: 'Weighted bottom stems & open apertures; ligatures disabled',
+			specimen: 'weighted bottoms anchor letters to prevent swapping and mirroring.',
 			alphabet: 'abcdefghijklmnopqrstuvwxyz 0123456789 !?&'
 		}
 	];
@@ -1136,8 +1207,10 @@
 				subtitle: 'Unenshittify ledger slip',
 				ticketId: '#UN-042',
 				totalLabel: 'BALANCE',
-				totalValue: '45 rolls',
+				totalValue: '35 rolls',
 				stamp: 'APPROVED',
+				stampVariant: 'auto',
+				showDeflations: true,
 				perforated: true,
 				torn: true,
 				paper: true
@@ -1150,6 +1223,13 @@
 				language: 'ts',
 				lineNumbers: true,
 				torn: false
+			};
+		} else if (activeId === 'markdown') {
+			mdCfg = {
+				source: MARKDOWN_SAMPLE,
+				resolveEmojis: true,
+				breaks: false,
+				allowHtml: false
 			};
 		} else if (activeId === 'avatar') {
 			avatarCfg = {
@@ -1220,7 +1300,7 @@
 		} else if (activeId === 'tree-view') {
 			treeSelected = 'Sidebar.svelte';
 			treeExpanded = ['src', 'src/ui'];
-			treeCfg = { compact: false, guides: true, paper: false };
+			treeCfg = { compact: false, guides: true, paper: false, fileIcons: 'language' };
 		} else if (activeId === 'sidebar') {
 			sidebarActive = 'pitches';
 			sidebarCfg = {
@@ -1231,7 +1311,10 @@
 				paper: true,
 				torn: true,
 				perforated: true,
-				footerNote: '100% recycled pixels'
+				footerNote: '100% recycled pixels',
+				mobileItems: [...DEFAULT_SIDEBAR_MOBILE_ITEMS],
+				showSelectedLabel: true,
+				previewLayout: 'auto'
 			};
 		}
 		setWobble(activeId, 'off');
@@ -1251,7 +1334,7 @@
 
 		switch (activeId) {
 			case 'button':
-				return `<script lang="ts">\n\timport { Button } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Button ${attrs(
+				return `<script lang="ts">\n\timport Button from '#ui/Button.svelte';\n<\/script>\n\n<Button ${attrs(
 					[
 						['variant', btnCfg.variant],
 						['size', btnCfg.size],
@@ -1262,7 +1345,7 @@
 					]
 				)}>\n\t${btnCfg.text}\n</Button>`;
 			case 'input':
-				return `<script lang="ts">\n\timport { Input } from '#lib/components/ui/index.ts';\n\tlet value = $state('');\n<\/script>\n\n<Input bind:value ${attrs(
+				return `<script lang="ts">\n\timport Input from '#ui/Input.svelte';\n\tlet value = $state('');\n<\/script>\n\n<Input bind:value ${attrs(
 					[
 						['type', inputCfg.type],
 						['label', inputCfg.label],
@@ -1280,7 +1363,7 @@
 					]
 				)} />`;
 			case 'textarea':
-				return `<script lang="ts">\n\timport { Textarea } from '#lib/components/ui/index.ts';\n\tlet value = $state('');\n<\/script>\n\n<Textarea bind:value ${attrs(
+				return `<script lang="ts">\n\timport Textarea from '#ui/Textarea.svelte';\n\tlet value = $state('');\n<\/script>\n\n<Textarea bind:value ${attrs(
 					[
 						['label', textareaCfg.label],
 						['placeholder', textareaCfg.placeholder],
@@ -1296,7 +1379,7 @@
 					]
 				)} />`;
 			case 'select':
-				return `<script lang="ts">\n\timport { Select } from '#lib/components/ui/index.ts';\n\tlet value = $state('');\n\tconst options = [...];\n<\/script>\n\n<Select bind:value {options} ${attrs(
+				return `<script lang="ts">\n\timport Select from '#ui/Select.svelte';\n\tlet value = $state('');\n\tconst options = [...];\n<\/script>\n\n<Select bind:value {options} ${attrs(
 					[
 						['label', selectCfg.label],
 						['placeholder', selectCfg.placeholder],
@@ -1308,7 +1391,7 @@
 					]
 				)} />`;
 			case 'checkbox':
-				return `<script lang="ts">\n\timport { Checkbox } from '#lib/components/ui/index.ts';\n\tlet checked = $state(true);\n<\/script>\n\n<Checkbox bind:checked ${attrs(
+				return `<script lang="ts">\n\timport Checkbox from '#ui/Checkbox.svelte';\n\tlet checked = $state(true);\n<\/script>\n\n<Checkbox bind:checked ${attrs(
 					[
 						['label', checkCfg.label],
 						['description', checkCfg.description],
@@ -1319,7 +1402,7 @@
 					]
 				)} />`;
 			case 'radio-group':
-				return `<script lang="ts">\n\timport { RadioGroup } from '#lib/components/ui/index.ts';\n\tlet value = $state('solo');\n\tconst options = [...];\n<\/script>\n\n<RadioGroup bind:value {options} ${attrs(
+				return `<script lang="ts">\n\timport RadioGroup from '#ui/RadioGroup.svelte';\n\tlet value = $state('solo');\n\tconst options = [...];\n<\/script>\n\n<RadioGroup bind:value {options} ${attrs(
 					[
 						['label', radioCfg.label],
 						['orientation', radioCfg.orientation],
@@ -1330,7 +1413,7 @@
 					]
 				)} />`;
 			case 'switch':
-				return `<script lang="ts">\n\timport { Switch } from '#lib/components/ui/index.ts';\n\tlet checked = $state(true);\n<\/script>\n\n<Switch bind:checked ${attrs(
+				return `<script lang="ts">\n\timport Switch from '#ui/Switch.svelte';\n\tlet checked = $state(true);\n<\/script>\n\n<Switch bind:checked ${attrs(
 					[
 						['label', switchCfg.label],
 						['description', switchCfg.description],
@@ -1339,7 +1422,7 @@
 					]
 				)} />`;
 			case 'slider':
-				return `<script lang="ts">\n\timport { Slider } from '#lib/components/ui/index.ts';\n\tlet value = $state(42);\n<\/script>\n\n<Slider bind:value ${attrs(
+				return `<script lang="ts">\n\timport Slider from '#ui/Slider.svelte';\n\tlet value = $state(42);\n<\/script>\n\n<Slider bind:value ${attrs(
 					[
 						['label', sliderCfg.label],
 						['hint', sliderCfg.hint],
@@ -1354,7 +1437,7 @@
 					]
 				)} />`;
 			case 'otp-input':
-				return `<script lang="ts">\n\timport { OtpInput } from '#lib/components/ui/index.ts';\n\tlet value = $state('');\n<\/script>\n\n<OtpInput bind:value ${attrs(
+				return `<script lang="ts">\n\timport OtpInput from '#ui/OtpInput.svelte';\n\tlet value = $state('');\n<\/script>\n\n<OtpInput bind:value ${attrs(
 					[
 						['label', otpCfg.label],
 						['hint', otpCfg.hint],
@@ -1366,7 +1449,7 @@
 					]
 				)} />`;
 			case 'file-input':
-				return `<script lang="ts">\n\timport { FileInput } from '#lib/components/ui/index.ts';\n\tlet files = $state<File[]>([]);\n<\/script>\n\n<FileInput bind:files ${attrs(
+				return `<script lang="ts">\n\timport FileInput from '#ui/FileInput.svelte';\n\tlet files = $state<File[]>([]);\n<\/script>\n\n<FileInput bind:files ${attrs(
 					[
 						['label', fileCfg.label],
 						['hint', fileCfg.hint],
@@ -1378,7 +1461,7 @@
 					]
 				)} />`;
 			case 'date-input':
-				return `<script lang="ts">\n\timport { DateInput } from '#lib/components/ui/index.ts';\n\tlet value = $state('2026-12-04');\n<\/script>\n\n<DateInput bind:value ${attrs(
+				return `<script lang="ts">\n\timport DateInput from '#ui/DateInput.svelte';\n\tlet value = $state('2026-12-04');\n<\/script>\n\n<DateInput bind:value ${attrs(
 					[
 						['label', dateCfg.label],
 						['mode', dateCfg.mode],
@@ -1390,7 +1473,7 @@
 					]
 				)} />`;
 			case 'color-input':
-				return `<script lang="ts">\n\timport { ColorInput } from '#lib/components/ui/index.ts';\n\tlet value = $state('#ffbfea');\n<\/script>\n\n<ColorInput bind:value ${attrs(
+				return `<script lang="ts">\n\timport ColorInput from '#ui/ColorInput.svelte';\n\tlet value = $state('#ffbfea');\n<\/script>\n\n<ColorInput bind:value ${attrs(
 					[
 						['label', colorCfg.label],
 						['hint', colorCfg.hint],
@@ -1400,7 +1483,7 @@
 					]
 				)} />`;
 			case 'toggle-group':
-				return `<script lang="ts">\n\timport { ToggleGroup } from '#lib/components/ui/index.ts';\n\tlet value = $state(${toggleCfg.type === 'multiple' ? "['web', 'cli']" : "'web'"});\n\tconst options = [...];\n<\/script>\n\n<ToggleGroup bind:value {options} ${attrs(
+				return `<script lang="ts">\n\timport ToggleGroup from '#ui/ToggleGroup.svelte';\n\tlet value = $state(${toggleCfg.type === 'multiple' ? "['web', 'cli']" : "'web'"});\n\tconst options = [...];\n<\/script>\n\n<ToggleGroup bind:value {options} ${attrs(
 					[
 						['label', toggleCfg.label],
 						['type', toggleCfg.type],
@@ -1410,7 +1493,7 @@
 					]
 				)} />`;
 			case 'tag-input':
-				return `<script lang="ts">\n\timport { TagInput } from '#lib/components/ui/index.ts';\n\tlet tags = $state(['open-source', 'local-first']);\n<\/script>\n\n<TagInput bind:tags ${attrs(
+				return `<script lang="ts">\n\timport TagInput from '#ui/TagInput.svelte';\n\tlet tags = $state(['open-source', 'local-first']);\n<\/script>\n\n<TagInput bind:tags ${attrs(
 					[
 						['label', tagCfg.label],
 						['placeholder', tagCfg.placeholder],
@@ -1422,7 +1505,7 @@
 					]
 				)} />`;
 			case 'combobox':
-				return `<script lang="ts">\n\timport { Combobox } from '#lib/components/ui/index.ts';\n\tlet value = $state(${comboCfg.multiple ? "['svelte', 'vite']" : "'svelte'"});\n\tconst options = [...];\n<\/script>\n\n<Combobox bind:value {options} ${attrs(
+				return `<script lang="ts">\n\timport Combobox from '#ui/Combobox.svelte';\n\tlet value = $state(${comboCfg.multiple ? "['svelte', 'vite']" : "'svelte'"});\n\tconst options = [...];\n<\/script>\n\n<Combobox bind:value {options} ${attrs(
 					[
 						['multiple', comboCfg.multiple],
 						['label', comboCfg.label],
@@ -1435,7 +1518,7 @@
 					]
 				)} />`;
 			case 'tabs':
-				return `<script lang="ts">\n\timport { Tabs } from '#lib/components/ui/index.ts';\n\tlet value = $state('overview');\n\tconst items = [...];\n<\/script>\n\n<Tabs bind:value {items} ${attrs(
+				return `<script lang="ts">\n\timport Tabs from '#ui/Tabs.svelte';\n\tlet value = $state('overview');\n\tconst items = [...];\n<\/script>\n\n<Tabs bind:value {items} ${attrs(
 					[
 						['size', tabsCfg.size],
 						['fullWidth', tabsCfg.fullWidth],
@@ -1447,7 +1530,7 @@
 					cardCfg.torn && !(cardCfg.tornEdges.length === 1 && cardCfg.tornEdges[0] === 'bottom')
 						? ` tornEdges={${JSON.stringify(cardCfg.tornEdges)}}`
 						: '';
-				return `<script lang="ts">\n\timport { Card } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Card ${attrs(
+				return `<script lang="ts">\n\timport Card from '#ui/Card.svelte';\n<\/script>\n\n<Card ${attrs(
 					[
 						['title', cardCfg.title],
 						['subtitle', cardCfg.subtitle],
@@ -1470,7 +1553,7 @@
 				)}${extra}>\n\t<p>${cardCfg.body}</p>\n</Card>`;
 			}
 			case 'decision-box':
-				return `<script lang="ts">\n\timport { DecisionBox } from '#lib/components/ui/index.ts';\n<\/script>\n\n<DecisionBox ${attrs(
+				return `<script lang="ts">\n\timport DecisionBox from '#ui/DecisionBox.svelte';\n<\/script>\n\n<DecisionBox ${attrs(
 					[
 						['title', decisionCfg.title],
 						['subtitle', decisionCfg.subtitle],
@@ -1491,14 +1574,14 @@
 					]
 				)}>\n\t<p>${decisionCfg.body}</p>\n</DecisionBox>`;
 			case 'accordion':
-				return `<script lang="ts">\n\timport { Accordion } from '#lib/components/ui/index.ts';\n\tlet value = $state('palette');\n\tconst items = [...];\n<\/script>\n\n<Accordion bind:value {items} ${attrs(
+				return `<script lang="ts">\n\timport Accordion from '#ui/Accordion.svelte';\n\tlet value = $state('palette');\n\tconst items = [...];\n<\/script>\n\n<Accordion bind:value {items} ${attrs(
 					[
 						['multiple', accCfg.multiple],
 						['wobble', wobbleAttr('accordion')]
 					]
 				)} />`;
 			case 'separator':
-				return `<script lang="ts">\n\timport { Separator } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Separator ${attrs(
+				return `<script lang="ts">\n\timport Separator from '#ui/Separator.svelte';\n<\/script>\n\n<Separator ${attrs(
 					[
 						['orientation', sepCfg.orientation],
 						['variant', sepCfg.variant],
@@ -1506,7 +1589,7 @@
 					]
 				)} />`;
 			case 'dither-edge':
-				return `<script lang="ts">\n\timport { DitherEdge } from '#lib/components/ui/index.ts';\n<\/script>\n\n<DitherEdge ${attrs(
+				return `<script lang="ts">\n\timport DitherEdge from '#ui/DitherEdge.svelte';\n<\/script>\n\n<DitherEdge ${attrs(
 					[
 						['side', ditherCfg.side],
 						['tone', ditherCfg.tone !== 'auto' ? ditherCfg.tone : undefined],
@@ -1520,7 +1603,7 @@
 					]
 				)} />`;
 			case 'dialog':
-				return `<script lang="ts">\n\timport { Dialog, Button } from '#lib/components/ui/index.ts';\n\tlet open = $state(false);\n<\/script>\n\n<Button onclick={() => (open = true)}>Open Dialog</Button>\n<Dialog bind:open ${attrs(
+				return `<script lang="ts">\n\timport Dialog from '#ui/Dialog.svelte';\n\timport Button from '#ui/Button.svelte';\n\tlet open = $state(false);\n<\/script>\n\n<Button onclick={() => (open = true)}>Open Dialog</Button>\n<Dialog bind:open ${attrs(
 					[
 						['title', dialogCfg.title],
 						['description', dialogCfg.description],
@@ -1531,7 +1614,7 @@
 					]
 				)}>\n\t<p>Modal content</p>\n</Dialog>`;
 			case 'drawer':
-				return `<script lang="ts">\n\timport { Drawer, Button } from '#lib/components/ui/index.ts';\n\tlet open = $state(false);\n<\/script>\n\n<Button onclick={() => (open = true)}>Open Drawer</Button>\n<Drawer bind:open ${attrs(
+				return `<script lang="ts">\n\timport Drawer from '#ui/Drawer.svelte';\n\timport Button from '#ui/Button.svelte';\n\tlet open = $state(false);\n<\/script>\n\n<Button onclick={() => (open = true)}>Open Drawer</Button>\n<Drawer bind:open ${attrs(
 					[
 						['side', drawerCfg.side],
 						['title', drawerCfg.title],
@@ -1540,7 +1623,7 @@
 					]
 				)}>\n\t<p>Drawer sheet content</p>\n</Drawer>`;
 			case 'popover':
-				return `<script lang="ts">\n\timport { Popover, Button } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Popover ${attrs(
+				return `<script lang="ts">\n\timport Popover from '#ui/Popover.svelte';\n\timport Button from '#ui/Button.svelte';\n<\/script>\n\n<Popover ${attrs(
 					[
 						['placement', popCfg.placement],
 						['align', popCfg.align],
@@ -1550,7 +1633,7 @@
 					]
 				)}>\n\t{#snippet trigger({ toggle })}\n\t\t<Button onclick={toggle}>Toggle</Button>\n\t{/snippet}\n\t<p>Anchored popover content</p>\n</Popover>`;
 			case 'tooltip':
-				return `<script lang="ts">\n\timport { Tooltip, Button } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Tooltip ${attrs(
+				return `<script lang="ts">\n\timport Tooltip from '#ui/Tooltip.svelte';\n\timport Button from '#ui/Button.svelte';\n<\/script>\n\n<Tooltip ${attrs(
 					[
 						['text', tipCfg.text],
 						['placement', tipCfg.placement],
@@ -1558,7 +1641,7 @@
 					]
 				)}>\n\t<Button>Hover me</Button>\n</Tooltip>`;
 			case 'badge':
-				return `<script lang="ts">\n\timport { Badge } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Badge ${attrs(
+				return `<script lang="ts">\n\timport Badge from '#ui/Badge.svelte';\n<\/script>\n\n<Badge ${attrs(
 					[
 						['variant', badgeCfg.variant],
 						['size', badgeCfg.size],
@@ -1567,7 +1650,7 @@
 					]
 				)}>${badgeCfg.text}</Badge>`;
 			case 'alert':
-				return `<script lang="ts">\n\timport { Alert } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Alert ${attrs(
+				return `<script lang="ts">\n\timport Alert from '#ui/Alert.svelte';\n<\/script>\n\n<Alert ${attrs(
 					[
 						['variant', alertCfg.variant],
 						['title', alertCfg.title],
@@ -1577,7 +1660,7 @@
 					]
 				)} />`;
 			case 'toast':
-				return `<script lang="ts">\n\timport { Toast, Button } from '#lib/components/ui/index.ts';\n\tlet open = $state(false);\n<\/script>\n\n<Button onclick={() => (open = true)}>Show Toast</Button>\n<Toast bind:open ${attrs(
+				return `<script lang="ts">\n\timport Toast from '#ui/Toast.svelte';\n\timport Button from '#ui/Button.svelte';\n\tlet open = $state(false);\n<\/script>\n\n<Button onclick={() => (open = true)}>Show Toast</Button>\n<Toast bind:open ${attrs(
 					[
 						['title', toastCfg.title],
 						['description', toastCfg.description],
@@ -1588,7 +1671,7 @@
 					]
 				)} />`;
 			case 'progress':
-				return `<script lang="ts">\n\timport { Progress } from '#lib/components/ui/index.ts';\n\tlet value = $state(${Math.round(progVal)});\n<\/script>\n\n<Progress bind:value ${attrs(
+				return `<script lang="ts">\n\timport Progress from '#ui/Progress.svelte';\n\tlet value = $state(${Math.round(progVal)});\n<\/script>\n\n<Progress bind:value ${attrs(
 					[
 						['label', progCfg.label],
 						['variant', progCfg.variant],
@@ -1601,7 +1684,7 @@
 					]
 				)} />`;
 			case 'progress-ring':
-				return `<script lang="ts">\n\timport { ProgressRing } from '#lib/components/ui/index.ts';\n\tlet value = $state(${Math.round(ringVal)});\n<\/script>\n\n<ProgressRing bind:value ${attrs(
+				return `<script lang="ts">\n\timport ProgressRing from '#ui/ProgressRing.svelte';\n\tlet value = $state(${Math.round(ringVal)});\n<\/script>\n\n<ProgressRing bind:value ${attrs(
 					[
 						['label', ringCfg.label],
 						['size', ringCfg.size],
@@ -1616,7 +1699,7 @@
 					]
 				)} />`;
 			case 'number-stepper':
-				return `<script lang="ts">\n\timport { NumberStepper } from '#lib/components/ui/index.ts';\n\tlet value = $state(${stepperVal});\n<\/script>\n\n<NumberStepper bind:value ${attrs(
+				return `<script lang="ts">\n\timport NumberStepper from '#ui/NumberStepper.svelte';\n\tlet value = $state(${stepperVal});\n<\/script>\n\n<NumberStepper bind:value ${attrs(
 					[
 						['label', stepperCfg.label],
 						['unit', stepperCfg.unit],
@@ -1629,7 +1712,7 @@
 					]
 				)} />`;
 			case 'dropdown-menu':
-				return `<script lang="ts">\n\timport { DropdownMenu } from '#lib/components/ui/index.ts';\n\tconst items = [{ id: 'copy', label: 'Copy link', icon: 'copy' }];\n<\/script>\n\n<DropdownMenu {items} ${attrs(
+				return `<script lang="ts">\n\timport DropdownMenu from '#ui/DropdownMenu.svelte';\n\tconst items = [{ id: 'copy', label: 'Copy link', icon: 'copy' }];\n<\/script>\n\n<DropdownMenu {items} ${attrs(
 					[
 						['label', menuCfg.label],
 						['placement', menuCfg.placement],
@@ -1639,14 +1722,14 @@
 					]
 				)} />`;
 			case 'breadcrumbs':
-				return `<script lang="ts">\n\timport { Breadcrumbs } from '#lib/components/ui/index.ts';\n\tconst items = [{ label: 'Home', href: '/', icon: 'home' }, { label: 'Docs', href: '/docs' }, { label: 'Tiers' }];\n<\/script>\n\n<Breadcrumbs {items} ${attrs(
+				return `<script lang="ts">\n\timport Breadcrumbs from '#ui/Breadcrumbs.svelte';\n\tconst items = [{ label: 'Home', href: '/', icon: 'home' }, { label: 'Docs', href: '/docs' }, { label: 'Tiers' }];\n<\/script>\n\n<Breadcrumbs {items} ${attrs(
 					[
 						['separator', crumbCfg.separator],
 						['framed', crumbCfg.framed]
 					]
 				)} />`;
 			case 'pagination':
-				return `<script lang="ts">\n\timport { Pagination } from '#lib/components/ui/index.ts';\n\tlet page = $state(${pagPage});\n<\/script>\n\n<Pagination bind:page ${attrs(
+				return `<script lang="ts">\n\timport Pagination from '#ui/Pagination.svelte';\n\tlet page = $state(${pagPage});\n<\/script>\n\n<Pagination bind:page ${attrs(
 					[
 						['totalPages', pagCfg.totalPages],
 						['siblingCount', pagCfg.siblingCount],
@@ -1656,14 +1739,14 @@
 					]
 				)} />`;
 			case 'command-palette':
-				return `<script lang="ts">\n\timport { CommandPalette, Button } from '#lib/components/ui/index.ts';\n\tlet open = $state(false);\n\tconst items = [{ id: 'log', label: 'New build journal entry', group: 'Journal', icon: 'plus', shortcut: 'N' }];\n<\/script>\n\n<Button onclick={() => (open = true)}>Open Command Palette</Button>\n<CommandPalette bind:open {items} ${attrs(
+				return `<script lang="ts">\n\timport CommandPalette from '#ui/CommandPalette.svelte';\n\timport Button from '#ui/Button.svelte';\n\tlet open = $state(false);\n\tconst items = [{ id: 'log', label: 'New build journal entry', group: 'Journal', icon: 'plus', shortcut: 'N' }];\n<\/script>\n\n<Button onclick={() => (open = true)}>Open Command Palette</Button>\n<CommandPalette bind:open {items} ${attrs(
 					[
 						['placeholder', cmdCfg.placeholder],
 						['enableShortcut', cmdCfg.enableShortcut]
 					]
 				)} />`;
 			case 'table':
-				return `<script lang="ts">\n\timport { Table } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Table {columns} {rows} ${attrs(
+				return `<script lang="ts">\n\timport Table from '#ui/Table.svelte';\n<\/script>\n\n<Table {columns} {rows} ${attrs(
 					[
 						['caption', tableCfg.caption],
 						['striped', tableCfg.striped],
@@ -1673,7 +1756,7 @@
 					]
 				)} />`;
 			case 'receipt':
-				return `<script lang="ts">\n\timport { Receipt } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Receipt {items} ${attrs(
+				return `<script lang="ts">\n\timport Receipt from '#ui/Receipt.svelte';\n<\/script>\n\n<Receipt {items} ${attrs(
 					[
 						['title', receiptCfg.title],
 						['subtitle', receiptCfg.subtitle],
@@ -1681,15 +1764,19 @@
 						['totalLabel', receiptCfg.totalLabel],
 						['totalValue', receiptCfg.totalValue],
 						['stamp', receiptCfg.stamp],
+						[
+							'stampVariant',
+							receiptCfg.stampVariant !== 'auto' ? receiptCfg.stampVariant : undefined
+						],
 						['perforated', receiptCfg.perforated],
 						['torn', receiptCfg.torn],
 						['paper', receiptCfg.paper]
 					]
 				)} />`;
 			case 'timeline':
-				return `<script lang="ts">\n\timport { Timeline } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Timeline {items} ${attrs([['compact', timelineCfg.compact]])} />`;
+				return `<script lang="ts">\n\timport Timeline from '#ui/Timeline.svelte';\n<\/script>\n\n<Timeline {items} ${attrs([['compact', timelineCfg.compact]])} />`;
 			case 'code-block':
-				return `<script lang="ts">\n\timport { CodeBlock } from '#lib/components/ui/index.ts';\n<\/script>\n\n<CodeBlock {code} ${attrs(
+				return `<script lang="ts">\n\timport CodeBlock from '#ui/CodeBlock.svelte';\n<\/script>\n\n<CodeBlock {code} ${attrs(
 					[
 						['filename', codeBlockCfg.filename],
 						['language', codeBlockCfg.language],
@@ -1697,8 +1784,16 @@
 						['torn', codeBlockCfg.torn]
 					]
 				)} />`;
+			case 'markdown':
+				return `<script lang="ts">\n\timport Markdown from '#lib/components/Markdown.svelte';\n\tconst source = ${JSON.stringify(mdCfg.source)};\n<\/script>\n\n<Markdown {source} ${attrs(
+					[
+						['resolveEmojis', mdCfg.resolveEmojis !== true ? mdCfg.resolveEmojis : undefined],
+						['breaks', mdCfg.breaks],
+						['allowHtml', mdCfg.allowHtml]
+					]
+				)} />`;
 			case 'avatar':
-				return `<script lang="ts">\n\timport { Avatar, AvatarGroup } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Avatar ${attrs(
+				return `<script lang="ts">\n\timport Avatar from '#ui/Avatar.svelte';\n\timport AvatarGroup from '#ui/AvatarGroup.svelte';\n<\/script>\n\n<Avatar ${attrs(
 					[
 						['name', avatarCfg.name],
 						['icon', avatarCfg.useIcon ? 'sparkles' : undefined],
@@ -1710,7 +1805,7 @@
 				)} />\n<AvatarGroup {items} max={4} size="md" shape="${avatarCfg.shape}" />`;
 			case 'sticker':
 				return stickerCfg.mode === 'hackclub' && activeHackClubSticker
-					? `<script lang="ts">\n\timport { Sticker } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Sticker ${attrs(
+					? `<script lang="ts">\n\timport Sticker from '#ui/Sticker.svelte';\n<\/script>\n\n<Sticker ${attrs(
 							[
 								['name', activeHackClubSticker.slug],
 								['size', stickerCfg.size],
@@ -1719,7 +1814,7 @@
 								['wobble', wobbleAttr('sticker')]
 							]
 						)} />`
-					: `<script lang="ts">\n\timport { Sticker } from '#lib/components/ui/index.ts';\n<\/script>\n\n<Sticker ${attrs(
+					: `<script lang="ts">\n\timport Sticker from '#ui/Sticker.svelte';\n<\/script>\n\n<Sticker ${attrs(
 							[
 								['variant', stickerCfg.variant],
 								['tape', stickerCfg.tape],
@@ -1730,7 +1825,7 @@
 							]
 						)}>${stickerCfg.text}</Sticker>`;
 			case 'skeleton':
-				return `<script lang="ts">\n\timport { Skeleton } from '#lib/components/ui/index.ts';\n\n\tlet loading = $state(true);\n<\/script>\n\n<Skeleton {loading} ${attrs(
+				return `<script lang="ts">\n\timport Skeleton from '#ui/Skeleton.svelte';\n\n\tlet loading = $state(true);\n<\/script>\n\n<Skeleton {loading} ${attrs(
 					[
 						['variant', skelCfg.variant],
 						['lines', skelCfg.variant === 'line' ? skelCfg.lines : undefined],
@@ -1739,7 +1834,7 @@
 					]
 				)}>\n\t<!-- Content waits for next shimmer wave and unmasks diagonally along it -->\n\t<div class="card">Ship #42 — Tactile UI Kit</div>\n</Skeleton>`;
 			case 'empty-state':
-				return `<script lang="ts">\n\timport { EmptyState } from '#lib/components/ui/index.ts';\n<\/script>\n\n<EmptyState ${attrs(
+				return `<script lang="ts">\n\timport EmptyState from '#ui/EmptyState.svelte';\n<\/script>\n\n<EmptyState ${attrs(
 					[
 						['icon', 'sparkles'],
 						['title', emptyCfg.title],
@@ -1751,7 +1846,7 @@
 					]
 				)} />`;
 			case 'split-button':
-				return `<script lang="ts">\n\timport { SplitButton } from '#lib/components/ui/index.ts';\n\tconst items = [\n\t\t{ id: 'save-draft', label: 'Save as draft', icon: 'bookmark' },\n\t\t{ id: 'notify', label: 'Submit & notify', icon: 'send' }\n\t];\n<\/script>\n\n<SplitButton {items} ${attrs(
+				return `<script lang="ts">\n\timport SplitButton from '#ui/SplitButton.svelte';\n\tconst items = [\n\t\t{ id: 'save-draft', label: 'Save as draft', icon: 'bookmark' },\n\t\t{ id: 'notify', label: 'Submit & notify', icon: 'send' }\n\t];\n<\/script>\n\n<SplitButton {items} ${attrs(
 					[
 						['label', splitCfg.label],
 						['icon', 'send'],
@@ -1765,7 +1860,7 @@
 					]
 				)} />`;
 			case 'rating':
-				return `<script lang="ts">\n\timport { Rating } from '#lib/components/ui/index.ts';\n\tlet rating = $state(${ratingVal});\n<\/script>\n\n<Rating bind:value={rating} ${attrs(
+				return `<script lang="ts">\n\timport Rating from '#ui/Rating.svelte';\n\tlet rating = $state(${ratingVal});\n<\/script>\n\n<Rating bind:value={rating} ${attrs(
 					[
 						['max', ratingCfg.max],
 						['allowHalf', ratingCfg.allowHalf],
@@ -1778,15 +1873,16 @@
 					]
 				)} />`;
 			case 'tree-view':
-				return `<script lang="ts">\n\timport { TreeView } from '#lib/components/ui/index.ts';\n\tlet selected = $state(${JSON.stringify(treeSelected)});\n\tlet expanded = $state(['src', 'src/ui']);\n<\/script>\n\n<TreeView {nodes} bind:selected bind:expanded ${attrs(
+				return `<script lang="ts">\n\timport TreeView from '#ui/TreeView.svelte';\n\tlet selected = $state(${JSON.stringify(treeSelected)});\n\tlet expanded = $state(['src', 'src/ui']);\n<\/script>\n\n<TreeView {nodes} bind:selected bind:expanded ${attrs(
 					[
 						['compact', treeCfg.compact],
 						['guides', treeCfg.guides],
-						['paper', treeCfg.paper]
+						['paper', treeCfg.paper],
+						['fileIcons', treeCfg.fileIcons !== 'language' ? treeCfg.fileIcons : undefined]
 					]
 				)} />`;
 			case 'sidebar':
-				return `<script lang="ts">\n\timport { Sidebar } from '#lib/components/ui/index.ts';\n\tlet activeId = $state(${JSON.stringify(sidebarActive)});\n<\/script>\n\n<Sidebar {sections} bind:activeId ${attrs(
+				return `<script lang="ts">\n\timport Sidebar from '#ui/Sidebar.svelte';\n\tlet activeId = $state(${JSON.stringify(sidebarActive)});\n<\/script>\n\n<Sidebar {sections} bind:activeId ${attrs(
 					[
 						['brand', sidebarCfg.brand],
 						['brandSub', sidebarCfg.brandSub],
@@ -1794,9 +1890,10 @@
 						['width', sidebarCfg.width],
 						['paper', sidebarCfg.paper],
 						['torn', sidebarCfg.torn],
-						['perforated', sidebarCfg.perforated]
+						['perforated', sidebarCfg.perforated],
+						['showSelectedLabel', sidebarCfg.showSelectedLabel]
 					]
-				)} floating />`;
+				)} mobileItems={${JSON.stringify(sidebarCfg.mobileItems)}} floating />`;
 		}
 	});
 
@@ -1969,12 +2066,30 @@
 						>
 							Sans
 						</button>
+						<button
+							type="button"
+							class:is-on={previewFont === 'dyslexic'}
+							onclick={() => (previewFont = 'dyslexic')}
+						>
+							OpenDyslexic
+						</button>
 					</div>
 
 					<button
 						type="button"
 						class="grain-btn"
+						class:is-on={reducedMotion}
+						aria-pressed={reducedMotion}
+						onclick={() => (reducedMotion = !reducedMotion)}
+					>
+						Reduce motion: {reducedMotion ? 'On' : 'Off'}
+					</button>
+
+					<button
+						type="button"
+						class="grain-btn"
 						class:is-on={usePaperTexture}
+						aria-pressed={usePaperTexture}
 						onclick={() => (usePaperTexture = !usePaperTexture)}
 					>
 						Paper texture: {usePaperTexture ? 'On' : 'Off'}
@@ -1999,8 +2114,9 @@
 					<div class="crumb">Foundations · Colours &amp; Typography</div>
 					<h1>Palette &amp; Fonts</h1>
 					<p class="doc-desc">
-						Light mascot colours, dark charcoal &amp; violet substitutes, and the 16px pixel
-						typefaces. Click any colour card to copy its hex value.
+						Light mascot colours, dark charcoal &amp; violet substitutes, the 16px pixel typefaces,
+						and bundled <strong>OpenDyslexic</strong> (by Abbie Gonzalez, OFL-1.1). Click any colour card
+						to copy its hex value.
 					</p>
 				</div>
 
@@ -2009,6 +2125,8 @@
 						class="pal-sheet ui-theme"
 						data-ui-mode="light"
 						data-ui-font={previewFont}
+						data-ui-dyslexic={previewFont === 'dyslexic' ? 'true' : undefined}
+						data-ui-motion={reducedMotion ? 'reduced' : undefined}
 						style:background-image={paperUrl ? `url("${paperUrl}")` : undefined}
 					>
 						<header class="pal-sheet-head">
@@ -2039,6 +2157,8 @@
 						class="pal-sheet ui-theme"
 						data-ui-mode="dark"
 						data-ui-font={previewFont}
+						data-ui-dyslexic={previewFont === 'dyslexic' ? 'true' : undefined}
+						data-ui-motion={reducedMotion ? 'reduced' : undefined}
 						style:background-image={paperUrl ? `url("${paperUrl}")` : undefined}
 					>
 						<header class="pal-sheet-head">
@@ -2071,12 +2191,13 @@
 						class="pal-sheet ui-theme"
 						data-ui-mode={previewMode}
 						data-ui-font="site"
+						data-ui-motion={reducedMotion ? 'reduced' : undefined}
 						style:background-image={paperUrl ? `url("${paperUrl}")` : undefined}
 					>
 						<header class="pal-sheet-head">
-							<h2 class="pal-sheet-title">site fonts</h2>
+							<h2 class="pal-sheet-title">site &amp; accessibility fonts</h2>
 							<p class="pal-sheet-sub">
-								drawn on a 16px pixel grid — sharpest at 16, 32, 48, and 64px
+								Pirkkala &amp; Pixellari (16px grid) + OpenDyslexic by Abbie Gonzalez (SIL OFL 1.1)
 							</p>
 						</header>
 
@@ -2130,7 +2251,7 @@
 					<div class="crumb">Foundations · Iconography</div>
 					<h1>Pixel Icons</h1>
 					<p class="doc-desc">
-						{PIXELART_ICON_NAMES.length} crisp pixel-grid SVGs combining
+						{allIconNames.length || '3,200+'} crisp pixel-grid SVGs combining
 						<code>pixelarticons</code> (MIT, 24×24), <code>Memory Icons</code> (Apache 2.0, 22×22),
 						and <code>HackerNoon Pixel</code> (CC BY 4.0, 24×24). Click any tile to copy its
 						<code>&lt;Icon /&gt;</code> tag.
@@ -2142,13 +2263,15 @@
 						class="pal-sheet ui-theme"
 						data-ui-mode={previewMode}
 						data-ui-font={previewFont}
+						data-ui-dyslexic={previewFont === 'dyslexic' ? 'true' : undefined}
+						data-ui-motion={reducedMotion ? 'reduced' : undefined}
 						style:background-image={paperUrl ? `url("${paperUrl}")` : undefined}
 					>
 						<div class="icons-toolbar">
 							<input
 								class="icons-search"
 								type="search"
-								placeholder="Filter {PIXELART_ICON_NAMES.length} icons..."
+								placeholder="Filter {allIconNames.length || 'pixel'} icons..."
 								bind:value={iconSearch}
 								aria-label="Filter icons"
 							/>
@@ -2200,7 +2323,7 @@
 						</div>
 
 						<div class="icon-hero">
-							<Icon name={iconCfg.name} size={iconCfg.size} crisp={iconCfg.crisp} />
+							<LazyIcon name={iconCfg.name} size={iconCfg.size} crisp={iconCfg.crisp} />
 							<div class="icon-hero-meta">
 								<strong>
 									{copiedIcon === iconCfg.name ? 'Copied snippet!' : iconCfg.name}
@@ -2220,7 +2343,9 @@
 							</button>
 						</div>
 
-						{#if filteredIcons.length === 0}
+						{#if !iconPackRegistry}
+							<p class="pal-sheet-sub">Loading icon catalog…</p>
+						{:else if filteredIcons.length === 0}
 							<p class="pal-sheet-sub">No icons match "{iconSearch}".</p>
 						{:else}
 							<div class="icon-grid">
@@ -2234,7 +2359,7 @@
 										onclick={() => copyIconUsage(iconName)}
 										title={'Click to copy <Icon name="' + iconName + '" />'}
 									>
-										<Icon name={iconName} size={iconCfg.size} crisp={iconCfg.crisp} />
+										<LazyIcon name={iconName} size={iconCfg.size} crisp={iconCfg.crisp} />
 										<span class="icon-tile-name">
 											{copiedIcon === iconName ? 'copied!' : shortLabel}
 										</span>
@@ -2261,6 +2386,8 @@
 					class="all-grid ui-theme"
 					data-ui-mode={previewMode}
 					data-ui-font={previewFont}
+					data-ui-dyslexic={previewFont === 'dyslexic' ? 'true' : undefined}
+					data-ui-motion={reducedMotion ? 'reduced' : undefined}
 					style:background-image={paperUrl ? `url("${paperUrl}")` : undefined}
 				>
 					<article class="all-card">
@@ -3339,7 +3466,7 @@
 							<Receipt
 								items={RECEIPT_ITEMS}
 								totalLabel="BALANCE"
-								totalValue="45 rolls"
+								totalValue="35 rolls"
 								stamp="APPROVED"
 							/>
 						</div>
@@ -3378,6 +3505,33 @@
 						</header>
 						<div class="all-demo">
 							<CodeBlock code={CODE_SAMPLE} filename="ClaimCard.ts" language="ts" lineNumbers />
+						</div>
+					</article>
+
+					<article class="all-card">
+						<header>
+							<h3>Markdown</h3>
+							<div class="card-actions">
+								<button
+									type="button"
+									class="inspect-btn"
+									onclick={() => inspectComponent('markdown')}
+								>
+									Inspect →
+								</button>
+							</div>
+						</header>
+						<div class="all-demo">
+							<div style="width:100%;text-align:left;">
+								{#if LoadedMarkdown}
+									<LoadedMarkdown source={MARKDOWN_SAMPLE} emojis={data.markdownEmojis} />
+								{:else if data.markdownSsrHtml}
+									<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+									<div class="md-prose">{@html data.markdownSsrHtml}</div>
+								{:else}
+									<p class="pal-sheet-sub">Loading markdown renderer…</p>
+								{/if}
+							</div>
 						</div>
 					</article>
 
@@ -3565,6 +3719,8 @@
 									offsetLeft={16}
 									width={220}
 									footerNote=""
+									mobileItems={sidebarCfg.mobileItems}
+									showSelectedLabel={sidebarCfg.showSelectedLabel}
 								/>
 							</div>
 						</div>
@@ -3608,7 +3764,11 @@
 							</button>
 						{:else}
 							<span class="theme-chip">
-								theme: {previewMode} · {previewFont === 'site' ? 'site fonts' : 'sans'}
+								theme: {previewMode} · {previewFont === 'site'
+									? 'site fonts'
+									: previewFont === 'dyslexic'
+										? 'opendyslexic'
+										: 'sans'}{reducedMotion ? ' · reduced motion' : ''}
 							</span>
 						{/if}
 					</div>
@@ -3618,6 +3778,8 @@
 							class="preview-stage ui-theme"
 							data-ui-mode={previewMode}
 							data-ui-font={previewFont}
+							data-ui-dyslexic={previewFont === 'dyslexic' ? 'true' : undefined}
+							data-ui-motion={reducedMotion ? 'reduced' : undefined}
 							style:background-image={paperUrl ? `url("${paperUrl}")` : undefined}
 						>
 							<div class="stage-inner">
@@ -4188,13 +4350,16 @@
 									</div>
 								{:else if activeId === 'receipt'}
 									<Receipt
-										items={RECEIPT_ITEMS}
+										items={receiptCfg.showDeflations
+											? RECEIPT_ITEMS
+											: RECEIPT_ITEMS.filter((item) => item.tone !== 'deflation')}
 										title={receiptCfg.title}
 										subtitle={receiptCfg.subtitle}
 										ticketId={receiptCfg.ticketId}
 										totalLabel={receiptCfg.totalLabel}
 										totalValue={receiptCfg.totalValue}
 										stamp={receiptCfg.stamp}
+										stampVariant={receiptCfg.stampVariant}
 										perforated={receiptCfg.perforated}
 										torn={receiptCfg.torn}
 										paper={receiptCfg.paper}
@@ -4212,6 +4377,23 @@
 											lineNumbers={codeBlockCfg.lineNumbers}
 											torn={codeBlockCfg.torn}
 										/>
+									</div>
+								{:else if activeId === 'markdown'}
+									<div class="demo-stack" style="width:100%;max-width:680px;text-align:left;">
+										{#if LoadedMarkdown}
+											<LoadedMarkdown
+												source={mdCfg.source}
+												emojis={mdCfg.resolveEmojis ? data.markdownEmojis : undefined}
+												resolveEmojis={mdCfg.resolveEmojis}
+												breaks={mdCfg.breaks}
+												allowHtml={mdCfg.allowHtml}
+											/>
+										{:else if data.markdownSsrHtml}
+											<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+											<div class="md-prose">{@html data.markdownSsrHtml}</div>
+										{:else}
+											<p class="pal-sheet-sub">Loading markdown renderer…</p>
+										{/if}
 									</div>
 								{:else if activeId === 'avatar'}
 									<div class="row-wrap">
@@ -4420,6 +4602,7 @@
 											compact={treeCfg.compact}
 											guides={treeCfg.guides}
 											paper={treeCfg.paper}
+											fileIcons={treeCfg.fileIcons}
 										/>
 									</div>
 								{:else if activeId === 'sidebar'}
@@ -4435,6 +4618,9 @@
 											torn={sidebarCfg.torn}
 											perforated={sidebarCfg.perforated}
 											footerNote={sidebarCfg.footerNote}
+											mobileItems={sidebarCfg.mobileItems}
+											showSelectedLabel={sidebarCfg.showSelectedLabel}
+											previewLayout={sidebarCfg.previewLayout}
 										/>
 									</div>
 								{/if}
@@ -4534,13 +4720,18 @@
 									sort: <code>{tableSortKey || 'none'} ({tableSortDir})</code>
 								{:else if activeId === 'receipt'}
 									ticket: <code>{receiptCfg.ticketId}</code> · stamp:
-									<code>{receiptCfg.stamp || 'none'}</code>
+									<code>{receiptCfg.stamp || 'none'}</code> · deflations:
+									<code>{receiptCfg.showDeflations}</code>
 								{:else if activeId === 'timeline'}
 									compact: <code>{timelineCfg.compact}</code> · steps:
 									<code>{TIMELINE_ITEMS.length}</code>
 								{:else if activeId === 'code-block'}
 									file: <code>{codeBlockCfg.filename}</code> · torn:
 									<code>{codeBlockCfg.torn}</code>
+								{:else if activeId === 'markdown'}
+									chars: <code>{mdCfg.source.length}</code> · emojis:
+									<code>{mdEmojiRefs.length > 0 ? mdEmojiRefs.join(', ') : 'none'}</code> · resolve:
+									<code>{mdCfg.resolveEmojis}</code>
 								{:else if activeId === 'avatar'}
 									size: <code>{avatarCfg.size}</code> · shape: <code>{avatarCfg.shape}</code> ·
 									status: <code>{avatarCfg.status}</code>
@@ -5766,10 +5957,48 @@
 								<span>Ticket ID</span><input type="text" bind:value={receiptCfg.ticketId} />
 							</label>
 							<label class="ctrl">
-								<span>Stamp</span><input type="text" bind:value={receiptCfg.stamp} />
+								<span>Stamp preset</span>
+								<select
+									value={receiptCfg.stamp}
+									onchange={(e) => {
+										receiptCfg.stamp = (e.currentTarget as HTMLSelectElement).value;
+									}}
+								>
+									<option value="APPROVED">Approved</option>
+									<option value="RETURNED FOR CHANGES">Returned for changes</option>
+									<option value="REJECTED">Rejected</option>
+									<option value="">None</option>
+								</select>
+							</label>
+							<label class="ctrl">
+								<span>Stamp text</span><input type="text" bind:value={receiptCfg.stamp} />
+							</label>
+							<label class="ctrl">
+								<span>Stamp tone</span>
+								<select bind:value={receiptCfg.stampVariant}>
+									<option value="auto">auto (from text)</option>
+									<option value="approved">approved (green)</option>
+									<option value="changes">changes (amber)</option>
+									<option value="rejected">rejected (red)</option>
+									<option value="neutral">neutral (ink)</option>
+								</select>
 							</label>
 							<label class="ctrl">
 								<span>Total value</span><input type="text" bind:value={receiptCfg.totalValue} />
+							</label>
+							<label class="ctrl-check">
+								<input
+									type="checkbox"
+									bind:checked={receiptCfg.showDeflations}
+									onchange={() => {
+										if (receiptCfg.showDeflations && receiptCfg.totalValue === '45 rolls') {
+											receiptCfg.totalValue = '35 rolls';
+										} else if (!receiptCfg.showDeflations && receiptCfg.totalValue === '35 rolls') {
+											receiptCfg.totalValue = '45 rolls';
+										}
+									}}
+								/>
+								show deflations
 							</label>
 							<label class="ctrl-check">
 								<input type="checkbox" bind:checked={receiptCfg.perforated} /> perforated
@@ -5796,6 +6025,20 @@
 							</label>
 							<label class="ctrl-check">
 								<input type="checkbox" bind:checked={codeBlockCfg.torn} /> torn
+							</label>
+						{:else if activeId === 'markdown'}
+							<label class="ctrl" style="grid-column: 1 / -1;">
+								<span>Markdown + LaTeX + :slack_emoji: source</span>
+								<textarea rows="7" bind:value={mdCfg.source}></textarea>
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={mdCfg.resolveEmojis} /> resolveEmojis (/api/emojis)
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={mdCfg.breaks} /> breaks (GFM newlines)
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={mdCfg.allowHtml} /> allowHtml
 							</label>
 						{:else if activeId === 'avatar'}
 							<label class="ctrl">
@@ -6016,6 +6259,13 @@
 							<label class="ctrl-check">
 								<input type="checkbox" bind:checked={treeCfg.paper} /> paper
 							</label>
+							<label class="ctrl-field">
+								<span>file icons</span>
+								<select bind:value={treeCfg.fileIcons}>
+									<option value="language">language</option>
+									<option value="pixel">pixel</option>
+								</select>
+							</label>
 						{:else if activeId === 'sidebar'}
 							<label class="ctrl">
 								<span>Brand</span><input type="text" bind:value={sidebarCfg.brand} />
@@ -6047,9 +6297,36 @@
 							<label class="ctrl-check">
 								<input type="checkbox" bind:checked={sidebarCfg.torn} /> torn edges
 							</label>
+							<label class="ctrl">
+								<span>Layout</span>
+								<select bind:value={sidebarCfg.previewLayout}>
+									<option value="auto">auto (pill on phone &lt;= 768px)</option>
+									<option value="desktop">desktop sheet</option>
+									<option value="mobile">mobile torn pill</option>
+								</select>
+							</label>
+							<label class="ctrl-check">
+								<input type="checkbox" bind:checked={sidebarCfg.showSelectedLabel} /> selected name under
+								icon
+							</label>
 							<label class="ctrl-check">
 								<input type="checkbox" bind:checked={sidebarCfg.paper} /> crumpled paper
 							</label>
+							<div class="ctrl">
+								<span>Mobile dock tabs ({sidebarCfg.mobileItems.length})</span>
+								<div style="display:flex;flex-wrap:wrap;gap:6px 10px;padding-top:2px;">
+									{#each SIDEBAR_SECTIONS.flatMap((s) => s.items) as entry (entry.id)}
+										<label class="ctrl-check">
+											<input
+												type="checkbox"
+												checked={sidebarCfg.mobileItems.includes(entry.id)}
+												onchange={() => toggleSidebarMobileItem(entry.id)}
+											/>
+											{entry.label}
+										</label>
+									{/each}
+								</div>
+							</div>
 						{/if}
 
 						{#if supportsWobble(activeId)}
@@ -6704,7 +6981,8 @@
 	}
 
 	.ctrl input:not([type='color']):not([type='range']):not([type='checkbox']),
-	.ctrl select {
+	.ctrl select,
+	.ctrl textarea {
 		width: 100%;
 		min-width: 0;
 		box-sizing: border-box;
@@ -6716,6 +6994,16 @@
 		color: var(--sh-fg);
 		font-size: 0.84rem;
 		outline: none;
+	}
+
+	.ctrl textarea {
+		height: auto;
+		min-height: 120px;
+		padding: 8px 10px;
+		font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+		font-size: 0.8rem;
+		line-height: 1.45;
+		resize: vertical;
 	}
 
 	.ctrl input[type='range'] {
@@ -6957,6 +7245,13 @@
 
 	.font-is-pixellari {
 		font-family: 'Pixellari', monospace;
+	}
+
+	.font-is-opendyslexic {
+		font-family: 'OpenDyslexic', ui-sans-serif, system-ui, sans-serif;
+		letter-spacing: 0.03em;
+		word-spacing: 0.12em;
+		font-variant-ligatures: none;
 	}
 
 	.font-specimen {

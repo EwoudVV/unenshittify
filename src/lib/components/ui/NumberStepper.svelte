@@ -2,6 +2,7 @@
 	import Wobble from '#lib/components/Wobble.svelte';
 	import SvgIcon from './SvgIcon.svelte';
 	import { ICON_MINUS, ICON_PLUS } from './builtin-icons.ts';
+	import { joinIds } from './a11y.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	interface Props {
@@ -39,6 +40,9 @@
 	const autoId = $props.id();
 	const inputId = $derived(customId ?? autoId);
 	const wob = createWobbleState(() => wobble);
+	const describedBy = $derived(
+		joinIds(error ? `${inputId}-error` : hint ? `${inputId}-hint` : undefined)
+	);
 
 	function clamp(n: number): number {
 		if (!Number.isFinite(n)) return min;
@@ -48,6 +52,27 @@
 	function nudge(delta: number) {
 		if (disabled) return;
 		value = clamp(Number((value + delta).toFixed(6)));
+	}
+
+	function onKeyDown(e: KeyboardEvent) {
+		if (disabled) return;
+		if (e.key === 'ArrowUp') {
+			e.preventDefault();
+			wob.onkeydown(false);
+			nudge(step);
+		} else if (e.key === 'ArrowDown') {
+			e.preventDefault();
+			wob.onkeydown(false);
+			nudge(-step);
+		} else if (e.key === 'Home') {
+			e.preventDefault();
+			wob.onkeydown(false);
+			value = min;
+		} else if (e.key === 'End') {
+			e.preventDefault();
+			wob.onkeydown(false);
+			value = max;
+		}
 	}
 </script>
 
@@ -70,9 +95,10 @@
 			type="button"
 			class="ui-step-btn"
 			disabled={disabled || value <= min}
+			aria-controls={inputId}
+			aria-label={label ? `Decrease ${label}` : 'Decrease value'}
 			onpointerdown={() => !disabled && wob.onpointerdown()}
 			onclick={() => nudge(-step)}
-			aria-label="Decrease"
 		>
 			<SvgIcon def={ICON_MINUS} size={16} />
 		</button>
@@ -86,7 +112,13 @@
 				{step}
 				{disabled}
 				{value}
+				aria-valuemin={min}
+				aria-valuemax={max}
+				aria-valuenow={value}
+				aria-valuetext={unit ? `${value} ${unit}` : undefined}
+				aria-describedby={describedBy}
 				aria-invalid={error ? 'true' : undefined}
+				onkeydown={onKeyDown}
 				oninput={(e) => {
 					const next = e.currentTarget.valueAsNumber;
 					if (!Number.isNaN(next)) value = clamp(next);
@@ -97,7 +129,7 @@
 				}}
 			/>
 			{#if unit}
-				<span class="ui-step-unit">{unit}</span>
+				<span class="ui-step-unit" aria-hidden="true">{unit}</span>
 			{/if}
 		</div>
 
@@ -105,18 +137,19 @@
 			type="button"
 			class="ui-step-btn"
 			disabled={disabled || value >= max}
+			aria-controls={inputId}
+			aria-label={label ? `Increase ${label}` : 'Increase value'}
 			onpointerdown={() => !disabled && wob.onpointerdown()}
 			onclick={() => nudge(step)}
-			aria-label="Increase"
 		>
 			<SvgIcon def={ICON_PLUS} size={16} />
 		</button>
 	</div>
 
 	{#if error}
-		<p class="ui-msg ui-msg-error" role="alert">{error}</p>
+		<p class="ui-msg ui-msg-error" id="{inputId}-error" role="alert">{error}</p>
 	{:else if hint}
-		<p class="ui-msg ui-msg-hint">{hint}</p>
+		<p class="ui-msg ui-msg-hint" id="{inputId}-hint">{hint}</p>
 	{/if}
 </div>
 

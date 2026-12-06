@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getResponsiveCrumpledPaperUrl } from '#lib/paper.ts';
+	import { paperTexture } from '#lib/paper.ts';
 
 	interface Props {
 		side?: 'bottom' | 'top' | 'left' | 'right';
@@ -30,12 +30,6 @@
 	const patId = $props.id();
 	const COLS = 160;
 	const PAD = 20;
-	let paperUrl = $state('');
-
-	$effect(() => {
-		if (!paper) return;
-		paperUrl = getResponsiveCrumpledPaperUrl(707);
-	});
 
 	const cell = $derived(Math.min(10, Math.max(3, Math.round(cellSize))));
 	const rowCount = $derived(Math.min(36, Math.max(6, Math.round(rows))));
@@ -160,8 +154,12 @@
 		{/if}
 		<rect width="100%" height="100%" fill="url(#{patId})" />
 	</svg>
-	{#if paper && paperUrl}
-		<div class="ui-dither-paper" style:background-image={`url("${paperUrl}")`}></div>
+	{#if paper}
+		<canvas
+			class="ui-dither-paper"
+			use:paperTexture={{ seed: 707, tileWidth: 480, tileHeight: 600, centered: true }}
+			aria-hidden="true"
+		></canvas>
 	{/if}
 </div>
 
@@ -215,10 +213,10 @@
 	.ui-dither-paper {
 		position: absolute;
 		inset: 0;
+		width: 100%;
+		height: 100%;
+		display: block;
 		pointer-events: none;
-		background-size: 480px 600px;
-		background-position: center;
-		background-repeat: repeat;
 		opacity: 0.92;
 	}
 

@@ -3,6 +3,7 @@
 	import { outline } from '#lib/wobble.ts';
 	import SvgIcon from './SvgIcon.svelte';
 	import { ICON_CHECK, ICON_CHEVRON_DOWN } from './builtin-icons.ts';
+	import { firstEnabledIndex, joinIds, lastEnabledIndex, nextEnabledIndex } from './a11y.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	export interface SelectOption {
@@ -47,21 +48,46 @@
 	let open = $state(false);
 	let highlighted = $state(-1);
 	let rootEl: HTMLDivElement | undefined = $state();
+	let triggerEl: HTMLButtonElement | undefined = $state();
+	let listboxEl: HTMLUListElement | undefined = $state();
 	let menuW = $state(0);
 	let menuH = $state(0);
 	const wob = createWobbleState(() => wobble);
+
+	let typeaheadBuffer = '';
+	let typeaheadTimer: ReturnType<typeof setTimeout> | undefined;
+
+	const labelId = $derived(label ? `${selectId}-label` : undefined);
+	const valueId = $derived(`${selectId}-value`);
+	const describedBy = $derived(
+		joinIds(error ? `${selectId}-error` : hint ? `${selectId}-hint` : undefined)
+	);
+	const activeOptionId = $derived(
+		open && highlighted >= 0 && options[highlighted] ? `${selectId}-opt-${highlighted}` : undefined
+	);
 
 	const selectedOption = $derived(options.find((o) => o.value === value));
 	const tearPath = $derived(
 		menuW && menuH ? outline(menuW, menuH, 42, 0, { jitter: 0, radius: 10, tear: 14 }) : ''
 	);
 
+	function isOptionDisabled(index: number): boolean {
+		return Boolean(options[index]?.disabled);
+	}
+
+	function openMenu() {
+		if (disabled) return;
+		open = true;
+		const idx = options.findIndex((o) => o.value === value && !o.disabled);
+		highlighted = idx >= 0 ? idx : firstEnabledIndex(options.length, isOptionDisabled);
+	}
+
 	function toggle() {
 		if (disabled) return;
-		open = !open;
 		if (open) {
-			const idx = options.findIndex((o) => o.value === value && !o.disabled);
-			highlighted = idx >= 0 ? idx : options.findIndex((o) => !o.disabled);
+			open = false;
+		} else {
+			openMenu();
 		}
 	}
 
@@ -69,42 +95,99 @@
 		if (opt.disabled) return;
 		value = opt.value;
 		open = false;
+		triggerEl?.focus();
+	}
+
+	function findTypeaheadIndex(query: string, start: number): number {
+		for (let offset = 0; offset < options.length; offset++) {
+			const idx = (start + offset) % options.length;
+			const opt = options[idx];
+			if (!opt.disabled && opt.label.toLowerCase().startsWith(query)) {
+				return idx;
+			}
+		}
+		return -1;
 	}
 
 	function onKeyDown(e: KeyboardEvent) {
 		if (disabled) return;
 		if (e.key === 'Escape') {
-			open = false;
+			if (open) {
+				e.preventDefault();
+				e.stopPropagation();
+				open = false;
+				triggerEl?.focus();
+			}
+			return;
+		}
+		if (e.key === 'Tab') {
+			if (open) open = false;
 			return;
 		}
 		if (e.key === 'Enter' || e.key === ' ') {
 			e.preventDefault();
 			wob.onkeydown(true);
 			if (!open) {
-				toggle();
+				openMenu();
 			} else if (highlighted >= 0 && options[highlighted] && !options[highlighted].disabled) {
 				choose(options[highlighted]);
 			}
+			return;
+		}
+		if (e.key === 'Home') {
+			e.preventDefault();
+			wob.onkeydown(false);
+			if (!open) open = true;
+			highlighted = firstEnabledIndex(options.length, isOptionDisabled);
+			return;
+		}
+		if (e.key === 'End') {
+			e.preventDefault();
+			wob.onkeydown(false);
+			if (!open) open = true;
+			highlighted = lastEnabledIndex(options.length, isOptionDisabled);
 			return;
 		}
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
 			e.preventDefault();
 			wob.onkeydown(false);
 			if (!open) {
-				toggle();
+				openMenu();
 				return;
 			}
 			const dir = e.key === 'ArrowDown' ? 1 : -1;
-			let next = highlighted;
-			for (let i = 0; i < options.length; i++) {
-				next = (next + dir + options.length) % options.length;
-				if (!options[next].disabled) {
-					highlighted = next;
-					break;
-				}
+			const next = nextEnabledIndex(options.length, highlighted, dir, isOptionDisabled);
+			if (next >= 0) highlighted = next;
+			return;
+		}
+		if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+			e.preventDefault();
+			clearTimeout(typeaheadTimer);
+			const char = e.key.toLowerCase();
+			typeaheadBuffer += char;
+			typeaheadTimer = setTimeout(() => {
+				typeaheadBuffer = '';
+			}, 500);
+			const start = open && highlighted >= 0 ? (highlighted + 1) % options.length : 0;
+			let match = findTypeaheadIndex(typeaheadBuffer, start);
+			if (match < 0 && typeaheadBuffer.length > 1) {
+				typeaheadBuffer = char;
+				match = findTypeaheadIndex(typeaheadBuffer, start);
+			}
+			if (match >= 0) {
+				if (!open) open = true;
+				highlighted = match;
 			}
 		}
 	}
+
+	$effect(() => {
+		if (!open || highlighted < 0 || !listboxEl) return;
+		const optEl = listboxEl.querySelector<HTMLElement>(
+			`#${CSS.escape(`${selectId}-opt-${highlighted}`)}`
+		);
+		optEl?.scrollIntoView({ block: 'nearest' });
+	});
 
 	$effect(() => {
 		if (!open) return;
@@ -112,13 +195,16 @@
 			if (rootEl && !rootEl.contains(e.target as Node)) open = false;
 		};
 		document.addEventListener('mousedown', onDocClick);
-		return () => document.removeEventListener('mousedown', onDocClick);
+		return () => {
+			document.removeEventListener('mousedown', onDocClick);
+			clearTimeout(typeaheadTimer);
+		};
 	});
 </script>
 
 <div class="ui-field {className}" bind:this={rootEl}>
 	{#if label}
-		<label class="ui-label" for={selectId}>
+		<label id={labelId} class="ui-label" for={selectId}>
 			{label}
 			{#if required}<span class="ui-req" aria-hidden="true">*</span>{/if}
 		</label>
@@ -126,12 +212,17 @@
 
 	<div class="ui-select-wrap">
 		<button
+			bind:this={triggerEl}
 			id={selectId}
 			type="button"
 			role="combobox"
 			aria-expanded={open}
 			aria-haspopup="listbox"
 			aria-controls="{selectId}-listbox"
+			aria-activedescendant={activeOptionId}
+			aria-labelledby={labelId ? `${labelId} ${valueId}` : undefined}
+			aria-describedby={describedBy}
+			aria-required={required || undefined}
 			aria-invalid={error ? 'true' : undefined}
 			{disabled}
 			class="ui-select-trigger ui-select-{size}"
@@ -146,7 +237,7 @@
 			{#if wob.active}
 				<Wobble radius={10} jitter={wobble === 'interact' ? 1.0 : 0.75} />
 			{/if}
-			<span class="ui-select-text" class:is-placeholder={!selectedOption}>
+			<span id={valueId} class="ui-select-text" class:is-placeholder={!selectedOption}>
 				{selectedOption ? selectedOption.label : placeholder}
 			</span>
 			<span class="ui-chevron" aria-hidden="true">
@@ -173,13 +264,24 @@
 						<path d={tearPath} />
 					</svg>
 				{/if}
-				<ul id="{selectId}-listbox" class="ui-listbox" role="listbox" tabindex="-1">
+				<ul
+					bind:this={listboxEl}
+					id="{selectId}-listbox"
+					class="ui-listbox"
+					role="listbox"
+					tabindex="-1"
+					aria-labelledby={labelId}
+					aria-label={labelId ? undefined : placeholder}
+				>
 					{#each options as opt, i (opt.value)}
 						<li role="none">
 							<button
+								id="{selectId}-opt-{i}"
 								type="button"
+								tabindex="-1"
 								role="option"
 								aria-selected={opt.value === value}
+								aria-disabled={opt.disabled ? 'true' : undefined}
 								disabled={opt.disabled}
 								class="ui-option"
 								class:is-selected={opt.value === value}
@@ -204,9 +306,9 @@
 	</div>
 
 	{#if error}
-		<p class="ui-msg ui-msg-error" role="alert">{error}</p>
+		<p class="ui-msg ui-msg-error" id="{selectId}-error" role="alert">{error}</p>
 	{:else if hint}
-		<p class="ui-msg ui-msg-hint">{hint}</p>
+		<p class="ui-msg ui-msg-hint" id="{selectId}-hint">{hint}</p>
 	{/if}
 </div>
 

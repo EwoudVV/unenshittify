@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Wobble from '#lib/components/Wobble.svelte';
+	import { joinIds } from './a11y.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	interface Props {
@@ -9,6 +10,7 @@
 		hint?: string;
 		error?: string;
 		mask?: boolean;
+		required?: boolean;
 		disabled?: boolean;
 		wobble?: WobbleMode;
 		class?: string;
@@ -21,16 +23,22 @@
 		hint = '',
 		error = '',
 		mask = false,
+		required = false,
 		disabled = false,
 		wobble = 'off',
 		class: className = ''
 	}: Props = $props();
 
+	const uid = $props.id();
+	const labelId = `${uid}-label`;
+	const hintId = `${uid}-hint`;
+	const errorId = `${uid}-error`;
 	const wob = createWobbleState(() => wobble);
 
 	let inputs: HTMLInputElement[] = [];
 
 	const cells = $derived(Array.from({ length }, (_, i) => value[i] ?? ''));
+	const describedBy = $derived(joinIds(error && errorId, !error && hint && hintId));
 
 	function updateAt(index: number, char: string) {
 		const chars = Array.from({ length }, (_, i) => value[i] ?? '');
@@ -74,12 +82,21 @@
 				e.preventDefault();
 				updateAt(index, '');
 			}
-		} else if (e.key === 'ArrowLeft' && index > 0) {
+		} else if (e.key === 'Delete') {
 			e.preventDefault();
-			inputs[index - 1]?.focus();
-		} else if (e.key === 'ArrowRight' && index + 1 < length) {
+			updateAt(index, '');
+		} else if (e.key === 'ArrowLeft') {
 			e.preventDefault();
-			inputs[index + 1]?.focus();
+			if (index > 0) inputs[index - 1]?.focus();
+		} else if (e.key === 'ArrowRight') {
+			e.preventDefault();
+			if (index + 1 < length) inputs[index + 1]?.focus();
+		} else if (e.key === 'Home') {
+			e.preventDefault();
+			inputs[0]?.focus();
+		} else if (e.key === 'End') {
+			e.preventDefault();
+			inputs[length - 1]?.focus();
 		}
 	}
 
@@ -99,10 +116,16 @@
 
 <div class="ui-otp-wrap {className}">
 	{#if label}
-		<span class="ui-label">{label}</span>
+		<span id={labelId} class="ui-label">{label}</span>
 	{/if}
 
-	<div class="ui-otp-row" role="group" aria-label={label || 'Verification code'}>
+	<div
+		class="ui-otp-row"
+		role="group"
+		aria-labelledby={label ? labelId : undefined}
+		aria-label={label ? undefined : 'Verification code'}
+		aria-describedby={describedBy}
+	>
 		{#each cells as char, i (i)}
 			<span class="ui-otp-box" class:is-invalid={Boolean(error)} class:has-wobble={wob.active}>
 				{#if wob.active}
@@ -114,9 +137,12 @@
 					inputmode="numeric"
 					maxlength={length}
 					value={char}
+					{required}
 					{disabled}
 					aria-label="Digit {i + 1} of {length}"
+					aria-describedby={describedBy}
 					aria-invalid={error ? 'true' : undefined}
+					aria-required={required || undefined}
 					class="ui-otp-cell"
 					onpointerdown={() => !disabled && wob.onpointerdown()}
 					oninput={(e) => handleInput(i, e)}
@@ -129,9 +155,9 @@
 	</div>
 
 	{#if error}
-		<p class="ui-msg ui-msg-error" role="alert">{error}</p>
+		<p id={errorId} class="ui-msg ui-msg-error" role="alert">{error}</p>
 	{:else if hint}
-		<p class="ui-msg ui-msg-hint">{hint}</p>
+		<p id={hintId} class="ui-msg ui-msg-hint">{hint}</p>
 	{/if}
 </div>
 

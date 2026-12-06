@@ -115,4 +115,12 @@
 			visibility: visible;
 		}
 	}
+
+	:global([data-ui-motion='reduced']) path {
+		animation: none;
+	}
+
+	:global([data-ui-motion='reduced']) path:first-child {
+		visibility: visible;
+	}
 </style>

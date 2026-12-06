@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Wobble from '#lib/components/Wobble.svelte';
-	import Icon, { type PixelIconName } from './Icon.svelte';
+	import LazyIcon from './LazyIcon.svelte';
+	import type { PixelIconName } from './pixelarticons.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	interface Props {
@@ -39,6 +40,7 @@
 			.join('') || '?'
 	);
 
+	const showImg = $derived(Boolean(src && !imgFailed));
 	const radiusPx = $derived(shape === 'circle' ? 999 : shape === 'square' ? 2 : 10);
 	const iconPx = $derived(size === 'sm' ? 16 : size === 'lg' ? 24 : size === 'xl' ? 32 : 20);
 </script>
@@ -52,18 +54,29 @@
 		<Wobble radius={radiusPx} jitter={wobble === 'interact' ? 0.85 : 0.6} />
 	{/if}
 
-	<span class="ui-avatar-frame">
-		{#if src && !imgFailed}
+	<span
+		class="ui-avatar-frame"
+		role={showImg ? undefined : 'img'}
+		aria-label={showImg ? undefined : alt || name}
+	>
+		{#if showImg}
 			<img {src} alt={alt || name} onerror={() => (imgFailed = true)} />
 		{:else if icon}
-			<Icon name={icon} size={iconPx} />
+			<span class="ui-avatar-icon" aria-hidden="true">
+				<LazyIcon name={icon} size={iconPx} />
+			</span>
 		{:else}
-			<span class="ui-avatar-initials">{initials}</span>
+			<span class="ui-avatar-initials" aria-hidden="true">{initials}</span>
 		{/if}
 	</span>
 
 	{#if status !== 'none'}
-		<span class="ui-avatar-dot ui-dot-{status}" title={status} aria-label={status}></span>
+		<span
+			class="ui-avatar-dot ui-dot-{status}"
+			role="img"
+			title={status}
+			aria-label="Status: {status}"
+		></span>
 	{/if}
 </span>
 
@@ -128,6 +141,11 @@
 		height: 100%;
 		overflow: hidden;
 		border-radius: inherit;
+	}
+
+	.ui-avatar-icon {
+		display: inline-grid;
+		place-items: center;
 	}
 
 	img {

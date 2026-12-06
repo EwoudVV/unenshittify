@@ -70,3 +70,15 @@ model TeamMember {
   @@index([roles], type: Gin)
   @@map("team_members")
 }
+
+model SlackEmoji {
+  name      String    @id
+  imageUrl  String    @map("image_url")
+  aliasOf   String?   @map("alias_of")
+  expiresAt DateTime? @map("expires_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  @@index([aliasOf])
+  @@index([expiresAt])
+  @@map("slack_emojis")
+}

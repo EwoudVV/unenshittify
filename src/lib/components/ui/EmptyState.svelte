@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { getResponsiveCrumpledPaperUrl } from '#lib/paper.ts';
+	import { paperTexture } from '#lib/paper.ts';
 	import { outline } from '#lib/wobble.ts';
 	import type { Snippet } from 'svelte';
 	import Button from './Button.svelte';
-	import Icon, { type PixelIconName } from './Icon.svelte';
+	import LazyIcon from './LazyIcon.svelte';
+	import type { PixelIconName } from './pixelarticons.ts';
 
 	interface Props {
 		icon?: PixelIconName;
@@ -31,14 +32,12 @@
 		class: className = ''
 	}: Props = $props();
 
+	const uid = $props.id();
+	const titleId = `${uid}-title`;
+	const descId = `${uid}-desc`;
+
 	let boxW = $state(0);
 	let boxH = $state(0);
-	let paperUrl = $state('');
-
-	$effect(() => {
-		if (!paper) return;
-		paperUrl = getResponsiveCrumpledPaperUrl(523);
-	});
 
 	const tearPath = $derived(
 		torn && boxW && boxH
@@ -56,6 +55,10 @@
 	class="ui-empty {dashed && !torn ? 'is-dashed' : ''} {torn ? 'is-torn' : ''} {tearPath
 		? 'has-drawn-tear'
 		: ''} {className}"
+	role="region"
+	aria-labelledby={title ? titleId : undefined}
+	aria-label={!title ? 'Empty state' : undefined}
+	aria-describedby={description ? descId : undefined}
 	bind:clientWidth={boxW}
 	bind:clientHeight={boxH}
 >
@@ -72,21 +75,21 @@
 		</svg>
 	{/if}
 
-	{#if paper && paperUrl}
-		<div
+	{#if paper}
+		<canvas
 			class="ui-empty-paper"
-			style:background-image={`url("${paperUrl}")`}
+			use:paperTexture={{ seed: 523, tileWidth: 420, tileHeight: 525 }}
 			style:clip-path={tearPath ? `path('${tearPath}')` : undefined}
 			aria-hidden="true"
-		></div>
+		></canvas>
 	{/if}
 
 	<div class="ui-empty-inner">
 		<span class="ui-empty-badge" aria-hidden="true">
-			<Icon name={icon} size={32} />
+			<LazyIcon name={icon} size={32} />
 		</span>
-		{#if title}<h3 class="ui-empty-title">{title}</h3>{/if}
-		{#if description}<p class="ui-empty-desc">{description}</p>{/if}
+		{#if title}<h3 id={titleId} class="ui-empty-title">{title}</h3>{/if}
+		{#if description}<p id={descId} class="ui-empty-desc">{description}</p>{/if}
 
 		{#if action}
 			<div class="ui-empty-act">{@render action()}</div>
@@ -150,8 +153,10 @@
 	.ui-empty-paper {
 		position: absolute;
 		inset: 0;
+		width: 100%;
+		height: 100%;
+		display: block;
 		z-index: 0;
-		background-size: 420px 525px;
 		opacity: 0.85;
 		pointer-events: none;
 	}

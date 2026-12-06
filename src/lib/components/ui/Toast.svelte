@@ -42,9 +42,13 @@
 	<div
 		class="ui-toast ui-toast-{variant} ui-toast-pos-{position} {className}"
 		class:has-wobble={wob.active}
-		role="status"
-		aria-live="polite"
+		role={variant === 'danger' ? 'alert' : 'status'}
+		aria-live={variant === 'danger' ? 'assertive' : 'polite'}
+		aria-atomic="true"
 		onpointerdown={wob.onpointerdown}
+		onkeydown={(e) => {
+			if (e.key === 'Escape') open = false;
+		}}
 	>
 		{#if wob.active}
 			<Wobble radius={10} jitter={wobble === 'interact' ? 0.95 : 0.7} />
@@ -57,7 +61,7 @@
 			type="button"
 			class="ui-toast-close"
 			onclick={() => (open = false)}
-			aria-label="Close notification"
+			aria-label={title ? `Close ${title} notification` : 'Close notification'}
 		>
 			<SvgIcon def={ICON_CLOSE} size={14} />
 		</button>
@@ -156,6 +160,11 @@
 		cursor: pointer;
 	}
 
+	.ui-toast-close:focus-visible {
+		outline: 2px dashed currentColor;
+		outline-offset: 2px;
+	}
+
 	@keyframes ui-toast-in {
 		from {
 			opacity: 0;
@@ -164,6 +173,12 @@
 		to {
 			opacity: 1;
 			translate: 0 0;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.ui-toast {
+			animation: none;
 		}
 	}
 </style>

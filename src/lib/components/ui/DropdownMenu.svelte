@@ -1,8 +1,12 @@
 <script lang="ts">
 	import Wobble from '#lib/components/Wobble.svelte';
 	import { outline } from '#lib/wobble.ts';
-	import type { Snippet } from 'svelte';
-	import Icon, { type PixelIconName } from './Icon.svelte';
+	import { tick, type Snippet } from 'svelte';
+	import LazyIcon from './LazyIcon.svelte';
+	import SvgIcon from './SvgIcon.svelte';
+	import { ICON_CHEVRON_DOWN } from './builtin-icons.ts';
+	import type { PixelIconName } from './pixelarticons.ts';
+	import { firstEnabledIndex, lastEnabledIndex, nextEnabledIndex } from './a11y.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	export interface DropdownMenuItem {
@@ -43,55 +47,124 @@
 	let open = $state(false);
 	let highlighted = $state(-1);
 	let rootEl: HTMLDivElement | undefined = $state();
+	let triggerEl: HTMLButtonElement | undefined = $state();
+	let itemEls: (HTMLElement | undefined)[] = $state([]);
 	let menuW = $state(0);
 	let menuH = $state(0);
 	const menuId = $props.id();
+	const triggerId = `${menuId}-trigger`;
+	const sheetId = `${menuId}-menu`;
 	const wob = createWobbleState(() => wobble);
 
-	const selectableIndices = $derived(
-		items.reduce<number[]>((acc, item, i) => {
-			if (!item.separator && !item.disabled) acc.push(i);
-			return acc;
-		}, [])
-	);
+	const isItemDisabled = (index: number) => {
+		const item = items[index];
+		return !item || Boolean(item.separator || item.disabled);
+	};
 
 	const tearPath = $derived(
 		torn && menuW && menuH ? outline(menuW, menuH, 63, 0, { jitter: 0, radius: 10, tear: 13 }) : ''
 	);
 
+	async function focusItem(index: number) {
+		if (index < 0) return;
+		highlighted = index;
+		await tick();
+		if (!open || highlighted !== index) return;
+		itemEls[index]?.focus();
+	}
+
+	function openMenu(initialIndex = firstEnabledIndex(items.length, isItemDisabled)) {
+		open = true;
+		highlighted = initialIndex;
+		if (initialIndex >= 0) {
+			void focusItem(initialIndex);
+		}
+	}
+
+	function closeMenu(restoreFocus = false) {
+		open = false;
+		highlighted = -1;
+		if (restoreFocus) triggerEl?.focus();
+	}
+
 	function toggle() {
-		open = !open;
 		if (open) {
-			highlighted = selectableIndices[0] ?? -1;
+			closeMenu(false);
+		} else {
+			openMenu();
 		}
 	}
 
 	function pick(item: DropdownMenuItem) {
 		if (item.disabled || item.separator) return;
-		open = false;
+		closeMenu(!item.href);
 		onSelect?.(item);
 	}
 
-	function onKeyDown(e: KeyboardEvent) {
-		if (e.key === 'Escape') {
-			open = false;
+	function onTriggerKeyDown(e: KeyboardEvent) {
+		if (e.key === ' ' || e.key === 'Enter') {
+			wob.onkeydown(true);
+		}
+		if (e.key === 'Escape' && open) {
+			e.preventDefault();
+			e.stopPropagation();
+			closeMenu(true);
 			return;
 		}
-		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+		if (e.key === 'ArrowDown') {
 			e.preventDefault();
 			if (!open) {
-				toggle();
-				return;
+				openMenu(firstEnabledIndex(items.length, isItemDisabled));
+			} else {
+				focusItem(nextEnabledIndex(items.length, highlighted, 1, isItemDisabled));
 			}
-			if (selectableIndices.length === 0) return;
-			const curPos = selectableIndices.indexOf(highlighted);
-			const dir = e.key === 'ArrowDown' ? 1 : -1;
-			const nextPos =
-				curPos === -1 ? 0 : (curPos + dir + selectableIndices.length) % selectableIndices.length;
-			highlighted = selectableIndices[nextPos];
+		} else if (e.key === 'ArrowUp') {
+			e.preventDefault();
+			if (!open) {
+				openMenu(lastEnabledIndex(items.length, isItemDisabled));
+			} else {
+				focusItem(nextEnabledIndex(items.length, highlighted, -1, isItemDisabled));
+			}
+		}
+	}
+
+	function onMenuKeyDown(e: KeyboardEvent) {
+		if (e.key === 'Escape') {
+			e.preventDefault();
+			e.stopPropagation();
+			closeMenu(true);
 			return;
 		}
-		if (e.key === 'Enter' && open && highlighted >= 0 && items[highlighted]) {
+		if (e.key === 'Tab') {
+			closeMenu(false);
+			return;
+		}
+		if (e.key === 'ArrowDown') {
+			e.preventDefault();
+			focusItem(nextEnabledIndex(items.length, highlighted, 1, isItemDisabled));
+		} else if (e.key === 'ArrowUp') {
+			e.preventDefault();
+			focusItem(nextEnabledIndex(items.length, highlighted, -1, isItemDisabled));
+		} else if (e.key === 'Home') {
+			e.preventDefault();
+			focusItem(firstEnabledIndex(items.length, isItemDisabled));
+		} else if (e.key === 'End') {
+			e.preventDefault();
+			focusItem(lastEnabledIndex(items.length, isItemDisabled));
+		} else if (e.key === ' ' && highlighted >= 0 && items[highlighted]) {
+			e.preventDefault();
+			const el = itemEls[highlighted];
+			if (el?.tagName === 'A') {
+				el.click();
+			} else {
+				pick(items[highlighted]);
+			}
+		} else if (
+			e.key === 'Enter' &&
+			e.target === e.currentTarget &&
+			highlighted >= 0 &&
+			items[highlighted]
+		) {
 			e.preventDefault();
 			pick(items[highlighted]);
 		}
@@ -100,28 +173,34 @@
 	$effect(() => {
 		if (!open) return;
 		const onDocClick = (e: MouseEvent) => {
-			if (rootEl && !rootEl.contains(e.target as Node)) open = false;
+			if (rootEl && !rootEl.contains(e.target as Node)) closeMenu(false);
+		};
+		const onFocusIn = (e: FocusEvent) => {
+			if (rootEl && !rootEl.contains(e.target as Node)) closeMenu(false);
 		};
 		document.addEventListener('mousedown', onDocClick);
-		return () => document.removeEventListener('mousedown', onDocClick);
+		document.addEventListener('focusin', onFocusIn);
+		return () => {
+			document.removeEventListener('mousedown', onDocClick);
+			document.removeEventListener('focusin', onFocusIn);
+		};
 	});
 </script>
 
 <div class="ui-menu-wrap {className}" bind:this={rootEl}>
 	<button
+		bind:this={triggerEl}
+		id={triggerId}
 		type="button"
 		class="ui-menu-trigger ui-menu-{size}"
 		class:is-open={open}
 		class:has-wobble={wob.active}
 		aria-haspopup="menu"
 		aria-expanded={open}
-		aria-controls="{menuId}-menu"
+		aria-controls={sheetId}
 		onpointerdown={wob.onpointerdown}
 		onclick={toggle}
-		onkeydown={(e) => {
-			if (e.key === ' ' || e.key === 'Enter') wob.onkeydown(true);
-			onKeyDown(e);
-		}}
+		onkeydown={onTriggerKeyDown}
 		onkeyup={wob.onkeyup}
 	>
 		{#if wob.active}
@@ -132,20 +211,23 @@
 		{:else}
 			<span>{label}</span>
 			<span class="ui-menu-chev" aria-hidden="true">
-				<Icon name="chevron-down" size={15} />
+				<SvgIcon def={ICON_CHEVRON_DOWN} size={15} />
 			</span>
 		{/if}
 	</button>
 
 	{#if open}
 		<div
-			id="{menuId}-menu"
+			id={sheetId}
 			role="menu"
+			aria-labelledby={triggerId}
+			tabindex="-1"
 			class="ui-menu-sheet ui-menu-{placement}"
 			class:is-torn={torn}
 			class:drawn={Boolean(tearPath)}
 			bind:clientWidth={menuW}
 			bind:clientHeight={menuH}
+			onkeydown={onMenuKeyDown}
 		>
 			{#if tearPath}
 				<svg
@@ -164,8 +246,10 @@
 					<div class="ui-menu-sep" role="separator"></div>
 				{:else if item.href && !item.disabled}
 					<a
+						bind:this={itemEls[i]}
 						href={item.href}
 						role="menuitem"
+						tabindex={i === highlighted ? 0 : -1}
 						class="ui-menu-item"
 						class:is-danger={item.danger}
 						class:is-highlighted={i === highlighted}
@@ -174,7 +258,7 @@
 					>
 						<span class="ui-menu-left">
 							{#if item.icon}
-								<Icon name={item.icon} size={15} />
+								<LazyIcon name={item.icon} size={15} />
 							{/if}
 							<span>{item.label}</span>
 						</span>
@@ -184,9 +268,12 @@
 					</a>
 				{:else}
 					<button
+						bind:this={itemEls[i]}
 						type="button"
 						role="menuitem"
+						tabindex={i === highlighted ? 0 : -1}
 						disabled={item.disabled}
+						aria-disabled={item.disabled ? 'true' : undefined}
 						class="ui-menu-item"
 						class:is-danger={item.danger}
 						class:is-highlighted={i === highlighted}
@@ -197,7 +284,7 @@
 					>
 						<span class="ui-menu-left">
 							{#if item.icon}
-								<Icon name={item.icon} size={15} />
+								<LazyIcon name={item.icon} size={15} />
 							{/if}
 							<span>{item.label}</span>
 						</span>
@@ -239,6 +326,11 @@
 
 	.ui-menu-trigger:hover {
 		--fill: var(--ui-surface-muted, #f1e6dc);
+	}
+
+	.ui-menu-trigger:focus-visible {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: 3px;
 	}
 
 	.ui-menu-trigger.has-wobble {
@@ -331,6 +423,11 @@
 
 	.ui-menu-item.is-highlighted:not(:disabled) {
 		background: var(--ui-surface-muted, #f1e6dc);
+	}
+
+	.ui-menu-item:focus-visible {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: -2px;
 	}
 
 	.ui-menu-item.is-danger {

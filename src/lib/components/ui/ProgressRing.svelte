@@ -177,10 +177,19 @@
 		style:height="{clampedSize}px"
 		style:--ring-w="{ringW}px"
 		role="progressbar"
-		aria-label={label || 'Progress ring'}
+		aria-labelledby={label ? `${uid}-label` : undefined}
+		aria-label={label ? undefined : 'Progress ring'}
 		aria-valuemin={0}
 		aria-valuemax={max}
-		aria-valuenow={variant === 'indeterminate' ? undefined : Math.round(value)}
+		aria-valuenow={variant === 'indeterminate'
+			? undefined
+			: Math.round(Math.min(max, Math.max(0, value)))}
+		aria-valuetext={variant === 'indeterminate'
+			? 'Working'
+			: resolvedCenter === 'text' && centerText
+				? centerText
+				: `${Math.round(pct)}%`}
+		aria-busy={variant === 'indeterminate' || undefined}
 	>
 		<svg
 			class="ui-ring-svg"
@@ -241,6 +250,7 @@
 		{:else if variant !== 'indeterminate' && resolvedCenter !== 'empty'}
 			<span
 				class="ui-ring-val"
+				aria-hidden="true"
 				style:font-size="{Math.max(
 					11,
 					Math.round(clampedSize * (resolvedCenter === 'text' ? 0.14 : 0.2))
@@ -252,7 +262,7 @@
 	</div>
 
 	{#if label}
-		<span class="ui-ring-label">{label}</span>
+		<span id="{uid}-label" class="ui-ring-label">{label}</span>
 	{/if}
 </div>
 

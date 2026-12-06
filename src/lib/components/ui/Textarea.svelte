@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Wobble from '#lib/components/Wobble.svelte';
 	import type { HTMLTextareaAttributes } from 'svelte/elements';
+	import { joinIds } from './a11y.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	interface Props extends Omit<HTMLTextareaAttributes, 'value'> {
@@ -28,6 +29,8 @@
 		required = false,
 		placeholder = '',
 		id: customId,
+		'aria-describedby': externalDescribedBy,
+		'aria-invalid': externalInvalid,
 		class: className = '',
 		...rest
 	}: Props = $props();
@@ -45,8 +48,12 @@
 	});
 
 	const describedBy = $derived(
-		error ? `${textareaId}-error` : hint ? `${textareaId}-hint` : undefined
+		joinIds(
+			error ? `${textareaId}-error` : hint ? `${textareaId}-hint` : undefined,
+			externalDescribedBy
+		)
 	);
+	const resolvedInvalid = $derived(error ? 'true' : externalInvalid || undefined);
 </script>
 
 <div class="ui-field {className}">
@@ -77,7 +84,8 @@
 			{readonly}
 			{required}
 			class:is-autoresize={autoResize}
-			aria-invalid={error ? 'true' : undefined}
+			aria-required={required || undefined}
+			aria-invalid={resolvedInvalid}
 			aria-describedby={describedBy}
 			onpointerdown={() => !disabled && wob.onpointerdown()}
 			onkeydown={() => wob.onkeydown(false)}

@@ -26,6 +26,10 @@
 		children
 	}: Props = $props();
 
+	const drawerId = $props.id();
+	const titleId = `${drawerId}-title`;
+	const descId = `${drawerId}-desc`;
+
 	function close() {
 		open = false;
 	}
@@ -33,7 +37,10 @@
 
 <svelte:window
 	onkeydown={(e) => {
-		if (open && e.key === 'Escape') close();
+		if (open && e.key === 'Escape') {
+			e.preventDefault();
+			close();
+		}
 	}}
 />
 
@@ -52,7 +59,9 @@
 			class="ui-drawer ui-drawer-{side} {className}"
 			role="dialog"
 			aria-modal="true"
-			aria-label={title || 'Drawer'}
+			aria-labelledby={title ? titleId : undefined}
+			aria-label={title ? undefined : 'Drawer'}
+			aria-describedby={description ? descId : undefined}
 			tabindex="-1"
 			use:focusTrap
 		>
@@ -62,8 +71,8 @@
 
 			<div class="ui-drawer-head">
 				<div class="ui-drawer-titles">
-					{#if title}<h3 class="ui-drawer-title">{title}</h3>{/if}
-					{#if description}<p class="ui-drawer-desc">{description}</p>{/if}
+					{#if title}<h3 id={titleId} class="ui-drawer-title">{title}</h3>{/if}
+					{#if description}<p id={descId} class="ui-drawer-desc">{description}</p>{/if}
 				</div>
 				<button type="button" class="ui-drawer-close" onclick={close} aria-label="Close drawer">
 					<SvgIcon def={ICON_CLOSE} size={16} />
@@ -195,6 +204,11 @@
 		line-height: 1;
 		cursor: pointer;
 		flex: none;
+	}
+
+	.ui-drawer-close:focus-visible {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: 2px;
 	}
 
 	.ui-drawer-body {

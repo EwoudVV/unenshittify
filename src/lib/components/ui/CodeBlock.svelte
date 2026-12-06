@@ -38,6 +38,10 @@
 			: ''
 	);
 
+	$effect(() => {
+		return () => clearTimeout(timer);
+	});
+
 	async function copyCode() {
 		try {
 			await navigator.clipboard?.writeText(code);
@@ -75,16 +79,28 @@
 			{#if filename}<span class="ui-code-file">{filename}</span>{/if}
 			{#if language}<span class="ui-code-lang">{language}</span>{/if}
 		</div>
-		<button type="button" class="ui-code-copy" onclick={copyCode}>
+		<button
+			type="button"
+			class="ui-code-copy"
+			onclick={copyCode}
+			aria-label={copied
+				? 'Copied code to clipboard'
+				: filename
+					? `Copy ${filename} code to clipboard`
+					: 'Copy code to clipboard'}
+		>
 			<SvgIcon def={copied ? ICON_CHECK : ICON_COPY} size={14} />
 			<span>{copied ? 'Copied' : 'Copy'}</span>
 		</button>
+		<span class="ui-sr-only" role="status" aria-live="polite">
+			{copied ? 'Copied to clipboard' : ''}
+		</span>
 	</header>
 
 	<pre class="ui-code-pre"><code
 			>{#each lines as line, i (i)}<span class="ui-code-line"
-					>{#if lineNumbers}<span class="ui-code-ln">{i + 1}</span>{/if}<span class="ui-code-text"
-						>{line || ' '}</span
+					>{#if lineNumbers}<span class="ui-code-ln" aria-hidden="true">{i + 1}</span>{/if}<span
+						class="ui-code-text">{line || ' '}</span
 					></span
 				>{/each}</code
 		></pre>
@@ -180,6 +196,23 @@
 	.ui-code-copy:hover {
 		background: var(--ui-accent, #ffbfea);
 		color: var(--ui-accent-ink, #2b0f54);
+	}
+
+	.ui-code-copy:focus-visible {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: 2px;
+	}
+
+	.ui-sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
 	}
 
 	.ui-code-pre {

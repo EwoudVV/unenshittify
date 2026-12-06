@@ -2,6 +2,7 @@
 	import Wobble from '#lib/components/Wobble.svelte';
 	import SvgIcon from './SvgIcon.svelte';
 	import { ICON_CHEVRON_DOWN } from './builtin-icons.ts';
+	import { firstEnabledIndex, lastEnabledIndex, nextEnabledIndex } from './a11y.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	export interface AccordionItem {
@@ -27,7 +28,11 @@
 		class: className = ''
 	}: Props = $props();
 
+	const baseId = $props.id();
 	const wob = createWobbleState(() => wobble);
+	let triggerEls: (HTMLButtonElement | undefined)[] = $state([]);
+
+	const isItemDisabled = (idx: number) => Boolean(items[idx]?.disabled);
 
 	function isOpen(val: string): boolean {
 		return Array.isArray(value) ? value.includes(val) : value === val;
@@ -42,25 +47,50 @@
 			value = value === item.value ? '' : item.value;
 		}
 	}
+
+	function onTriggerKeyDown(index: number, e: KeyboardEvent) {
+		if (e.key === 'ArrowDown') {
+			e.preventDefault();
+			const next = nextEnabledIndex(items.length, index, 1, isItemDisabled);
+			if (next >= 0) triggerEls[next]?.focus();
+		} else if (e.key === 'ArrowUp') {
+			e.preventDefault();
+			const prev = nextEnabledIndex(items.length, index, -1, isItemDisabled);
+			if (prev >= 0) triggerEls[prev]?.focus();
+		} else if (e.key === 'Home') {
+			e.preventDefault();
+			const first = firstEnabledIndex(items.length, isItemDisabled);
+			if (first >= 0) triggerEls[first]?.focus();
+		} else if (e.key === 'End') {
+			e.preventDefault();
+			const last = lastEnabledIndex(items.length, isItemDisabled);
+			if (last >= 0) triggerEls[last]?.focus();
+		} else if (e.key === ' ' || e.key === 'Enter') {
+			wob.onkeydown(true);
+		}
+	}
 </script>
 
 <div class="ui-acc {className}">
-	{#each items as item (item.value)}
+	{#each items as item, i (item.value)}
 		{@const open = isOpen(item.value)}
+		{@const triggerId = `${baseId}-trigger-${i}`}
+		{@const panelId = `${baseId}-panel-${i}`}
 		<div class="ui-acc-item" class:is-open={open} class:has-wobble={open && wob.active}>
 			{#if open && wob.active}
 				<Wobble radius={10} jitter={wobble === 'interact' ? 0.9 : 0.65} />
 			{/if}
 			<button
+				bind:this={triggerEls[i]}
+				id={triggerId}
 				type="button"
 				class="ui-acc-trigger"
 				aria-expanded={open}
+				aria-controls={panelId}
 				disabled={item.disabled}
 				onpointerdown={wob.onpointerdown}
 				onclick={() => toggle(item)}
-				onkeydown={(e) => {
-					if (e.key === ' ' || e.key === 'Enter') wob.onkeydown(true);
-				}}
+				onkeydown={(e) => onTriggerKeyDown(i, e)}
 				onkeyup={wob.onkeyup}
 			>
 				<span class="ui-acc-title">{item.title}</span>
@@ -69,7 +99,16 @@
 				</span>
 			</button>
 
-			<div class="ui-acc-collapse" class:is-open={open} aria-hidden={!open}>
+			<div
+				id={panelId}
+				role="region"
+				aria-labelledby={triggerId}
+				hidden={!open}
+				inert={!open}
+				class="ui-acc-collapse"
+				class:is-open={open}
+				aria-hidden={!open}
+			>
 				<div class="ui-acc-body">
 					<p>{item.content}</p>
 				</div>

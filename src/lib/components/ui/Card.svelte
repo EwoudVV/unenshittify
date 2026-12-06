@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Wobble from '#lib/components/Wobble.svelte';
-	import { getResponsiveCrumpledPaperUrl } from '#lib/paper.ts';
+	import { paperTexture } from '#lib/paper.ts';
 	import { outline, type TornEdge } from '#lib/wobble.ts';
 	import type { Snippet } from 'svelte';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
@@ -49,15 +49,10 @@
 		children
 	}: Props = $props();
 
+	const titleId = $props.id();
 	let cardW = $state(0);
 	let cardH = $state(0);
-	let paperUrl = $state('');
 	const wob = createWobbleState(() => wobble);
-
-	$effect(() => {
-		if (!paper) return;
-		paperUrl = getResponsiveCrumpledPaperUrl(707);
-	});
 
 	const clampedTear = $derived(Math.min(28, Math.max(3, Math.round(tornIntensity))));
 	const activeTornEdges = $derived<TornEdge[]>(
@@ -111,6 +106,7 @@
 		style:--wobble-stroke={borderColor || undefined}
 		style:--card-ink={textColor || undefined}
 		style:--tear-pad="{Math.max(18, clampedTear + 10)}px"
+		aria-labelledby={title && !header ? titleId : undefined}
 		bind:clientWidth={cardW}
 		bind:clientHeight={cardH}
 		onpointerdown={wob.onpointerdown}
@@ -136,13 +132,13 @@
 			</svg>
 		{/if}
 
-		{#if paper && paperUrl}
-			<div
+		{#if paper}
+			<canvas
 				class="ui-card-paper"
-				style:background-image={`url("${paperUrl}")`}
+				use:paperTexture={{ seed: 707, tileWidth: 420, tileHeight: 525, centered: true }}
 				style:clip-path={torn && shapePath ? `path('${shapePath}')` : undefined}
 				aria-hidden="true"
-			></div>
+			></canvas>
 		{/if}
 
 		{#if header}
@@ -151,7 +147,7 @@
 			</header>
 		{:else if title || subtitle}
 			<header class="ui-card-head">
-				{#if title}<h3 class="ui-card-title">{title}</h3>{/if}
+				{#if title}<h3 id={titleId} class="ui-card-title">{title}</h3>{/if}
 				{#if subtitle}<p class="ui-card-sub">{subtitle}</p>{/if}
 			</header>
 		{/if}
@@ -306,10 +302,11 @@
 	.ui-card-paper {
 		position: absolute;
 		inset: 0;
+		width: 100%;
+		height: 100%;
+		display: block;
 		z-index: 0;
 		border-radius: calc(var(--ui-radius, 10px) - var(--ui-border-width, 2px));
-		background-size: 420px 525px;
-		background-position: center;
 		opacity: 0.9;
 		pointer-events: none;
 	}

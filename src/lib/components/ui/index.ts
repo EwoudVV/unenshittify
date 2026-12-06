@@ -1,3 +1,6 @@
+// Convenience barrel for UI components and types.
+// Prefer direct imports (`import Button from '#ui/Button.svelte'`) to keep route bundles minimal,
+// and import icon/sticker registries directly from `#ui/pixelarticons.ts` or `#ui/hackclub-stickers.ts`.
 export { default as Accordion } from './Accordion.svelte';
 export { default as Alert } from './Alert.svelte';
 export { default as Avatar } from './Avatar.svelte';
@@ -19,14 +22,7 @@ export { default as Drawer } from './Drawer.svelte';
 export { default as DropdownMenu, type DropdownMenuItem } from './DropdownMenu.svelte';
 export { default as EmptyState } from './EmptyState.svelte';
 export { default as FileInput } from './FileInput.svelte';
-export {
-	default as Icon,
-	PIXELART_ICONS,
-	PIXELART_ICON_NAMES,
-	getIconPack,
-	type PixelIconName,
-	type PixelIconPack
-} from './Icon.svelte';
+export { default as Icon, type PixelIconName, type PixelIconPack } from './Icon.svelte';
 export { default as Input } from './Input.svelte';
 export { default as NumberStepper } from './NumberStepper.svelte';
 export { default as OtpInput } from './OtpInput.svelte';
@@ -36,7 +32,7 @@ export { default as Progress } from './Progress.svelte';
 export { default as ProgressRing } from './ProgressRing.svelte';
 export { default as RadioGroup } from './RadioGroup.svelte';
 export { default as Rating } from './Rating.svelte';
-export { default as Receipt, type ReceiptLine } from './Receipt.svelte';
+export { default as Receipt, type ReceiptLine, type ReceiptStampVariant } from './Receipt.svelte';
 export { default as Select } from './Select.svelte';
 export { default as Separator } from './Separator.svelte';
 export { default as Sidebar, type SidebarNavItem, type SidebarSection } from './Sidebar.svelte';
@@ -44,12 +40,8 @@ export { default as Skeleton } from './Skeleton.svelte';
 export { default as Slider } from './Slider.svelte';
 export { default as SplitButton } from './SplitButton.svelte';
 export { default as Sticker } from './Sticker.svelte';
-export {
-	HACKCLUB_STICKERS,
-	findHackClubSticker,
-	slugifySticker,
-	type HackClubSticker
-} from './hackclub-stickers.ts';
+export type { HackClubSticker } from './hackclub-stickers.ts';
+export { default as SvgIcon } from './SvgIcon.svelte';
 export { default as Switch } from './Switch.svelte';
 export { default as Table, type TableColumn, type TableRow } from './Table.svelte';
 export { default as Tabs } from './Tabs.svelte';

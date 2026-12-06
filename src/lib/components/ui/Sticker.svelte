@@ -1,9 +1,10 @@
 <script lang="ts">
 	import Wobble from '#lib/components/Wobble.svelte';
-	import { getResponsiveCrumpledPaperUrl } from '#lib/paper.ts';
+	import { paperTexture } from '#lib/paper.ts';
 	import type { Snippet } from 'svelte';
 	import { findHackClubSticker } from './hackclub-stickers.ts';
-	import Icon, { type PixelIconName } from './Icon.svelte';
+	import LazyIcon from './LazyIcon.svelte';
+	import type { PixelIconName } from './pixelarticons.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	interface Props {
@@ -21,6 +22,7 @@
 		tilt?: number;
 		icon?: PixelIconName;
 		paper?: boolean;
+		decorative?: boolean;
 		wobble?: WobbleMode;
 		children?: Snippet;
 		class?: string;
@@ -37,12 +39,12 @@
 		tilt = -3,
 		icon,
 		paper = false,
+		decorative = false,
 		wobble = 'off',
 		children,
 		class: className = ''
 	}: Props = $props();
 
-	let paperUrl = $state('');
 	const wob = createWobbleState(() => wobble);
 
 	const catalogEntry = $derived(
@@ -52,11 +54,6 @@
 	const resolvedAlt = $derived(alt || catalogEntry?.name || 'Sticker');
 	const resolvedShiny = $derived(shiny ?? catalogEntry?.shiny ?? false);
 	const resolvedTape = $derived(tape ?? (resolvedSrc ? 'none' : 'top'));
-
-	$effect(() => {
-		if (!paper) return;
-		paperUrl = getResponsiveCrumpledPaperUrl(911);
-	});
 </script>
 
 {#if resolvedSrc}
@@ -65,13 +62,14 @@
 		class="ui-sticker-diecut {resolvedShiny ? 'is-shiny' : ''} {className}"
 		style:--tilt="{tilt}deg"
 		style:--stk-size="{size}px"
+		aria-hidden={decorative ? 'true' : undefined}
 		onpointerdown={wob.onpointerdown}
 	>
 		{#if resolvedTape === 'top'}
 			<span class="ui-tape is-top is-diecut-tape" aria-hidden="true"></span>
 		{/if}
 		<div class="ui-diecut-frame">
-			<img src={resolvedSrc} alt={resolvedAlt} loading="lazy" />
+			<img src={resolvedSrc} alt={decorative ? '' : resolvedAlt} loading="lazy" />
 			{#if resolvedShiny}
 				<span class="ui-foil-gleam" style:--mask-url={`url("${resolvedSrc}")`} aria-hidden="true"
 				></span>
@@ -83,18 +81,21 @@
 	<div
 		class="ui-sticker ui-sticker-{variant} {wob.active ? 'has-wobble' : ''} {className}"
 		style:--tilt="{tilt}deg"
+		role={!decorative && !children ? 'img' : undefined}
+		aria-label={!decorative && !children ? resolvedAlt : undefined}
+		aria-hidden={decorative ? 'true' : undefined}
 		onpointerdown={wob.onpointerdown}
 	>
 		{#if wob.active}
 			<Wobble radius={8} jitter={wobble === 'interact' ? 0.95 : 0.7} />
 		{/if}
 
-		{#if paper && paperUrl}
-			<div
+		{#if paper}
+			<canvas
 				class="ui-sticker-paper"
-				style:background-image={`url("${paperUrl}")`}
+				use:paperTexture={{ seed: 911, tileWidth: 320, tileHeight: 400 }}
 				aria-hidden="true"
-			></div>
+			></canvas>
 		{/if}
 
 		{#if resolvedTape === 'top'}
@@ -106,7 +107,9 @@
 
 		<span class="ui-sticker-body">
 			{#if icon}
-				<Icon name={icon} size={16} />
+				<span class="ui-sticker-icon" aria-hidden="true">
+					<LazyIcon name={icon} size={16} />
+				</span>
 			{/if}
 			{#if children}
 				<span>{@render children()}</span>
@@ -249,9 +252,11 @@
 	.ui-sticker-paper[aria-hidden='true'] {
 		position: absolute;
 		inset: 0;
+		width: 100%;
+		height: 100%;
+		display: block;
 		z-index: 0;
 		border-radius: calc(var(--ui-radius-sm, 7px) - 2px);
-		background-size: 320px 400px;
 		opacity: 0.72;
 		pointer-events: none;
 	}
@@ -262,6 +267,11 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 8px;
+	}
+
+	.ui-sticker-icon {
+		display: inline-flex;
+		align-items: center;
 	}
 
 	.ui-tape {
@@ -294,5 +304,13 @@
 		width: 24px;
 		height: 11px;
 		transform: rotate(-32deg);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.ui-sticker-diecut,
+		.ui-foil-gleam,
+		.ui-sticker {
+			transition: none;
+		}
 	}
 </style>

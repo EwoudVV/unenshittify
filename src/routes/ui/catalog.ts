@@ -1,3 +1,5 @@
+import type { SidebarSection } from '#ui/Sidebar.svelte';
+
 export type ComponentId =
 	| 'button'
 	| 'input'
@@ -38,6 +40,7 @@ export type ComponentId =
 	| 'receipt'
 	| 'timeline'
 	| 'code-block'
+	| 'markdown'
 	| 'avatar'
 	| 'sticker'
 	| 'skeleton'
@@ -355,8 +358,9 @@ export const COMPONENTS: ComponentMeta[] = [
 		name: 'Receipt',
 		category: 'Data & Display',
 		description:
-			'Perforated paper claim slip with torn top/bottom silhouette, notches, and status stamp.',
-		notes: 'Combines crumpled paper texture, monospace amounts, and approval stamps.'
+			'Perforated paper claim slip with torn top/bottom silhouette, notches, status stamps, and deflation lines.',
+		notes:
+			'Supports approved, returned for changes, and rejected stamps plus red-toned deflation line items.'
 	},
 	{
 		id: 'timeline',
@@ -372,6 +376,15 @@ export const COMPONENTS: ComponentMeta[] = [
 		description:
 			'Framed code viewer with filename badge, optional line numbers, torn edge, and copy button.',
 		notes: 'Swaps copy to check pixel icon when copied to clipboard.'
+	},
+	{
+		id: 'markdown',
+		name: 'Markdown',
+		category: 'Data & Display',
+		description:
+			'Cached GFM Markdown + KaTeX LaTeX + Hack Club Slack custom emoji renderer backed by SQL lookup.',
+		notes:
+			'Lives in #lib/components/Markdown.svelte; powered by Marked, KaTeX, Shiki (Pine Wu & Anthony Fu), Material Icon Theme (Philipp Kief), and Hack Club Cachet (cachet.dunkirk.sh).'
 	},
 	{
 		id: 'avatar',
@@ -561,8 +574,14 @@ export const TABLE_ROWS = [
 
 export const RECEIPT_ITEMS = [
 	{ label: 'Design review (20h @ Tier 2)', value: '100 rolls', note: 'Approved' },
+	{
+		label: 'Hour deflation (-2h @ Tier 2)',
+		value: '-10 rolls',
+		note: 'AFK time cut',
+		tone: 'deflation' as const
+	},
 	{ label: 'Hardware BOM allocation', value: '-70 rolls', note: 'HCB card' },
-	{ label: 'Playtest bonus', value: '+15 rolls' }
+	{ label: 'Playtest bonus', value: '+15 rolls', tone: 'bonus' as const }
 ];
 
 export const TIMELINE_ITEMS = [
@@ -589,11 +608,54 @@ export const TIMELINE_ITEMS = [
 	}
 ];
 
-export const CODE_SAMPLE = `import { Button, Receipt, Icon } from '#lib/components/ui';
+export const CODE_SAMPLE = `import Button from '#ui/Button.svelte';
+import Receipt from '#ui/Receipt.svelte';
+import Icon from '#ui/Icon.svelte';
 
 export function ClaimCard() {
 	return '45 rolls ready';
 }`;
+
+export const MARKDOWN_SAMPLE = `# Unenshittify Field Notes :yay:
+
+Shipped the WebGL2 paper shader, \`<Markdown />\` renderer :uwu:, **bold**, *italic*, ~~legacy CSS~~, and [docs](/docs) at **12:10:00**!
+
+## Headings, Lists & Math :partyparrot:
+
+> Built fast on-device: currency stays literal (**$5 and $10**), while inline math $a_b + c_d = \\sqrt{x^2 + y^2}$ and \\(e^{i\\pi} + 1 = 0\\) render via KaTeX.
+
+### Nested Bullet & Ordered Lists
+
+1. First ordered step :sparkles:
+   - Nested bullet item
+   - Another nested bullet
+2. Second ordered step
+
+#### Task Checklist (H4)
+
+- [x] Indexed SQL \`slack_emojis\` table :yay:
+- [x] KaTeX math protection inside prose & tables
+- [ ] Run \`bun run emojis:sync\` against Postgres
+
+##### Table Benchmark (H5)
+
+| Layer | Latency | Status |
+| :--- | :---: | ---: |
+| LRU memory hit | $O(1)$ | Instant :sparkles: |
+| Indexed \`slack_emojis\` | $\\le 2\\text{ ms}$ | Ready :partyparrot: |
+
+---
+
+###### Display Formula & Code Fence (H6)
+
+$$
+\\sum_{i=1}^{n} \\text{rolls}_i = \\frac{n(n + 1)}{2}
+$$
+
+\`\`\`ts
+// Code spans and fences ignore :not_an_emoji: and $a_b$
+export const rolls = 45;
+\`\`\``;
 
 export const AVATAR_GROUP_ITEMS = [
 	{ name: 'Ewoud', icon: 'sparkles' as const, status: 'online' as const },
@@ -622,17 +684,26 @@ export const TREE_NODES = [
 				id: 'src/ui',
 				label: 'components/ui',
 				children: [
-					{ id: 'Receipt.svelte', label: 'Receipt.svelte', icon: 'sparkles' as const, badge: 'ui' },
-					{ id: 'Sidebar.svelte', label: 'Sidebar.svelte', icon: 'bookmark' as const, badge: 'ui' },
-					{ id: 'Sticker.svelte', label: 'Sticker.svelte', icon: 'heart' as const, badge: 'ui' }
+					{ id: 'Receipt.svelte', label: 'Receipt.svelte', badge: 'ui' },
+					{ id: 'Sidebar.svelte', label: 'Sidebar.svelte', badge: 'ui' },
+					{ id: 'Sticker.svelte', label: 'Sticker.svelte', badge: 'ui' }
+				]
+			},
+			{
+				id: 'src/lib',
+				label: 'lib',
+				children: [
+					{ id: 'markdown.ts', label: 'markdown.ts' },
+					{ id: 'schema.prisma', label: 'schema.prisma' }
 				]
 			},
 			{
 				id: 'src/routes',
 				label: 'routes',
 				children: [
-					{ id: '+page.svelte', label: '+page.svelte', icon: 'code' as const },
-					{ id: '+layout.svelte', label: '+layout.svelte', icon: 'code' as const }
+					{ id: '+page.svelte', label: '+page.svelte' },
+					{ id: '+layout.svelte', label: '+layout.svelte' },
+					{ id: 'app.css', label: 'app.css' }
 				]
 			}
 		]
@@ -645,17 +716,23 @@ export const TREE_NODES = [
 			{ id: 'fonts', label: 'pixellari.ttf' }
 		]
 	},
-	{ id: 'package.json', label: 'package.json', icon: 'code' as const, badge: 'v2' }
+	{ id: 'package.json', label: 'package.json', badge: 'v2' }
 ];
 
-export const SIDEBAR_SECTIONS = [
+export const SIDEBAR_SECTIONS: SidebarSection[] = [
 	{
 		id: 'main',
 		title: 'Workspace',
 		items: [
 			{ id: 'overview', label: 'Overview', icon: 'home' as const },
 			{ id: 'pitches', label: 'Pitches', icon: 'sparkles' as const, badge: '4' },
-			{ id: 'ships', label: 'Shipped builds', icon: 'zap' as const, badge: '12' }
+			{
+				id: 'ships',
+				label: 'Shipped builds',
+				mobileLabel: 'Ships',
+				icon: 'zap' as const,
+				badge: '12'
+			}
 		]
 	},
 	{
@@ -663,12 +740,19 @@ export const SIDEBAR_SECTIONS = [
 		title: 'ledger',
 		items: [
 			{ id: 'receipts', label: 'Receipts', icon: 'bookmark' as const },
-			{ id: 'alerts', label: 'Reviewer feed', icon: 'bell' as const, badge: '2' }
+			{
+				id: 'alerts',
+				label: 'Reviewer feed',
+				mobileLabel: 'Feed',
+				icon: 'bell' as const,
+				badge: '2'
+			}
 		]
 	},
 	{
 		id: 'system',
 		title: 'System',
+		mobile: false,
 		items: [
 			{ id: 'safety', label: 'Moderation', icon: 'shield' as const },
 			{ id: 'archived', label: 'Archived', icon: 'trash' as const, disabled: true }

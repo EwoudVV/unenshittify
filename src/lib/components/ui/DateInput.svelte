@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Wobble from '#lib/components/Wobble.svelte';
 	import SvgIcon from './SvgIcon.svelte';
+	import { joinIds } from './a11y.ts';
 	import { ICON_CLOSE } from './builtin-icons.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
@@ -13,6 +14,7 @@
 		min?: string;
 		max?: string;
 		clearable?: boolean;
+		required?: boolean;
 		disabled?: boolean;
 		wobble?: WobbleMode;
 		id?: string;
@@ -28,6 +30,7 @@
 		min,
 		max,
 		clearable = true,
+		required = false,
 		disabled = false,
 		wobble = 'off',
 		id: customId,
@@ -36,7 +39,17 @@
 
 	const autoId = $props.id();
 	const dateId = $derived(customId ?? autoId);
+	const hintId = $derived(`${dateId}-hint`);
+	const errorId = $derived(`${dateId}-error`);
+	const describedBy = $derived(joinIds(error && errorId, !error && hint && hintId));
 	const wob = createWobbleState(() => wobble);
+
+	let inputEl: HTMLInputElement | undefined = $state();
+
+	function clearValue() {
+		value = '';
+		inputEl?.focus();
+	}
 </script>
 
 <div class="ui-field {className}">
@@ -54,13 +67,18 @@
 			<Wobble radius={10} jitter={wobble === 'interact' ? 1.0 : 0.75} />
 		{/if}
 		<input
+			bind:this={inputEl}
 			id={dateId}
 			type={mode}
 			bind:value
 			{min}
 			{max}
+			{required}
 			{disabled}
+			aria-label={label ? undefined : `Select ${mode.replace('-local', '')}`}
+			aria-describedby={describedBy}
 			aria-invalid={error ? 'true' : undefined}
+			aria-required={required || undefined}
 			onpointerdown={() => !disabled && wob.onpointerdown()}
 			onkeydown={() => wob.onkeydown(false)}
 		/>
@@ -70,8 +88,8 @@
 				type="button"
 				class="ui-clear-btn"
 				onpointerdown={wob.onpointerdown}
-				onclick={() => (value = '')}
-				aria-label="Clear value"
+				onclick={clearValue}
+				aria-label={label ? `Clear ${label}` : 'Clear value'}
 			>
 				<SvgIcon def={ICON_CLOSE} size={14} />
 			</button>
@@ -79,9 +97,9 @@
 	</div>
 
 	{#if error}
-		<p class="ui-msg ui-msg-error" role="alert">{error}</p>
+		<p id={errorId} class="ui-msg ui-msg-error" role="alert">{error}</p>
 	{:else if hint}
-		<p class="ui-msg ui-msg-hint">{hint}</p>
+		<p id={hintId} class="ui-msg ui-msg-hint">{hint}</p>
 	{/if}
 </div>
 

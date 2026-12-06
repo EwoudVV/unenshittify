@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getResponsiveCrumpledPaperUrl } from '#lib/paper.ts';
+	import { paperTexture } from '#lib/paper.ts';
 	import { outline, type TornEdge } from '#lib/wobble.ts';
 	import SvgIcon from './SvgIcon.svelte';
 	import { ICON_CHEVRON_DOWN, ICON_CHEVRON_UP } from './builtin-icons.ts';
@@ -26,6 +26,7 @@
 		sortKey?: string;
 		sortDir?: 'asc' | 'desc';
 		emptyText?: string;
+		label?: string;
 		class?: string;
 	}
 
@@ -41,17 +42,12 @@
 		sortKey = $bindable(''),
 		sortDir = $bindable<'asc' | 'desc'>('asc'),
 		emptyText = 'No rows yet.',
+		label = '',
 		class: className = ''
 	}: Props = $props();
 
 	let boxW = $state(0);
 	let boxH = $state(0);
-	let paperUrl = $state('');
-
-	$effect(() => {
-		if (!paper) return;
-		paperUrl = getResponsiveCrumpledPaperUrl(419);
-	});
 
 	const tearPath = $derived(
 		torn && boxW && boxH
@@ -110,13 +106,13 @@
 			</svg>
 		{/if}
 
-		{#if paper && paperUrl}
-			<div
+		{#if paper}
+			<canvas
 				class="ui-table-paper"
-				style:background-image={`url("${paperUrl}")`}
+				use:paperTexture={{ seed: 419, tileWidth: 420, tileHeight: 525 }}
 				style:clip-path={tearPath ? `path('${tearPath}')` : undefined}
 				aria-hidden="true"
-			></div>
+			></canvas>
 		{/if}
 
 		<div class="ui-table-scroll">
@@ -125,12 +121,14 @@
 				class:is-striped={striped}
 				class:is-compact={compact}
 				aria-labelledby={caption ? captionId : undefined}
+				aria-label={!caption && label ? label : undefined}
 			>
 				<thead>
 					<tr>
 						{#each columns as col (col.key)}
 							{@const isSorted = sortKey === col.key}
 							<th
+								scope="col"
 								style:text-align={col.align ?? (col.numeric ? 'right' : 'left')}
 								aria-sort={col.sortable
 									? isSorted
@@ -145,6 +143,11 @@
 										type="button"
 										class="ui-th-btn"
 										class:is-right={(col.align ?? (col.numeric ? 'right' : 'left')) === 'right'}
+										aria-label="Sort by {col.label}{isSorted
+											? sortDir === 'asc'
+												? ', currently sorted ascending'
+												: ', currently sorted descending'
+											: ''}"
 										onclick={() => toggleSort(col)}
 									>
 										<span>{col.label}</span>
@@ -251,8 +254,10 @@
 	.ui-table-paper {
 		position: absolute;
 		inset: 0;
+		width: 100%;
+		height: 100%;
+		display: block;
 		z-index: 0;
-		background-size: 420px 525px;
 		opacity: 0.85;
 		pointer-events: none;
 	}
@@ -315,6 +320,12 @@
 
 	.ui-th-btn.is-right {
 		flex-direction: row-reverse;
+	}
+
+	.ui-th-btn:focus-visible {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: 2px;
+		border-radius: 4px;
 	}
 
 	td.is-num {
