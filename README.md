@@ -27,6 +27,17 @@ the app only sends people back to the callback urls saved on it: `https://unensh
 
 each login saves or updates a `users` row from hca and makes a `sessions` row. the cookie holds a random token, the table only its sha-256. sessions last 30 days and renew when someone uses the site. the hca access token isn't kept.
 
+## projects and shipping
+
+logged in people add projects at `/projects/new` and ship them at `/projects/[id]/ship`, all from `docs/submissions.md`. the pieces it talks to:
+
+- **github**: a new project's repo has to be public with a license. github repos get checked right away (60 checks an hour without `GITHUB_TOKEN`), other hosts are left for the quick check.
+- **hackatime**: hours come from hackatime's public api, found by the slack id from hack club auth. people with private stats get told to turn them on. hours count from the last approved ship, or from `SEASON_START` if that's later.
+- **hack club cdn**: screenshots go to the cdn with `CDN_API_KEY` (a key from a verified account, unverified ones only get 50 mb). only still png, jpg and webp under 8 mb get through, renamed to `screenshot.png` and so on. without the key the ship form says shipping isn't open yet.
+- **birthday and address**: asked once, on someone's first ship, saved on their `users` row and never put in `audit_events`.
+
+uploads need a bigger body limit than sveltekit's 512 kb default, so production sets `BODY_SIZE_LIMIT=50M`.
+
 ## ship a new version
 
 ```sh
