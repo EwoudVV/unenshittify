@@ -1,13 +1,16 @@
+<script module lang="ts">
+	export type { ReceiptLine, ReceiptStampVariant } from './receiptStamp.ts';
+</script>
+
 <script lang="ts">
 	import { getResponsiveCrumpledPaperUrl } from '#lib/paper.ts';
 	import { outline, type TornEdge } from '#lib/wobble.ts';
 	import type { Snippet } from 'svelte';
-
-	export interface ReceiptLine {
-		label: string;
-		value: string;
-		note?: string;
-	}
+	import {
+		resolveReceiptStampVariant,
+		type ReceiptLine,
+		type ReceiptStampVariant
+	} from './receiptStamp.ts';
 
 	interface Props {
 		title?: string;
@@ -17,6 +20,7 @@
 		totalLabel?: string;
 		totalValue?: string;
 		stamp?: string;
+		stampVariant?: ReceiptStampVariant;
 		perforated?: boolean;
 		torn?: boolean;
 		tornEdges?: TornEdge[];
@@ -34,6 +38,7 @@
 		totalLabel = 'TOTAL',
 		totalValue = '',
 		stamp = '',
+		stampVariant = 'auto',
 		perforated = true,
 		torn = true,
 		tornEdges = ['top', 'bottom'],
@@ -43,12 +48,15 @@
 		class: className = ''
 	}: Props = $props();
 
+	const titleId = $props.id();
 	let cardEl: HTMLElement | undefined = $state();
 	let perfEl: HTMLDivElement | undefined = $state();
 	let cardW = $state(0);
 	let cardH = $state(0);
 	let perfY = $state<number | undefined>(undefined);
 	let paperUrl = $state('');
+
+	const resolvedStampVariant = $derived(resolveReceiptStampVariant(stamp, stampVariant));
 
 	$effect(() => {
 		if (!paper) return;
@@ -61,6 +69,7 @@
 		void title;
 		void subtitle;
 		void items;
+		void stamp;
 		if (!perforated || !perfEl || !cardEl) {
 			perfY = undefined;
 			return;
@@ -89,6 +98,7 @@
 	class:is-torn-top={torn && tornEdges.includes('top')}
 	class:is-torn-bottom={torn && tornEdges.includes('bottom')}
 	class:has-drawn-shape={Boolean(shapePath)}
+	aria-labelledby={title ? titleId : undefined}
 	bind:clientWidth={cardW}
 	bind:clientHeight={cardH}
 >
@@ -114,14 +124,16 @@
 		></div>
 	{/if}
 
-	<header class="ui-receipt-head">
-		<div class="ui-receipt-meta">
-			<h3 class="ui-receipt-title">{title}</h3>
-			{#if ticketId}<code class="ui-receipt-id">{ticketId}</code>{/if}
+	<header class="ui-receipt-head" class:has-stamp={Boolean(stamp)}>
+		<div class="ui-receipt-copy">
+			<div class="ui-receipt-meta">
+				<h3 id={titleId} class="ui-receipt-title">{title}</h3>
+				{#if ticketId}<code class="ui-receipt-id">{ticketId}</code>{/if}
+			</div>
+			{#if subtitle}<p class="ui-receipt-sub">{subtitle}</p>{/if}
 		</div>
-		{#if subtitle}<p class="ui-receipt-sub">{subtitle}</p>{/if}
 		{#if stamp}
-			<span class="ui-receipt-stamp">{stamp}</span>
+			<span class="ui-receipt-stamp is-{resolvedStampVariant}">{stamp}</span>
 		{/if}
 	</header>
 
@@ -132,8 +144,12 @@
 	{/if}
 
 	<dl class="ui-receipt-lines">
-		{#each items as item (item.label)}
-			<div class="ui-receipt-row">
+		{#each items as item, idx (`${item.label}-${idx}`)}
+			<div
+				class="ui-receipt-row"
+				class:is-deflation={item.tone === 'deflation'}
+				class:is-bonus={item.tone === 'bonus'}
+			>
 				<dt>
 					<span>{item.label}</span>
 					{#if item.note}<small>{item.note}</small>{/if}
@@ -225,15 +241,29 @@
 	}
 
 	.ui-receipt-head {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 10px;
+	}
+
+	.ui-receipt-copy {
+		flex: 1;
+		min-width: 0;
 		display: grid;
 		gap: 4px;
 	}
 
 	.ui-receipt-meta {
 		display: flex;
-		align-items: center;
+		align-items: baseline;
 		justify-content: space-between;
-		gap: 10px;
+		flex-wrap: wrap;
+		gap: 4px 10px;
+	}
+
+	.ui-receipt-head.has-stamp .ui-receipt-meta {
+		justify-content: flex-start;
 	}
 
 	.ui-receipt-title {
@@ -257,18 +287,61 @@
 	}
 
 	.ui-receipt-stamp {
-		position: absolute;
-		top: -2px;
-		right: 0;
+		--stamp-ink: var(--ui-success, #1b873f);
+		--stamp-bg: var(--ui-success-bg, #e6f6ec);
+		flex-shrink: 0;
+		max-width: 152px;
 		padding: 3px 8px;
 		border-radius: 5px;
-		border: 2px solid var(--ui-success, #1b873f);
-		color: var(--ui-success, #1b873f);
-		background: color-mix(in srgb, var(--ui-success-bg, #e6f6ec) 85%, transparent);
-		font-size: 0.72rem;
+		border: 2px solid var(--stamp-ink);
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stamp-ink) 28%, transparent);
+		color: var(--stamp-ink);
+		background: color-mix(in srgb, var(--stamp-bg) 86%, transparent);
+		font-family: var(--ui-font-mono, monospace);
+		font-size: 0.7rem;
 		font-weight: 700;
-		letter-spacing: 0.06em;
+		line-height: 1.15;
+		letter-spacing: 0.05em;
+		text-align: center;
+		text-transform: uppercase;
 		transform: rotate(-4deg);
+	}
+
+	.ui-receipt-stamp.is-changes {
+		--stamp-ink: #b45309;
+		--stamp-bg: #fef3c7;
+		transform: rotate(-3deg);
+	}
+
+	.ui-receipt-stamp.is-rejected {
+		--stamp-ink: var(--ui-danger, #c62828);
+		--stamp-bg: var(--ui-danger-bg, #fdecec);
+		transform: rotate(3deg);
+	}
+
+	.ui-receipt-stamp.is-neutral {
+		--stamp-ink: var(--ui-ink, #2b0f54);
+		--stamp-bg: var(--ui-surface-muted, #f1e6dc);
+	}
+
+	:global([data-ui-mode='dark']) .ui-receipt-stamp.is-approved {
+		--stamp-ink: #7ee787;
+		--stamp-bg: #162b1c;
+	}
+
+	:global([data-ui-mode='dark']) .ui-receipt-stamp.is-changes {
+		--stamp-ink: #fbbf24;
+		--stamp-bg: #33240d;
+	}
+
+	:global([data-ui-mode='dark']) .ui-receipt-stamp.is-rejected {
+		--stamp-ink: #ff8a8a;
+		--stamp-bg: #331919;
+	}
+
+	:global([data-ui-mode='dark']) .ui-receipt-stamp.is-neutral {
+		--stamp-ink: var(--ui-ink, #fff5ed);
+		--stamp-bg: var(--ui-surface-muted, #262523);
 	}
 
 	.ui-receipt-perf {
@@ -300,6 +373,7 @@
 	dt {
 		display: grid;
 		gap: 1px;
+		min-width: 0;
 	}
 	dt small {
 		font-size: 0.76rem;
@@ -313,10 +387,37 @@
 		white-space: nowrap;
 	}
 
+	.ui-receipt-row.is-deflation dt,
+	.ui-receipt-row.is-deflation dd {
+		color: var(--ui-danger, #c62828);
+	}
+
+	.ui-receipt-row.is-deflation dt small {
+		color: color-mix(in srgb, var(--ui-danger, #c62828) 78%, var(--ui-muted, #6b4718));
+	}
+
+	.ui-receipt-row.is-bonus dd {
+		color: var(--ui-success, #1b873f);
+	}
+
+	:global([data-ui-mode='dark']) .ui-receipt-row.is-deflation dt,
+	:global([data-ui-mode='dark']) .ui-receipt-row.is-deflation dd {
+		color: #ff8a8a;
+	}
+
+	:global([data-ui-mode='dark']) .ui-receipt-row.is-deflation dt small {
+		color: color-mix(in srgb, #ff8a8a 78%, var(--ui-muted, #bfb0a0));
+	}
+
+	:global([data-ui-mode='dark']) .ui-receipt-row.is-bonus dd {
+		color: #7ee787;
+	}
+
 	.ui-receipt-total {
 		display: flex;
 		align-items: baseline;
 		justify-content: space-between;
+		gap: 10px;
 		padding-top: 10px;
 		border-top: var(--ui-border-width, 2px) solid var(--ui-border, #2b0f54);
 		font-size: 0.96rem;
