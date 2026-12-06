@@ -58,7 +58,7 @@
 
 <footer>
 	<p>mascot by httperry. fonts: pirkkala by otto ojala, pixellari by zacchary dempsey-plante.</p>
-	<p>no trackers, no cookies, no popups.</p>
+	<p>no trackers, no popups, and no cookies unless you log in.</p>
 </footer>
 
 <style>
