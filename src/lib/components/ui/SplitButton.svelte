@@ -334,7 +334,7 @@
 	.ui-sb-group {
 		position: relative;
 		isolation: isolate;
-		--fill: var(--ui-border, #2b0f54);
+		--fill: var(--ui-ink, #2b0f54);
 		--sb-fg: var(--ui-ink-inverse, #fff5ed);
 		--sb-div: color-mix(in srgb, currentColor 28%, transparent);
 		--wobble-stroke: var(--ui-border, #2b0f54);
@@ -360,12 +360,18 @@
 	.ui-sb-accent {
 		--fill: var(--ui-accent, #ffbfea);
 		--sb-fg: var(--ui-accent-ink, #2b0f54);
-		--sb-div: color-mix(in srgb, var(--ui-border, #2b0f54) 30%, transparent);
+		--wobble-stroke: var(--ui-accent-border, var(--ui-border, #2b0f54));
+		--sb-div: color-mix(
+			in srgb,
+			var(--ui-accent-border, var(--ui-border, #2b0f54)) 45%,
+			transparent
+		);
 	}
 
 	.ui-sb-danger {
 		--fill: var(--ui-danger, #c62828);
 		--sb-fg: #fff5ed;
+		--wobble-stroke: var(--ui-danger-border, var(--ui-border, #2b0f54));
 		--sb-div: rgba(255, 245, 237, 0.34);
 	}
 
