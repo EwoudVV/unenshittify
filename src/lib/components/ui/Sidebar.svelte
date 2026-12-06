@@ -1,10 +1,5 @@
-<script lang="ts" module>
-	// Remember already-decoded paper data URLs so remounting Sidebar never waits on image decode.
-	const decodedPaperUrls = new Set<string>();
-</script>
-
 <script lang="ts">
-	import { getResponsiveCrumpledPaperUrl } from '#lib/paper.ts';
+	import { paperTexture } from '#lib/paper.ts';
 	import { outline } from '#lib/wobble.ts';
 	import LazyIcon from './LazyIcon.svelte';
 	import type { PixelIconName } from './pixelarticons.ts';
@@ -102,8 +97,6 @@
 	let prevDockW = 0;
 	let prevDockH = 0;
 
-	let paperUrl = $state('');
-	let paperReady = $state(false);
 	let hasMounted = $state(false);
 	let revealed = $state(false);
 
@@ -307,39 +300,6 @@
 		hasMounted = true;
 	});
 
-	$effect(() => {
-		if (!paper) {
-			paperUrl = '';
-			paperReady = true;
-			return;
-		}
-		const url = getResponsiveCrumpledPaperUrl(812);
-		paperUrl = url;
-		if (!url || decodedPaperUrls.has(url) || typeof Image === 'undefined') {
-			paperReady = true;
-			return;
-		}
-		paperReady = false;
-		let cancelled = false;
-		const img = new Image();
-		img.src = url;
-		const finish = () => {
-			decodedPaperUrls.add(url);
-			if (!cancelled) paperReady = true;
-		};
-		if (typeof img.decode === 'function') {
-			img.decode().then(finish, finish);
-		} else if (img.complete) {
-			finish();
-		} else {
-			img.onload = finish;
-			img.onerror = finish;
-		}
-		return () => {
-			cancelled = true;
-		};
-	});
-
 	const sheetGeometryReady = $derived(
 		sheetW > 0 &&
 			sheetH > 0 &&
@@ -357,7 +317,7 @@
 	const geometryReady = $derived(sheetGeometryReady || dockGeometryReady);
 
 	$effect(() => {
-		if (hasMounted && geometryReady && paperReady) {
+		if (hasMounted && geometryReady) {
 			revealed = true;
 		}
 	});
@@ -507,13 +467,13 @@
 			</svg>
 		{/if}
 
-		{#if paper && paperUrl}
-			<div
+		{#if paper}
+			<canvas
 				class="ui-tp-paper"
-				style:background-image={`url("${paperUrl}")`}
+				use:paperTexture={{ seed: 812, tileWidth: 320, tileHeight: 400 }}
 				style:clip-path={tearPath ? `path('${tearPath}')` : undefined}
 				aria-hidden="true"
-			></div>
+			></canvas>
 		{/if}
 
 		<div class="ui-tp-inner">
@@ -630,13 +590,13 @@
 					</svg>
 				{/if}
 
-				{#if paper && paperUrl}
-					<div
+				{#if paper}
+					<canvas
 						class="ui-tp-dock-paper"
-						style:background-image={`url("${paperUrl}")`}
+						use:paperTexture={{ seed: 812, tileWidth: 320, tileHeight: 400 }}
 						style:clip-path={dockPath ? `path('${dockPath}')` : undefined}
 						aria-hidden="true"
-					></div>
+					></canvas>
 				{/if}
 
 				<div
@@ -732,7 +692,7 @@
 		font-family: var(--ui-font, inherit);
 		opacity: 0;
 		visibility: hidden;
-		transition: opacity 0.14s ease-out;
+		transition: opacity 0.06s ease-out;
 	}
 
 	.ui-tp-wrap:not(.is-ready) {
@@ -815,8 +775,10 @@
 	.ui-tp-dock-paper {
 		position: absolute;
 		inset: 0;
+		width: 100%;
+		height: 100%;
+		display: block;
 		z-index: 0;
-		background-size: 320px 400px;
 		opacity: 0.85;
 		pointer-events: none;
 	}

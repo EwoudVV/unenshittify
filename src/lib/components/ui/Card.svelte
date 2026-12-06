@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Wobble from '#lib/components/Wobble.svelte';
-	import { getResponsiveCrumpledPaperUrl } from '#lib/paper.ts';
+	import { paperTexture } from '#lib/paper.ts';
 	import { outline, type TornEdge } from '#lib/wobble.ts';
 	import type { Snippet } from 'svelte';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
@@ -52,13 +52,7 @@
 	const titleId = $props.id();
 	let cardW = $state(0);
 	let cardH = $state(0);
-	let paperUrl = $state('');
 	const wob = createWobbleState(() => wobble);
-
-	$effect(() => {
-		if (!paper) return;
-		paperUrl = getResponsiveCrumpledPaperUrl(707);
-	});
 
 	const clampedTear = $derived(Math.min(28, Math.max(3, Math.round(tornIntensity))));
 	const activeTornEdges = $derived<TornEdge[]>(
@@ -138,13 +132,13 @@
 			</svg>
 		{/if}
 
-		{#if paper && paperUrl}
-			<div
+		{#if paper}
+			<canvas
 				class="ui-card-paper"
-				style:background-image={`url("${paperUrl}")`}
+				use:paperTexture={{ seed: 707, tileWidth: 420, tileHeight: 525, centered: true }}
 				style:clip-path={torn && shapePath ? `path('${shapePath}')` : undefined}
 				aria-hidden="true"
-			></div>
+			></canvas>
 		{/if}
 
 		{#if header}
@@ -308,10 +302,11 @@
 	.ui-card-paper {
 		position: absolute;
 		inset: 0;
+		width: 100%;
+		height: 100%;
+		display: block;
 		z-index: 0;
 		border-radius: calc(var(--ui-radius, 10px) - var(--ui-border-width, 2px));
-		background-size: 420px 525px;
-		background-position: center;
 		opacity: 0.9;
 		pointer-events: none;
 	}

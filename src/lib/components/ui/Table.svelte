@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getResponsiveCrumpledPaperUrl } from '#lib/paper.ts';
+	import { paperTexture } from '#lib/paper.ts';
 	import { outline, type TornEdge } from '#lib/wobble.ts';
 	import SvgIcon from './SvgIcon.svelte';
 	import { ICON_CHEVRON_DOWN, ICON_CHEVRON_UP } from './builtin-icons.ts';
@@ -48,12 +48,6 @@
 
 	let boxW = $state(0);
 	let boxH = $state(0);
-	let paperUrl = $state('');
-
-	$effect(() => {
-		if (!paper) return;
-		paperUrl = getResponsiveCrumpledPaperUrl(419);
-	});
 
 	const tearPath = $derived(
 		torn && boxW && boxH
@@ -112,13 +106,13 @@
 			</svg>
 		{/if}
 
-		{#if paper && paperUrl}
-			<div
+		{#if paper}
+			<canvas
 				class="ui-table-paper"
-				style:background-image={`url("${paperUrl}")`}
+				use:paperTexture={{ seed: 419, tileWidth: 420, tileHeight: 525 }}
 				style:clip-path={tearPath ? `path('${tearPath}')` : undefined}
 				aria-hidden="true"
-			></div>
+			></canvas>
 		{/if}
 
 		<div class="ui-table-scroll">
@@ -260,8 +254,10 @@
 	.ui-table-paper {
 		position: absolute;
 		inset: 0;
+		width: 100%;
+		height: 100%;
+		display: block;
 		z-index: 0;
-		background-size: 420px 525px;
 		opacity: 0.85;
 		pointer-events: none;
 	}

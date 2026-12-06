@@ -1,6 +1,6 @@
-// Shared single-context WebGL2 fragment-shader renderer for procedural crumpled paper.
-// Reuses one offscreen WebGL2 canvas across all paper components and returns '' when
-// WebGL2 is unavailable so callers cleanly fall back to the CPU generator.
+// Shared single-context WebGL2 fragment-shader renderer for procedural paper textures.
+// Reuses one offscreen WebGL2 canvas across all paper components and returns null / ''
+// when WebGL2 is unavailable so callers cleanly fall back to the CPU generator.
 
 export interface GpuFoldSpec {
 	kx: number;
@@ -34,25 +34,19 @@ void main() {
 	gl_Position = vec4(aPos, 0.0, 1.0);
 }`;
 
-const FRAG_SRC = `#version 300 es
-precision highp float;
-precision highp int;
+const HASH_GRAIN_GLSL = `
+float hashGrain(vec2 coord, float seed) {
+	uint x = uint(coord.x);
+	uint y = uint(coord.y);
+	uint s = uint(int(seed));
+	uint h = x * 374761393u + y * 668265263u + s * 1442695041u;
+	h = (h ^ (h >> 13u)) * 1274126177u;
+	h = h ^ (h >> 16u);
+	return float(h & 0xffffffu) / 16777216.0;
+}
+`;
 
-in vec2 vUv;
-out vec4 fragColor;
-
-uniform sampler2D uCoarse;
-uniform sampler2D uMid;
-uniform sampler2D uToothC;
-uniform sampler2D uToothF;
-uniform sampler2D uEnv;
-
-uniform float uSeed;
-uniform int uFoldCount;
-uniform vec4 uFoldA[12];
-uniform vec4 uFoldB[12];
-uniform vec2 uFoldC[12];
-
+const SAMPLE_PERIODIC_GLSL = `
 float quintic(float t) {
 	return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
 }
@@ -71,6 +65,28 @@ float sampleR(sampler2D tex, int gx, int gy, int yBase, vec2 uv) {
 	float v11 = texelFetch(tex, ivec2(i1.x, i1.y + yBase), 0).r * 2.0 - 1.0;
 	return mix(mix(v00, v10, ux), mix(v01, v11, ux), uy);
 }
+`;
+
+const CRUMPLE_FRAG_SRC = `#version 300 es
+precision highp float;
+precision highp int;
+
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform sampler2D uCoarse;
+uniform sampler2D uMid;
+uniform sampler2D uToothC;
+uniform sampler2D uToothF;
+uniform sampler2D uEnv;
+
+uniform float uSeed;
+uniform int uFoldCount;
+uniform vec4 uFoldA[12];
+uniform vec4 uFoldB[12];
+uniform vec2 uFoldC[12];
+
+${SAMPLE_PERIODIC_GLSL}
 
 vec2 sampleRG(sampler2D tex, int gx, int gy, vec2 uv) {
 	vec2 f = vec2(uv.x * float(gx), uv.y * float(gy));
@@ -87,15 +103,7 @@ vec2 sampleRG(sampler2D tex, int gx, int gy, vec2 uv) {
 	return mix(mix(v00, v10, ux), mix(v01, v11, ux), uy);
 }
 
-float hashGrain(vec2 coord, float seed) {
-	uint x = uint(coord.x);
-	uint y = uint(coord.y);
-	uint s = uint(int(seed));
-	uint h = x * 374761393u + y * 668265263u + s * 1442695041u;
-	h = (h ^ (h >> 13u)) * 1274126177u;
-	h = h ^ (h >> 16u);
-	return float(h & 0xffffffu) / 16777216.0;
-}
+${HASH_GRAIN_GLSL}
 
 void main() {
 	vec2 wc = sampleRG(uCoarse, 4, 5, vUv);
@@ -147,11 +155,43 @@ void main() {
 	}
 }`;
 
+const COTTON_FRAG_SRC = `#version 300 es
+precision highp float;
+precision highp int;
+
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform sampler2D uSoft;
+uniform float uSeed;
+uniform float uDark;
+
+${SAMPLE_PERIODIC_GLSL}
+${HASH_GRAIN_GLSL}
+
+void main() {
+	float soft = sampleR(uSoft, 16, 16, 0, vUv);
+	float rand = hashGrain(gl_FragCoord.xy, uSeed);
+	float v = soft * 0.35 + (rand - 0.5) * 0.85;
+
+	if (v >= 0.0) {
+		float maxA = uDark > 0.5 ? 4.0 : 22.0;
+		float scaleA = uDark > 0.5 ? 5.0 : 20.0;
+		float a = min(maxA, floor(v * scaleA + 0.5)) / 255.0;
+		fragColor = vec4(1.0, 1.0, 1.0, a);
+	} else {
+		float maxA = uDark > 0.5 ? 24.0 : 18.0;
+		float scaleA = uDark > 0.5 ? 24.0 : 16.0;
+		float a = min(maxA, floor(-v * scaleA + 0.5)) / 255.0;
+		fragColor = vec4(0.0, 0.0, 0.0, a);
+	}
+}`;
+
 interface GpuPipeline {
 	canvas: HTMLCanvasElement;
 	gl: WebGL2RenderingContext;
-	program: WebGLProgram;
 	vao: WebGLVertexArrayObject;
+	crumpleProgram: WebGLProgram;
 	texCoarse: WebGLTexture;
 	texMid: WebGLTexture;
 	texToothC: WebGLTexture;
@@ -162,6 +202,10 @@ interface GpuPipeline {
 	uFoldA: WebGLUniformLocation | null;
 	uFoldB: WebGLUniformLocation | null;
 	uFoldC: WebGLUniformLocation | null;
+	cottonProgram: WebGLProgram | null;
+	texSoft: WebGLTexture | null;
+	uCottonSeed: WebGLUniformLocation | null;
+	uCottonDark: WebGLUniformLocation | null;
 }
 
 let gpu: GpuPipeline | null = null;
@@ -177,6 +221,34 @@ function compileShader(gl: WebGL2RenderingContext, type: number, src: string): W
 		return null;
 	}
 	return sh;
+}
+
+function createProgram(
+	gl: WebGL2RenderingContext,
+	vertSrc: string,
+	fragSrc: string
+): WebGLProgram | null {
+	const vs = compileShader(gl, gl.VERTEX_SHADER, vertSrc);
+	const fs = compileShader(gl, gl.FRAGMENT_SHADER, fragSrc);
+	const program = vs && fs ? gl.createProgram() : null;
+	if (!vs || !fs || !program) {
+		if (vs) gl.deleteShader(vs);
+		if (fs) gl.deleteShader(fs);
+		if (program) gl.deleteProgram(program);
+		return null;
+	}
+
+	gl.attachShader(program, vs);
+	gl.attachShader(program, fs);
+	gl.bindAttribLocation(program, 0, 'aPos');
+	gl.linkProgram(program);
+	gl.deleteShader(vs);
+	gl.deleteShader(fs);
+	if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+		gl.deleteProgram(program);
+		return null;
+	}
+	return program;
 }
 
 function createNearestTexture(gl: WebGL2RenderingContext): WebGLTexture | null {
@@ -215,24 +287,8 @@ function initGpuPipeline(): GpuPipeline | null {
 		return null;
 	}
 
-	const vs = compileShader(gl, gl.VERTEX_SHADER, VERT_SRC);
-	const fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAG_SRC);
-	const program = vs && fs ? gl.createProgram() : null;
-	if (!vs || !fs || !program) {
-		if (vs) gl.deleteShader(vs);
-		if (fs) gl.deleteShader(fs);
-		if (program) gl.deleteProgram(program);
-		gpuDisabled = true;
-		return null;
-	}
-
-	gl.attachShader(program, vs);
-	gl.attachShader(program, fs);
-	gl.linkProgram(program);
-	gl.deleteShader(vs);
-	gl.deleteShader(fs);
-	if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-		gl.deleteProgram(program);
+	const crumpleProgram = createProgram(gl, VERT_SRC, CRUMPLE_FRAG_SRC);
+	if (!crumpleProgram) {
 		gpuDisabled = true;
 		return null;
 	}
@@ -252,34 +308,37 @@ function initGpuPipeline(): GpuPipeline | null {
 	gl.bindVertexArray(vao);
 	gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
 	gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-	const posLoc = gl.getAttribLocation(program, 'aPos');
-	gl.enableVertexAttribArray(posLoc);
-	gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+	gl.enableVertexAttribArray(0);
+	gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
-	gl.useProgram(program);
-	gl.uniform1i(gl.getUniformLocation(program, 'uCoarse'), 0);
-	gl.uniform1i(gl.getUniformLocation(program, 'uMid'), 1);
-	gl.uniform1i(gl.getUniformLocation(program, 'uToothC'), 2);
-	gl.uniform1i(gl.getUniformLocation(program, 'uToothF'), 3);
-	gl.uniform1i(gl.getUniformLocation(program, 'uEnv'), 4);
+	gl.useProgram(crumpleProgram);
+	gl.uniform1i(gl.getUniformLocation(crumpleProgram, 'uCoarse'), 0);
+	gl.uniform1i(gl.getUniformLocation(crumpleProgram, 'uMid'), 1);
+	gl.uniform1i(gl.getUniformLocation(crumpleProgram, 'uToothC'), 2);
+	gl.uniform1i(gl.getUniformLocation(crumpleProgram, 'uToothF'), 3);
+	gl.uniform1i(gl.getUniformLocation(crumpleProgram, 'uEnv'), 4);
 	gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
 	gl.disable(gl.BLEND);
 
 	gpu = {
 		canvas,
 		gl,
-		program,
 		vao,
+		crumpleProgram,
 		texCoarse,
 		texMid,
 		texToothC,
 		texToothF,
 		texEnv,
-		uSeed: gl.getUniformLocation(program, 'uSeed'),
-		uFoldCount: gl.getUniformLocation(program, 'uFoldCount'),
-		uFoldA: gl.getUniformLocation(program, 'uFoldA'),
-		uFoldB: gl.getUniformLocation(program, 'uFoldB'),
-		uFoldC: gl.getUniformLocation(program, 'uFoldC')
+		uSeed: gl.getUniformLocation(crumpleProgram, 'uSeed'),
+		uFoldCount: gl.getUniformLocation(crumpleProgram, 'uFoldCount'),
+		uFoldA: gl.getUniformLocation(crumpleProgram, 'uFoldA'),
+		uFoldB: gl.getUniformLocation(crumpleProgram, 'uFoldB'),
+		uFoldC: gl.getUniformLocation(crumpleProgram, 'uFoldC'),
+		cottonProgram: null,
+		texSoft: null,
+		uCottonSeed: null,
+		uCottonDark: null
 	};
 	return gpu;
 }
@@ -302,24 +361,24 @@ function encodeRG8(srcX: Float32Array, srcY: Float32Array): Uint8Array {
 }
 
 /**
- * Render a seamless crumpled paper overlay PNG on the shared WebGL2 context.
- * Returns empty string if WebGL2 is unavailable or fails.
+ * Render a seamless crumpled paper overlay onto the shared WebGL2 canvas.
+ * Callers must copy/use the returned canvas synchronously during the current task.
  */
-export function renderCrumpledPaperGpu(
+export function renderCrumpledPaperGpuCanvas(
 	w: number,
 	h: number,
 	seed: number,
 	fields: GpuPaperFields
-): string {
+): HTMLCanvasElement | null {
 	try {
 		const ctx = initGpuPipeline();
-		if (!ctx) return '';
+		if (!ctx) return null;
 		const { canvas, gl } = ctx;
 
 		if (canvas.width !== w) canvas.width = w;
 		if (canvas.height !== h) canvas.height = h;
 		gl.viewport(0, 0, w, h);
-		gl.useProgram(ctx.program);
+		gl.useProgram(ctx.crumpleProgram);
 		gl.bindVertexArray(ctx.vao);
 
 		gl.activeTexture(gl.TEXTURE0);
@@ -413,11 +472,73 @@ export function renderCrumpledPaperGpu(
 		gl.clear(gl.COLOR_BUFFER_BIT);
 		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 		gl.flush();
-
-		return canvas.toDataURL('image/png');
+		return canvas;
 	} catch {
 		gpu = null;
 		gpuDisabled = true;
-		return '';
+		return null;
 	}
+}
+
+/**
+ * Render seamless cotton grain onto the shared WebGL2 canvas.
+ * Reuses the exact same WebGL2 context so paper grain stays off CPU loops.
+ */
+export function renderCottonGrainGpuCanvas(
+	size: number,
+	seed: number,
+	mode: 'light' | 'dark',
+	softGrid: Float32Array
+): HTMLCanvasElement | null {
+	try {
+		const ctx = initGpuPipeline();
+		if (!ctx) return null;
+		const { canvas, gl } = ctx;
+
+		if (!ctx.cottonProgram) {
+			const cottonProgram = createProgram(gl, VERT_SRC, COTTON_FRAG_SRC);
+			const texSoft = cottonProgram ? createNearestTexture(gl) : null;
+			if (!cottonProgram || !texSoft) return null;
+			gl.useProgram(cottonProgram);
+			gl.uniform1i(gl.getUniformLocation(cottonProgram, 'uSoft'), 0);
+			ctx.cottonProgram = cottonProgram;
+			ctx.texSoft = texSoft;
+			ctx.uCottonSeed = gl.getUniformLocation(cottonProgram, 'uSeed');
+			ctx.uCottonDark = gl.getUniformLocation(cottonProgram, 'uDark');
+		}
+
+		if (canvas.width !== size) canvas.width = size;
+		if (canvas.height !== size) canvas.height = size;
+		gl.viewport(0, 0, size, size);
+		gl.useProgram(ctx.cottonProgram);
+		gl.bindVertexArray(ctx.vao);
+
+		gl.activeTexture(gl.TEXTURE0);
+		gl.bindTexture(gl.TEXTURE_2D, ctx.texSoft);
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 16, 16, 0, gl.RED, gl.UNSIGNED_BYTE, encodeR8(softGrid));
+
+		gl.uniform1f(ctx.uCottonSeed, seed);
+		gl.uniform1f(ctx.uCottonDark, mode === 'dark' ? 1 : 0);
+
+		gl.clearColor(0, 0, 0, 0);
+		gl.clear(gl.COLOR_BUFFER_BIT);
+		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+		gl.flush();
+		return canvas;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Render a seamless crumpled paper overlay PNG on the shared WebGL2 context.
+ * Returns empty string if WebGL2 is unavailable or fails.
+ */
+export function renderCrumpledPaperGpu(
+	w: number,
+	h: number,
+	seed: number,
+	fields: GpuPaperFields
+): string {
+	return renderCrumpledPaperGpuCanvas(w, h, seed, fields)?.toDataURL('image/png') ?? '';
 }
