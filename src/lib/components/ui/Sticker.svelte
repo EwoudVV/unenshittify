@@ -3,7 +3,8 @@
 	import { getResponsiveCrumpledPaperUrl } from '#lib/paper.ts';
 	import type { Snippet } from 'svelte';
 	import { findHackClubSticker } from './hackclub-stickers.ts';
-	import Icon, { type PixelIconName } from './Icon.svelte';
+	import LazyIcon from './LazyIcon.svelte';
+	import type { PixelIconName } from './pixelarticons.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	interface Props {
@@ -113,7 +114,7 @@
 		<span class="ui-sticker-body">
 			{#if icon}
 				<span class="ui-sticker-icon" aria-hidden="true">
-					<Icon name={icon} size={16} />
+					<LazyIcon name={icon} size={16} />
 				</span>
 			{/if}
 			{#if children}

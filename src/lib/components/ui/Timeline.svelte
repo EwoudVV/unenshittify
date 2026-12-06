@@ -1,5 +1,6 @@
 <script lang="ts">
-	import Icon, { type PixelIconName } from './Icon.svelte';
+	import LazyIcon from './LazyIcon.svelte';
+	import type { PixelIconName } from './pixelarticons.ts';
 
 	export interface TimelineItem {
 		id: string;
@@ -41,7 +42,7 @@
 		<li class="ui-tl-item ui-tl-{status}" aria-current={status === 'active' ? 'step' : undefined}>
 			<div class="ui-tl-rail" aria-hidden="true">
 				<span class="ui-tl-node">
-					<Icon name={item.icon ?? defaultIcon(status)} size={14} />
+					<LazyIcon name={item.icon ?? defaultIcon(status)} size={14} />
 				</span>
 				{#if !isLast}
 					<span class="ui-tl-line"></span>

@@ -3,7 +3,10 @@
 	import { outline } from '#lib/wobble.ts';
 	import { tick } from 'svelte';
 	import type { DropdownMenuItem } from './DropdownMenu.svelte';
-	import Icon, { type PixelIconName } from './Icon.svelte';
+	import LazyIcon from './LazyIcon.svelte';
+	import SvgIcon from './SvgIcon.svelte';
+	import { ICON_CHEVRON_DOWN } from './builtin-icons.ts';
+	import type { PixelIconName } from './pixelarticons.ts';
 	import { firstEnabledIndex, lastEnabledIndex, nextEnabledIndex } from './a11y.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
@@ -209,7 +212,7 @@
 			{#if loading}
 				<span class="ui-sb-spinner" aria-hidden="true"></span>
 			{:else if icon}
-				<Icon name={icon} size={size === 'sm' ? 14 : size === 'lg' ? 18 : 16} />
+				<LazyIcon name={icon} size={size === 'sm' ? 14 : size === 'lg' ? 18 : 16} />
 			{/if}
 			<span>{label}</span>
 		</button>
@@ -233,7 +236,7 @@
 			onkeyup={wob.onkeyup}
 		>
 			<span class="ui-sb-chev" aria-hidden="true">
-				<Icon name="chevron-down" size={size === 'sm' ? 14 : 16} />
+				<SvgIcon def={ICON_CHEVRON_DOWN} size={size === 'sm' ? 14 : 16} />
 			</span>
 		</button>
 	</div>
@@ -280,7 +283,7 @@
 					>
 						<span class="ui-sb-left">
 							{#if item.icon}
-								<Icon name={item.icon} size={15} />
+								<LazyIcon name={item.icon} size={15} />
 							{/if}
 							<span>{item.label}</span>
 						</span>
@@ -306,7 +309,7 @@
 					>
 						<span class="ui-sb-left">
 							{#if item.icon}
-								<Icon name={item.icon} size={15} />
+								<LazyIcon name={item.icon} size={15} />
 							{/if}
 							<span>{item.label}</span>
 						</span>

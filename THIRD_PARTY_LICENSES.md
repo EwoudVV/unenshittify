@@ -204,10 +204,17 @@ SOFTWARE.
 
 ---
 
-## 6. Shiki (`shiki`) — MIT License
+## 6. Shiki (`shiki`), Themes & Grammars (`@shikijs/themes`, `@shikijs/langs-precompiled`)
 
-- **Source:** https://github.com/shikijs/shiki
-- **Authors:** Pine Wu, Anthony Fu (https://github.com/antfu)
+- **Core & Packaging:** https://github.com/shikijs/shiki (MIT License — Copyright (c) 2021 Pine Wu, Copyright (c) 2023 Anthony Fu)
+- **Themes Used (`src/lib/codeHighlight.ts`):**
+  - `github-light` & `github-dark-default` — `primer/github-vscode-theme` (**MIT**)
+- **Precompiled TextMate Grammars Loaded on Demand (`src/lib/codeHighlight.ts`, via `shikijs/textmate-grammars-themes`):**
+  - **MIT (`microsoft/vscode`):** `bash` (`shellscript`), `bat`, `c`, `clojure`, `cpp`, `csharp`, `css`, `dart`, `diff`, `dockerfile` (`docker`), `fsharp`, `go`, `groovy`, `html`, `ini`, `java`, `javascript`, `json`, `jsonc`, `jsx`, `julia`, `latex`, `less`, `lua`, `makefile` (`make`), `markdown`, `perl`, `php`, `powershell`, `python`, `ruby`, `rust`, `scss`, `sql`, `tsx`, `typescript`, `xml`
+  - **MIT (Upstream TextMate Grammars):** `astro` (`withastro/language-tools`), `cmake` (`twxs/vs.language.cmake`), `crystal` (`crystal-lang-tools/vscode-crystal-lang`), `dotenv` (`dotenvx/dotenv-vscode`), `elm` (`elm-tooling/elm-language-client-vscode`), `graphql` (`graphql/vscode-graphql`), `http` (`Huachao/vscode-restclient`), `mdx` (`wooorm/markdown-tm-language`), `nim` (`pragmagic/vscode-nim`), `nix` (`nix-community/vscode-nix-ide`), `proto` (`zxh0/vscode-proto3`), `r` (`posit-dev/positron`), `sass` (`TheRealSyler/vscode-sass-indented`), `scala` (`scala/vscode-scala-syntax`), `solidity` (`juanfranblanco/vscode-solidity`), `stylus` (`d4rkr00t/language-stylus`), `svelte` (`sveltejs/language-tools`), `swift` (`jtbandes/swift-tmlanguage`), `toml` (`textmate/toml.tmbundle`), `vue` (`vuejs/language-tools`), `wasm` (`wasmerio/vscode-wasm`), `yaml` (`textmate/yaml.tmbundle`), `zig` (`ziglang/vscode-zig`)
+  - **Apache License 2.0:** `elixir` (`elixir-editors/elixir-tmbundle`), `erlang` (`erlang-ls/grammar`), `kotlin` (`fwcd/vscode-kotlin`), `ocaml` (`reasonml-editor/vscode-reasonml`), `prisma` (`prisma/language-tools`)
+  - **BSD 3-Clause:** `haskell` (`octref/language-haskell`)
+  - **MPL 2.0:** `hcl`, `terraform` (`hashicorp/syntax`)
 
 ```text
 MIT License
@@ -236,10 +243,12 @@ SOFTWARE.
 
 ---
 
-## 7. KaTeX (`katex`) — MIT License
+## 7. KaTeX (`katex`) — MIT License & KaTeX Fonts — SIL Open Font License 1.1
 
-- **Source:** https://github.com/KaTeX/KaTeX
+- **Source:** https://github.com/KaTeX/KaTeX & https://github.com/KaTeX/katex-fonts
 - **Authors:** Khan Academy and contributors
+- **Code & Stylesheets (`katex` JS/CSS):** MIT License (below)
+- **Bundled Math Fonts (`node_modules/katex/dist/fonts/KaTeX_*.woff2`, `.woff`, `.ttf`):** **SIL Open Font License, Version 1.1 (`OFL-1.1`)** (derived from AMS / Computer Modern / MathJax fonts; full `OFL-1.1` terms appear in Section 4 above). Note that the font binaries are licensed under SIL OFL 1.1, **not** MIT.
 
 ```text
 The MIT License (MIT)
@@ -297,7 +306,15 @@ SOFTWARE.
 
 ---
 
-## 9. Hack Club Stickers & Cachet Slack Emojis
+## 9. DOMPurify (`dompurify`) — Apache License 2.0 / MPL 2.0
+
+- **Source:** https://github.com/cure53/DOMPurify
+- **Authors:** Mario Heiderich, Cure53, and contributors
+- **License:** Dual-licensed under the **Apache License, Version 2.0** (terms in Section 2 above) or the **Mozilla Public License, Version 2.0** (https://www.mozilla.org/en-US/MPL/2.0/).
+
+---
+
+## 10. Hack Club Stickers & Cachet Workspace Emojis
 
 - **Stickers:** Metadata & CDN references in `src/lib/components/ui/hackclub-stickers.ts` come from the official **Hack Club Stickers Catalog** (`https://stickers.hackclub.com/catalog` / `https://stickers.hackclub.com/api/stickers`), preserving each sticker's original `artist` and `event` credit.
-- **Slack Emojis:** Custom Slack workspace emojis synced into `slack_emojis` (`scripts/sync-slack-emojis.ts`, `src/lib/server/emojis.ts`) are sourced via **Cachet** (`https://cachet.dunkirk.sh/emojis` — https://github.com/TaciturnAxolotl/cachet) and served from Hack Club's Slack CDN (`emoji.slack-edge.com`).
+- **Workspace Emojis (Cachet):** Custom workspace emojis synced into `slack_emojis` (`src/lib/server/emojis.ts`, `src/hooks.server.ts`, `scripts/sync-slack-emojis.ts`) are fetched from **Cachet** (`https://cachet.dunkirk.sh/emojis` — https://github.com/TaciturnAxolotl/cachet) and served from Hack Club's CDN (`emoji.slack-edge.com`).

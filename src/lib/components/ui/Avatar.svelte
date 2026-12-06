@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Wobble from '#lib/components/Wobble.svelte';
-	import Icon, { type PixelIconName } from './Icon.svelte';
+	import LazyIcon from './LazyIcon.svelte';
+	import type { PixelIconName } from './pixelarticons.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	interface Props {
@@ -62,7 +63,7 @@
 			<img {src} alt={alt || name} onerror={() => (imgFailed = true)} />
 		{:else if icon}
 			<span class="ui-avatar-icon" aria-hidden="true">
-				<Icon name={icon} size={iconPx} />
+				<LazyIcon name={icon} size={iconPx} />
 			</span>
 		{:else}
 			<span class="ui-avatar-initials" aria-hidden="true">{initials}</span>

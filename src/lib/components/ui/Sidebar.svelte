@@ -6,7 +6,8 @@
 <script lang="ts">
 	import { getResponsiveCrumpledPaperUrl } from '#lib/paper.ts';
 	import { outline } from '#lib/wobble.ts';
-	import Icon, { type PixelIconName } from './Icon.svelte';
+	import LazyIcon from './LazyIcon.svelte';
+	import type { PixelIconName } from './pixelarticons.ts';
 	import { firstEnabledIndex, lastEnabledIndex, nextEnabledIndex } from './a11y.ts';
 	import { projectSlidingPill, trackPointerDrag } from './drag.ts';
 
@@ -520,7 +521,7 @@
 			<header class="ui-tp-brand">
 				<span class="ui-tp-brand-mark" aria-hidden="true">
 					{#if brandIcon}
-						<Icon name={brandIcon} size={15} />
+						<LazyIcon name={brandIcon} size={15} />
 					{:else if brandLogo}
 						<img class="ui-tp-brand-logo" src={brandLogo} alt="" decoding="sync" />
 					{/if}
@@ -560,7 +561,7 @@
 										>
 											<span class="ui-tp-item-left">
 												{#if item.icon}
-													<Icon name={item.icon} size={15} />
+													<LazyIcon name={item.icon} size={15} />
 												{/if}
 												<span>{item.label}</span>
 											</span>
@@ -579,7 +580,7 @@
 										>
 											<span class="ui-tp-item-left">
 												{#if item.icon}
-													<Icon name={item.icon} size={15} />
+													<LazyIcon name={item.icon} size={15} />
 												{/if}
 												<span>{item.label}</span>
 											</span>
@@ -657,7 +658,7 @@
 					{#snippet dockItemInner(item: SidebarNavItem, showName: boolean, shortLabel: string)}
 						{#if item.icon}
 							<span class="ui-tp-dock-ico">
-								<Icon name={item.icon} size={16} />
+								<LazyIcon name={item.icon} size={16} />
 							</span>
 						{:else}
 							<span class="ui-tp-dock-ico ui-tp-dock-mono">{shortLabel.slice(0, 2)}</span>
