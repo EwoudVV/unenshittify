@@ -37,6 +37,7 @@
 
 	let proseEl: HTMLDivElement | undefined = $state();
 	let cacheRevision = $state(0);
+	let warmupRetries = 0;
 	let langRevision = $state(0);
 
 	const referencedEmojis = $derived.by(() => {
@@ -99,10 +100,26 @@
 				try {
 					const res = await fetch(`/api/emojis?names=${encodeURIComponent(key)}`);
 					if (!res.ok) return;
-					const data = (await res.json()) as { emojis?: Record<string, string> };
+					const data = (await res.json()) as {
+						emojis?: Record<string, string>;
+						ready?: boolean;
+					};
 					const resolved = data.emojis ?? {};
+					const ready = data.ready !== false || Object.keys(resolved).length > 0;
 					for (const name of missing) {
-						clientEmojiCache.set(name, resolved[name] ?? null);
+						if (Object.hasOwn(resolved, name)) {
+							clientEmojiCache.set(name, resolved[name]);
+						} else if (ready) {
+							clientEmojiCache.set(name, null);
+						}
+					}
+					const retryDelays = [450, 800, 1500, 2500];
+					if (!ready && warmupRetries < retryDelays.length) {
+						const delayMs = retryDelays[warmupRetries++];
+						// Background catalog sync is still warming up on cold boot; re-check once ready.
+						setTimeout(() => {
+							cacheRevision++;
+						}, delayMs);
 					}
 				} catch {
 					// Keep unresolved names uncached so transient network errors can retry later.

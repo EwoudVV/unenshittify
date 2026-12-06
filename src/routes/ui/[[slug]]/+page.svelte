@@ -86,6 +86,9 @@
 		TREE_NODES,
 		type ComponentId
 	} from '../catalog.ts';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
 
 	const COMPONENT_ID_SET = new Set<string>(COMPONENTS.map((c) => c.id));
 
@@ -3491,7 +3494,7 @@
 						</header>
 						<div class="all-demo">
 							<div style="width:100%;text-align:left;">
-								<Markdown source={MARKDOWN_SAMPLE} />
+								<Markdown source={MARKDOWN_SAMPLE} emojis={data.markdownEmojis} />
 							</div>
 						</div>
 					</article>
@@ -4343,6 +4346,7 @@
 									<div class="demo-stack" style="width:100%;max-width:680px;text-align:left;">
 										<Markdown
 											source={mdCfg.source}
+											emojis={mdCfg.resolveEmojis ? data.markdownEmojis : undefined}
 											resolveEmojis={mdCfg.resolveEmojis}
 											breaks={mdCfg.breaks}
 											allowHtml={mdCfg.allowHtml}

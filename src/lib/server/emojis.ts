@@ -14,7 +14,7 @@ const POSITIVE_TTL_MS = 15 * 60 * 1000;
 const NEGATIVE_TTL_MS = 60 * 1000;
 const MAX_CACHE_ENTRIES = 10_000;
 const EMOJI_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000;
-const CACHET_FETCH_TIMEOUT_MS = 5_000;
+const CACHET_FETCH_TIMEOUT_MS = 15_000;
 const CACHET_INITIAL_BACKOFF_MS = 3 * 60 * 1000;
 const CACHET_MAX_BACKOFF_MS = 30 * 60 * 1000;
 
@@ -105,12 +105,13 @@ function recordCachetFailure(): void {
 
 async function fetchCachetCatalog(): Promise<NormalizedSlackEmoji[]> {
 	const res = await fetch(CACHET_EMOJIS_URL, {
+		headers: { 'accept-encoding': 'br, gzip, deflate' },
 		signal: AbortSignal.timeout(CACHET_FETCH_TIMEOUT_MS)
 	});
 	if (!res.ok) {
 		throw new Error(`Cachet fetch failed: ${res.status} ${res.statusText}`);
 	}
-	const raw = await res.json();
+	const raw = JSON.parse(await res.text()) as unknown;
 	const normalized = normalizeSlackEmojiCatalog(raw);
 	updateInMemoryCatalog(normalized);
 	return normalized;
@@ -240,6 +241,11 @@ export function stopEmojiSync(): void {
 		clearTimeout(globalForEmojis.emojiRetryTimer);
 		globalForEmojis.emojiRetryTimer = undefined;
 	}
+}
+
+/** Whether PostgreSQL `slack_emojis` or the background in-memory catalog has finished syncing. */
+export function isEmojiCatalogReady(): boolean {
+	return Boolean(globalForEmojis.slackEmojiTablePopulated || globalForEmojis.cachetCatalogCache);
 }
 
 const PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);

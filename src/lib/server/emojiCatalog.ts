@@ -59,25 +59,33 @@ export function normalizeSlackEmojiCatalog(input: unknown): NormalizedSlackEmoji
 		}
 	}
 
-	const resolveUrl = (name: string): { url: string | null; aliasOf: string | null } => {
-		const seen = new Set<string>();
-		let curName: string | null = name;
-		let directAlias: string | null = null;
-		for (let hop = 0; hop < 8 && curName; hop++) {
+	const resolveUrl = (
+		entry: { imageUrl: string | null; aliasOf: string | null },
+		name: string
+	): { url: string | null; aliasOf: string | null } => {
+		if (entry.imageUrl) {
+			return { url: entry.imageUrl, aliasOf: entry.aliasOf };
+		}
+		if (!entry.aliasOf) {
+			return { url: null, aliasOf: null };
+		}
+		const directAlias = entry.aliasOf;
+		const seen = new Set<string>([name]);
+		let curName: string | null = directAlias;
+		for (let hop = 1; hop < 8 && curName; hop++) {
 			if (seen.has(curName)) break;
 			seen.add(curName);
-			const entry = byName.get(curName);
-			if (!entry) break;
-			if (hop === 0) directAlias = entry.aliasOf;
-			if (entry.imageUrl) return { url: entry.imageUrl, aliasOf: directAlias };
-			curName = entry.aliasOf;
+			const next = byName.get(curName);
+			if (!next) break;
+			if (next.imageUrl) return { url: next.imageUrl, aliasOf: directAlias };
+			curName = next.aliasOf;
 		}
 		return { url: null, aliasOf: directAlias };
 	};
 
 	const out: NormalizedSlackEmoji[] = [];
 	for (const [name, entry] of byName.entries()) {
-		const { url, aliasOf } = resolveUrl(name);
+		const { url, aliasOf } = resolveUrl(entry, name);
 		if (!url) continue;
 		out.push({
 			name,
