@@ -1,0 +1,98 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+	bulkUpsertSlackEmojis,
+	normalizeSlackEmojiCatalog
+} from '../src/lib/server/emojiCatalog.ts';
+
+describe('slack emoji SQL catalog normalization and bulk sync', () => {
+	it('normalizes Cachet array format and resolves multi-hop aliases cleanly', () => {
+		const rows = normalizeSlackEmojiCatalog([
+			{
+				name: 'Yay',
+				alias: null,
+				imageUrl: 'https://emoji.slack-edge.com/T0/yay/abc.gif',
+				expiration: '2026-12-06T14:00:00.000Z'
+			},
+			{
+				name: 'wahoo',
+				alias: 'yay',
+				imageUrl: 'https://emoji.slack-edge.com/T0/wahoo/fallback.png',
+				expiration: null
+			},
+			{
+				name: 'broken_alias',
+				alias: 'missing_target',
+				imageUrl: 'not-a-url',
+				expiration: null
+			}
+		]);
+
+		expect(rows).toHaveLength(2);
+		expect(rows[0]).toMatchObject({
+			name: 'yay',
+			imageUrl: 'https://emoji.slack-edge.com/T0/yay/abc.gif',
+			aliasOf: null
+		});
+		expect(rows[1]).toMatchObject({
+			name: 'wahoo',
+			imageUrl: 'https://emoji.slack-edge.com/T0/wahoo/fallback.png',
+			aliasOf: 'yay'
+		});
+	});
+
+	it('normalizes Slack emoji.list map format including alias chains', () => {
+		const rows = normalizeSlackEmojiCatalog({
+			ok: true,
+			emoji: {
+				blobhaj: 'https://emoji.slack-edge.com/T0/blobhaj/b.png',
+				shark: 'alias:blobhaj',
+				heart_alias: 'alias:heart',
+				loop_a: 'alias:loop_b',
+				loop_b: 'alias:loop_a'
+			}
+		});
+
+		expect(rows).toEqual([
+			{
+				name: 'blobhaj',
+				imageUrl: 'https://emoji.slack-edge.com/T0/blobhaj/b.png',
+				aliasOf: null,
+				expiresAt: null
+			},
+			{
+				name: 'shark',
+				imageUrl: 'https://emoji.slack-edge.com/T0/blobhaj/b.png',
+				aliasOf: 'blobhaj',
+				expiresAt: null
+			}
+		]);
+	});
+
+	it('batches SQL UNNEST upserts cleanly into chunks', async () => {
+		const executeRaw = vi.fn(async () => 1);
+		const entries = [
+			{
+				name: 'a',
+				imageUrl: 'https://emoji.slack-edge.com/a.png',
+				aliasOf: null,
+				expiresAt: null
+			},
+			{
+				name: 'b',
+				imageUrl: 'https://emoji.slack-edge.com/b.png',
+				aliasOf: null,
+				expiresAt: null
+			},
+			{
+				name: 'c',
+				imageUrl: 'https://emoji.slack-edge.com/c.png',
+				aliasOf: 'a',
+				expiresAt: null
+			}
+		];
+
+		const count = await bulkUpsertSlackEmojis({ $executeRaw: executeRaw }, entries, 2);
+		expect(count).toBe(3);
+		expect(executeRaw).toHaveBeenCalledTimes(2);
+	});
+});
