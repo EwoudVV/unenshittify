@@ -149,16 +149,38 @@ export async function rollsForShips(shipIds: number[]): Promise<Map<number, numb
 	return rolls;
 }
 
+/** why a repo cant ship yet. for a missing license, also where to add one */
+export interface RepoProblem {
+	message: string;
+	addLicenseUrl?: string;
+}
+
+/**
+ * githubs new file page with the name already set to LICENSE. github shows a "choose a license
+ * template" button right next to the name, so its a few clicks
+ */
+export function addLicenseUrl(fullName: string, branch: string): string {
+	const path = branch.split('/').map(encodeURIComponent).join('/');
+	return `https://github.com/${fullName}/new/${path}?filename=LICENSE`;
+}
+
 /** checks a github repo is public with a license. other hosts get looked at in the quick check */
-export async function repoProblem(url: string): Promise<string | null> {
+export async function repoProblem(url: string): Promise<RepoProblem | null> {
 	const result = await checkRepo(url, { token: GITHUB_TOKEN ?? process.env.GITHUB_TOKEN });
 	if (!result.ok) {
-		if (result.reason === 'not_found') return 'we cant find that repo on github. is it public?';
+		if (result.reason === 'not_found') {
+			return { message: 'we cant find that repo on github. is it public?' };
+		}
 		// not on github, or github didnt answer in time: reviewers check it instead
 		return null;
 	}
-	if (!result.isPublic) return 'the repo has to be public';
-	if (!result.license) return 'add an open source license to the repo first (a LICENSE file)';
+	if (!result.isPublic) return { message: 'the repo has to be public' };
+	if (!result.license) {
+		return {
+			message: 'the repo needs an open source license first',
+			addLicenseUrl: addLicenseUrl(result.fullName, result.defaultBranch)
+		};
+	}
 	return null;
 }
 

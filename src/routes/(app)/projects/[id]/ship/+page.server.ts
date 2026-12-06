@@ -2,7 +2,12 @@ import { CDN_API_KEY, CDN_URL, HACKATIME_URL, SEASON_START } from '$app/env/priv
 import { error, fail, redirect } from '@sveltejs/kit';
 import { uploadScreenshot } from '#lib/server/cdn.ts';
 import { fetchHackatimeProjects, secondsToHours } from '#lib/server/hackatime.ts';
-import { getOwnedProject, missingForShip, repoProblem } from '#lib/server/projects.ts';
+import {
+	getOwnedProject,
+	missingForShip,
+	type RepoProblem,
+	repoProblem
+} from '#lib/server/projects.ts';
 import {
 	AlreadyWaitingError,
 	createShip,
@@ -45,6 +50,9 @@ function countFrom(lastApproved: Date | null): Date | null {
 
 export const load: PageServerLoad = async ({ locals, params }) => {
 	const { user, project } = await shippable(locals, params.id);
+	// checked as the page opens, so a missing license shows up before they fill everything in.
+	// it never throws, so it can run while hackatime loads
+	const repoCheck = project.repoUrl ? repoProblem(project.repoUrl) : Promise.resolve(null);
 	const since = countFrom(await lastApprovedShipAt(project.id));
 
 	let hackatime: { state: string; projects: { name: string; hours: number }[] } | null = null;
@@ -80,7 +88,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		hackatime,
 		needsPersonal: !(await hasPersonalInfo(user.id)),
 		shippingOpen: Boolean(cdnKey()),
-		maxScreenshots: MAX_SCREENSHOTS
+		maxScreenshots: MAX_SCREENSHOTS,
+		repo: await repoCheck
 	};
 };
 
@@ -107,15 +116,19 @@ export const actions: Actions = {
 			.filter((file): file is File => file instanceof File && file.size > 0);
 		const errors: Record<string, string> = parsed.ok ? {} : { ...parsed.errors };
 		// the repo can have changed since it was added: check its still public with a license
-		const repo = project.repoUrl
+		const repo: RepoProblem | null = project.repoUrl
 			? await repoProblem(project.repoUrl)
-			: 'add your repo to the project first';
-		if (repo) errors.repo = repo;
+			: { message: 'add your repo to the project first' };
+		if (repo) errors.repo = repo.message;
 		if (files.length === 0) errors.screenshots = 'add at least one screenshot';
 		else if (files.length > MAX_SCREENSHOTS)
 			errors.screenshots = `at most ${MAX_SCREENSHOTS} screenshots`;
 		if (!parsed.ok || Object.keys(errors).length > 0) {
-			return fail(400, { values: parsed.values, errors });
+			return fail(400, {
+				values: parsed.values,
+				errors,
+				addLicenseUrl: repo?.addLicenseUrl ?? null
+			});
 		}
 
 		// only upload once everything else is fine, so a typo doesnt leave files on the cdn

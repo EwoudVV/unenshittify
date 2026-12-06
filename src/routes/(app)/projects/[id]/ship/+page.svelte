@@ -69,6 +69,17 @@
 	{#if !data.shippingOpen}
 		<p class="note">shipping isnt open yet. we still have to set up screenshot uploads.</p>
 	{/if}
+	{#if data.repo}
+		<p class="problem first" role="alert">
+			{data.repo.message}.
+			{#if data.repo.addLicenseUrl}
+				<a href={data.repo.addLicenseUrl} target="_blank" rel="noreferrer">add one on github</a>:
+				hit "choose a license template", pick one and commit it. gpl and agpl are encouraged.
+			{:else}
+				<a href="/projects/{data.project.id}/edit">edit the project</a>
+			{/if}
+		</p>
+	{/if}
 </div>
 
 {#if data.shippingOpen}
@@ -363,7 +374,13 @@
 		<div class="part send">
 			{#if errors.repo}
 				<p class="problem" role="alert">
-					{errors.repo}. <a href="/projects/{data.project.id}/edit">edit the project</a>
+					{errors.repo}.
+					{#if form?.addLicenseUrl}
+						<a href={form.addLicenseUrl} target="_blank" rel="noreferrer">add one on github</a>,
+						then ship again. github can take a minute to notice a new license.
+					{:else}
+						<a href="/projects/{data.project.id}/edit">edit the project</a>
+					{/if}
 				</p>
 			{:else if Object.keys(errors).length > 0}
 				<p class="problem" role="alert">a few things need fixing, theyre marked above.</p>
@@ -515,6 +532,11 @@
 		justify-self: start;
 		padding: 2px 8px;
 		margin-bottom: 24px;
+	}
+
+	/* the repo problem up top, before the form */
+	.problem.first {
+		margin: 16px 0 0;
 	}
 
 	.actions {

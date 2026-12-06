@@ -11,7 +11,13 @@ const OWNER_RE = /^[a-z\d][a-z\d-]{0,38}$/i;
 const REPO_RE = /^[\w.-]{1,100}$/;
 
 export type RepoCheck =
-	| { ok: true; fullName: string; isPublic: boolean; license: string | null }
+	| {
+			ok: true;
+			fullName: string;
+			isPublic: boolean;
+			license: string | null;
+			defaultBranch: string;
+	  }
 	| { ok: false; reason: 'not_github' | 'not_found' | 'unavailable' };
 
 /** owner and repo from a github link. www., a trailing slash, .git and deeper links like /tree/main are fine */
@@ -35,6 +41,7 @@ export function parseGithubRepo(url: string): { owner: string; repo: string } | 
 const repoSchema = z.object({
 	full_name: z.string().min(1),
 	private: z.boolean(),
+	default_branch: z.string().nullish(),
 	license: z.object({ spdx_id: z.string().nullish() }).nullish()
 });
 
@@ -74,7 +81,8 @@ export async function checkRepo(
 			fullName: parsed.data.full_name,
 			isPublic: !parsed.data.private,
 			// NOASSERTION means github found a license file but couldn't tell which license it is
-			license: spdx && spdx !== 'NOASSERTION' ? spdx : null
+			license: spdx && spdx !== 'NOASSERTION' ? spdx : null,
+			defaultBranch: parsed.data.default_branch || 'main'
 		};
 	} catch (err) {
 		console.warn('github repo check failed:', err instanceof Error ? err.message : err);

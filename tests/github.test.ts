@@ -20,6 +20,7 @@ function repoBody(overrides: Record<string, unknown> = {}) {
 		full_name: 'Example/notes-app',
 		private: false,
 		visibility: 'public',
+		default_branch: 'main',
 		html_url: 'https://github.com/Example/notes-app',
 		license: {
 			key: 'mit',
@@ -101,10 +102,22 @@ describe('checkRepo', () => {
 			ok: true,
 			fullName: 'Example/notes-app',
 			isPublic: true,
-			license: 'MIT'
+			license: 'MIT',
+			defaultBranch: 'main'
 		});
 		expect(calls).toHaveLength(1);
 		expect(calls[0].url).toBe('https://api.github.com/repos/example/notes-app');
+	});
+
+	it('reads the default branch, and guesses main if github leaves it out', async () => {
+		const trunk = fakeGithub(200, repoBody({ default_branch: 'trunk' }));
+		expect(
+			await checkRepo('https://github.com/example/notes-app', { fetchFn: trunk.fetchFn })
+		).toMatchObject({ ok: true, defaultBranch: 'trunk' });
+		const none = fakeGithub(200, repoBody({ default_branch: undefined }));
+		expect(
+			await checkRepo('https://github.com/example/notes-app', { fetchFn: none.fetchFn })
+		).toMatchObject({ ok: true, defaultBranch: 'main' });
 	});
 
 	it('sends the right headers, and the token only when there is one', async () => {

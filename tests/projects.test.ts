@@ -1,9 +1,19 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('$app/env/private', () => ({ DATABASE_URL: 'postgres://test', INITIAL_STAFF_IDS: '' }));
+vi.mock('$app/env/private', () => ({
+	DATABASE_URL: 'postgres://test',
+	INITIAL_STAFF_IDS: '',
+	GITHUB_TOKEN: undefined
+}));
 vi.mock('../src/lib/server/prisma.ts', () => ({ getPrisma: () => ({}) }));
 
-import { missingForShip, parseForm, projectSchema } from '../src/lib/server/projects.ts';
+import {
+	addLicenseUrl,
+	missingForShip,
+	parseForm,
+	projectSchema,
+	repoProblem
+} from '../src/lib/server/projects.ts';
 
 function formOf(fields: Record<string, string>): FormData {
 	const form = new FormData();
@@ -68,5 +78,54 @@ describe('the project demo link', () => {
 		expect(empty.ok && empty.data.demoUrl).toBeNull();
 		const bad = parseForm(projectSchema, formOf({ name: 'x', kind: 'software', demoUrl: 'nope' }));
 		expect(!bad.ok && bad.errors.demoUrl).toBeTruthy();
+	});
+});
+
+describe('the repo check when shipping', () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	/** github answering about a public repo, with or without a license */
+	function github(license: { spdx_id: string } | null, defaultBranch = 'main') {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		return vi.spyOn(globalThis, 'fetch').mockImplementation(
+			async () =>
+				new Response(
+					JSON.stringify({
+						full_name: 'Example/notes-app',
+						private: false,
+						default_branch: defaultBranch,
+						license
+					})
+				)
+		);
+	}
+
+	it('links a repo without a license to githubs add a file page, set up for a license', async () => {
+		github(null, 'trunk');
+		expect(await repoProblem('https://github.com/example/notes-app')).toEqual({
+			message: 'the repo needs an open source license first',
+			addLicenseUrl: 'https://github.com/Example/notes-app/new/trunk?filename=LICENSE'
+		});
+	});
+
+	it('lets a licensed repo through, and only links when its the license', async () => {
+		github({ spdx_id: 'GPL-3.0' });
+		expect(await repoProblem('https://github.com/example/notes-app')).toBeNull();
+		vi.restoreAllMocks();
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('', { status: 404 }));
+		expect(await repoProblem('https://github.com/example/gone')).toEqual({
+			message: 'we cant find that repo on github. is it public?'
+		});
+	});
+
+	it('keeps slashes in a branch name as part of the path', () => {
+		expect(addLicenseUrl('Example/notes-app', 'dev/main')).toBe(
+			'https://github.com/Example/notes-app/new/dev/main?filename=LICENSE'
+		);
+		expect(addLicenseUrl('Example/notes-app', 'ünï code')).toBe(
+			'https://github.com/Example/notes-app/new/%C3%BCn%C3%AF%20code?filename=LICENSE'
+		);
 	});
 });
