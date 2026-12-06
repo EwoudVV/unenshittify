@@ -197,7 +197,8 @@ export async function syncCachetEmojisToDb(
 function scheduleBackgroundRetry(): void {
 	if (!globalForEmojis.emojiSyncStarted || globalForEmojis.emojiRetryTimer) return;
 	const backoffUntil = globalForEmojis.cachetBackoffUntil ?? Date.now() + CACHET_INITIAL_BACKOFF_MS;
-	const delayMs = Math.max(1000, backoffUntil - Date.now());
+	// +1s so the retry never wakes up a hair before the backoff ends and gets skipped
+	const delayMs = Math.max(1000, backoffUntil - Date.now() + 1000);
 	globalForEmojis.emojiRetryTimer = setTimeout(() => {
 		globalForEmojis.emojiRetryTimer = undefined;
 		runBackgroundEmojiSync();
@@ -206,17 +207,14 @@ function scheduleBackgroundRetry(): void {
 }
 
 function runBackgroundEmojiSync(): void {
-	void syncCachetEmojisToDb()
-		.then(() => {
-			if (globalForEmojis.emojiRetryTimer) {
-				clearTimeout(globalForEmojis.emojiRetryTimer);
-				globalForEmojis.emojiRetryTimer = undefined;
-			}
-		})
-		.catch((err) => {
-			console.warn('Background Cachet emoji sync failed; backing off:', err);
-			scheduleBackgroundRetry();
-		});
+	// a failed sync already scheduled a retry for when its backoff ends, so let that one run.
+	// syncing now would just return 0 during the backoff, and dropping the retry here left
+	// nothing scheduled until the next 6h tick
+	if (globalForEmojis.emojiRetryTimer) return;
+	void syncCachetEmojisToDb().catch((err) => {
+		console.warn('Background Cachet emoji sync failed; backing off:', err);
+		scheduleBackgroundRetry();
+	});
 }
 
 /** Start periodic background Cachet -> PostgreSQL emoji catalog sync on server boot. */

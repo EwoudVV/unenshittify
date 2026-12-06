@@ -35,7 +35,10 @@ vi.mock('$app/env/private', () => ({
 
 import {
 	clearSlackEmojiCache,
+	isEmojiCatalogReady,
 	lookupSlackEmojis,
+	startEmojiSync,
+	stopEmojiSync,
 	syncCachetEmojisToDb
 } from '../src/lib/server/emojis.ts';
 
@@ -207,5 +210,43 @@ describe('slack emoji SQL catalog normalization and bulk sync', () => {
 		}
 
 		expect(fetchMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps retrying when the 6h sync runs during a backoff', async () => {
+		vi.useFakeTimers();
+		try {
+			let cachetUp = false;
+			const fetchMock = vi.fn(async () =>
+				cachetUp
+					? {
+							ok: true,
+							text: async () =>
+								JSON.stringify([
+									{
+										name: 'yay',
+										alias: null,
+										imageUrl: 'https://emoji.slack-edge.com/T0/yay/abc.gif',
+										expiration: null
+									}
+								])
+						}
+					: { ok: false, status: 503, statusText: 'Service Unavailable' }
+			);
+			vi.stubGlobal('fetch', fetchMock);
+			vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+			startEmojiSync();
+			// cachet is down for 6h, so the 6h sync lands inside one of the backoffs
+			await vi.advanceTimersByTimeAsync(6 * 60 * 60 * 1000 + 1000);
+			expect(isEmojiCatalogReady()).toBe(false);
+
+			// once it is back, the next retry (at most 30 min of backoff away) has to pick it up
+			cachetUp = true;
+			await vi.advanceTimersByTimeAsync(32 * 60 * 1000);
+			expect(isEmojiCatalogReady()).toBe(true);
+		} finally {
+			stopEmojiSync();
+			vi.useRealTimers();
+		}
 	});
 });
