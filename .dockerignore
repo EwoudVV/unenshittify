@@ -1,0 +1,9 @@
+# the image installs and builds everything itself. never send local installs, builds or secrets
+node_modules
+.svelte-kit
+build
+.data
+.env
+.env.*
+.git
+.DS_Store
