@@ -1,4 +1,4 @@
-import DOMPurify from 'dompurify';
+import DOMPurify from 'isomorphic-dompurify';
 import katex from 'katex';
 import { Marked, Renderer, type RendererObject, type Tokens } from 'marked';
 import {
@@ -127,23 +127,26 @@ function sanitizeMarkdownHtml(html: string, allowHtml: boolean): string {
 	if (DOMPurify.isSupported) {
 		return DOMPurify.sanitize(html, {
 			USE_PROFILES: { html: true },
-			FORBID_TAGS: ['style', 'iframe', 'object', 'embed', 'script', 'form', 'button']
+			FORBID_TAGS: [
+				'style',
+				'iframe',
+				'object',
+				'embed',
+				'script',
+				'form',
+				'button',
+				'base',
+				'meta',
+				'link',
+				'svg',
+				'animate',
+				'math',
+				'template'
+			]
 		});
 	}
-	// SSR / DOM-less fallback: when allowHtml is false, Marked raw HTML was already escaped
-	// and links/images were checked by isSafeUrl; if allowHtml is true, strip dangerous tags/attrs.
-	if (!allowHtml) return html;
-	return html
-		.replace(/<\s*(script|style|iframe|object|embed|form|button)\b[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, '')
-		.replace(/<\s*(script|style|iframe|object|embed|form|button)\b[^>]*\/?>/gi, '')
-		.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-		.replace(
-			/\s+(href|src|xlink:href|formaction|action)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi,
-			(match, _attr: string, dq?: string, sq?: string, uq?: string) => {
-				const val = dq ?? sq ?? uq ?? '';
-				return isSafeUrl(val) ? match : '';
-			}
-		);
+	// Fail-closed if an environment lacks DOM support: never pass raw unsanitized user HTML.
+	return allowHtml ? escapeHtml(html) : html;
 }
 
 function isBoundaryWordOrSlash(ch: string | undefined): boolean {
@@ -221,6 +224,28 @@ function injectSlackEmojis(escapedText: string, emojis: Readonly<Record<string, 
 	return out + escapedText.slice(cursor);
 }
 
+function clampEmValue(_whole: string, prefix: string, numStr: string): string {
+	const n = Number.parseFloat(numStr);
+	if (!Number.isFinite(n)) return `${prefix}0em`;
+	if (n > KATEX_MAX_SIZE_EM) return `${prefix}${KATEX_MAX_SIZE_EM}em`;
+	if (n < -KATEX_MAX_SIZE_EM) return `${prefix}-${KATEX_MAX_SIZE_EM}em`;
+	return `${prefix}${numStr}em`;
+}
+
+function clampKatexSizes(katexHtml: string): string {
+	const clampInFragment = (frag: string) =>
+		frag.replace(/(["':\s(])(-?\d+(?:\.\d+)?)em\b/g, clampEmValue);
+	const annStart = katexHtml.indexOf('<annotation');
+	const annEnd = annStart === -1 ? -1 : katexHtml.indexOf('</annotation>', annStart);
+	if (annStart === -1 || annEnd === -1) return clampInFragment(katexHtml);
+	const splitEnd = annEnd + '</annotation>'.length;
+	return (
+		clampInFragment(katexHtml.slice(0, annStart)) +
+		katexHtml.slice(annStart, splitEnd) +
+		clampInFragment(katexHtml.slice(splitEnd))
+	);
+}
+
 function renderKatexCached(tex: string, displayMode: boolean): string {
 	const key = `${displayMode ? 'D' : 'I'}:${tex}`;
 	const hit = mathCache.get(key);
@@ -228,15 +253,17 @@ function renderKatexCached(tex: string, displayMode: boolean): string {
 
 	let rendered: string;
 	try {
-		const html = katex.renderToString(tex, {
-			displayMode,
-			throwOnError: false,
-			strict: 'ignore',
-			output: 'htmlAndMathml',
-			maxSize: KATEX_MAX_SIZE_EM,
-			maxExpand: KATEX_MAX_EXPAND,
-			trust: false
-		});
+		const html = clampKatexSizes(
+			katex.renderToString(tex, {
+				displayMode,
+				throwOnError: false,
+				strict: 'ignore',
+				output: 'htmlAndMathml',
+				maxSize: KATEX_MAX_SIZE_EM,
+				maxExpand: KATEX_MAX_EXPAND,
+				trust: false
+			})
+		);
 		rendered = displayMode
 			? `<div class="md-math-display">${html}</div>`
 			: `<span class="md-math-inline">${html}</span>`;
