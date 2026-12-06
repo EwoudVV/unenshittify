@@ -1,10 +1,49 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	bulkUpsertSlackEmojis,
 	normalizeSlackEmojiCatalog
 } from '../src/lib/server/emojiCatalog.ts';
 
+const mockFindMany = vi.fn(async () => []);
+const mockAggregate = vi.fn(async () => ({ _max: { updatedAt: null } }));
+const mockExecuteRaw = vi.fn(async () => 1);
+
+vi.mock('#lib/server/prisma', () => ({
+	getPrisma: () => ({
+		slackEmoji: {
+			findMany: mockFindMany,
+			aggregate: mockAggregate
+		},
+		$executeRaw: mockExecuteRaw
+	})
+}));
+
+vi.mock('../src/lib/server/prisma.ts', () => ({
+	getPrisma: () => ({
+		slackEmoji: {
+			findMany: mockFindMany,
+			aggregate: mockAggregate
+		},
+		$executeRaw: mockExecuteRaw
+	})
+}));
+
+vi.mock('$app/env/private', () => ({
+	DATABASE_URL: 'postgres://test',
+	INITIAL_STAFF_IDS: ''
+}));
+
+import { clearSlackEmojiCache, lookupSlackEmojis } from '../src/lib/server/emojis.ts';
+
 describe('slack emoji SQL catalog normalization and bulk sync', () => {
+	afterEach(() => {
+		clearSlackEmojiCache();
+		vi.restoreAllMocks();
+		mockFindMany.mockClear();
+		mockAggregate.mockClear();
+		mockExecuteRaw.mockClear();
+	});
+
 	it('normalizes Cachet array format and resolves multi-hop aliases cleanly', () => {
 		const rows = normalizeSlackEmojiCatalog([
 			{
@@ -94,5 +133,52 @@ describe('slack emoji SQL catalog normalization and bulk sync', () => {
 		const count = await bulkUpsertSlackEmojis({ $executeRaw: executeRaw }, entries, 2);
 		expect(count).toBe(3);
 		expect(executeRaw).toHaveBeenCalledTimes(2);
+	});
+
+	it('guards prototype keys and performs at most 1 single-flight Cachet catalog fetch for multiple missing emojis', async () => {
+		const fetchMock = vi.fn(async () => ({
+			ok: true,
+			json: async () => [
+				{
+					name: 'yay',
+					alias: null,
+					imageUrl: 'https://emoji.slack-edge.com/T0/yay/abc.gif',
+					expiration: null
+				},
+				{
+					name: 'blobhaj',
+					alias: null,
+					imageUrl: 'https://emoji.slack-edge.com/T0/blobhaj/b.png',
+					expiration: null
+				}
+			]
+		}));
+		vi.stubGlobal('fetch', fetchMock);
+
+		const names = [
+			'constructor',
+			'__proto__',
+			'toString',
+			'yay',
+			'blobhaj',
+			'missing1',
+			'missing2',
+			'missing3',
+			'missing4',
+			'missing5',
+			'missing6',
+			'missing7',
+			'missing8'
+		];
+
+		const resolved = await lookupSlackEmojis(names);
+
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(fetchMock).toHaveBeenCalledWith('https://cachet.dunkirk.sh/emojis', expect.any(Object));
+		expect(resolved.yay).toBe('https://emoji.slack-edge.com/T0/yay/abc.gif');
+		expect(resolved.blobhaj).toBe('https://emoji.slack-edge.com/T0/blobhaj/b.png');
+		expect(Object.hasOwn(resolved, 'constructor')).toBe(false);
+		expect(Object.hasOwn(resolved, 'toString')).toBe(false);
+		expect(Object.hasOwn(resolved, '__proto__')).toBe(false);
 	});
 });
