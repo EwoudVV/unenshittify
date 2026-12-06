@@ -1,0 +1,106 @@
+import { z } from 'zod';
+
+/**
+ * reads someone's coding time from hackatime (hackatime.hackclub.com).
+ * the stats api is public so it needs no key, but people can turn public stats off
+ */
+
+const BASE_URL = 'https://hackatime.hackclub.com';
+const TIMEOUT_MS = 10_000;
+
+export interface HackatimeProject {
+	name: string;
+	seconds: number;
+	repoUrl: string | null;
+	/** utc time like 2026-01-02T03:04:05Z */
+	firstHeartbeat: string | null;
+	lastHeartbeat: string | null;
+}
+
+export type HackatimeResult =
+	| { ok: true; projects: HackatimeProject[] }
+	| { ok: false; reason: 'not_found' | 'private' | 'unavailable' };
+
+/** hackatime sends more (languages, total_heartbeats, archived). these are the parts we use */
+const detailsSchema = z.object({
+	projects: z.array(
+		z.object({
+			name: z.string(),
+			total_seconds: z.number(),
+			repo_url: z.string().nullish(),
+			first_heartbeat: z.string().nullish(),
+			last_heartbeat: z.string().nullish()
+		})
+	)
+});
+
+/**
+ * time per project for one person. identifier can be a slack id (U...), a hack club auth id
+ * (ident!...), a hackatime username or a numeric id. never throws
+ */
+export async function fetchHackatimeProjects(
+	identifier: string,
+	opts: {
+		since?: Date;
+		until?: Date;
+		/** only these projects. an empty list finds nothing */
+		projects?: string[];
+		fetchFn?: typeof fetch;
+		baseUrl?: string;
+	} = {}
+): Promise<HackatimeResult> {
+	const { since, until, projects, fetchFn = fetch, baseUrl = BASE_URL } = opts;
+	const id = identifier.trim();
+	if (!id) return { ok: false, reason: 'not_found' };
+	const names = projects?.map((name) => name.trim()).filter(Boolean);
+	// hackatime would read an empty list as every project
+	if (names && names.length === 0) return { ok: true, projects: [] };
+
+	try {
+		const url = new URL(
+			`${baseUrl.replace(/\/+$/, '')}/api/v1/users/${encodeURIComponent(id)}/projects/details`
+		);
+		if (names) url.searchParams.set('projects', names.join(','));
+		// this endpoint counts time between start and end. its since and until only change which
+		// projects the plain /projects list shows. with no start, hackatime counts the last year
+		if (since) url.searchParams.set('start', since.toISOString());
+		if (until) url.searchParams.set('end', until.toISOString());
+
+		const res = await fetchFn(url.toString(), {
+			headers: { accept: 'application/json' },
+			signal: AbortSignal.timeout(TIMEOUT_MS)
+		});
+		if (res.status === 404) return { ok: false, reason: 'not_found' };
+		if (res.status === 403) return { ok: false, reason: 'private' };
+		if (!res.ok) {
+			console.warn('hackatime lookup failed:', res.status);
+			return { ok: false, reason: 'unavailable' };
+		}
+		const parsed = detailsSchema.safeParse(await res.json().catch(() => null));
+		if (!parsed.success) {
+			console.warn('hackatime sent unexpected json');
+			return { ok: false, reason: 'unavailable' };
+		}
+		return {
+			ok: true,
+			projects: parsed.data.projects.map((project) => ({
+				name: project.name,
+				seconds: project.total_seconds,
+				repoUrl: project.repo_url ?? null,
+				firstHeartbeat: project.first_heartbeat ?? null,
+				lastHeartbeat: project.last_heartbeat ?? null
+			}))
+		};
+	} catch (err) {
+		// offline, timed out, or a bad date in since / until
+		console.warn('hackatime lookup failed:', err instanceof Error ? err.message : err);
+		return { ok: false, reason: 'unavailable' };
+	}
+}
+
+/** hours with one decimal, always rounded down so nobody gets time they didn't log */
+export function secondsToHours(seconds: number): number {
+	if (!Number.isFinite(seconds) || seconds <= 0) return 0;
+	// count whole 6 minute blocks first, so float maths can't push it up
+	return Math.floor(seconds / 360) / 10;
+}
