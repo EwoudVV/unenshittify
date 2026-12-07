@@ -69,7 +69,7 @@
 		class:has-wobble={wob.active}
 	>
 		{#if wob.active}
-			<Wobble radius={10} jitter={wobble === 'interact' ? 1.0 : 0.75} />
+			<Wobble radius={10} jitter={wobble === 'interact' ? 1.65 : 1.5} />
 		{/if}
 		{#if prefix}
 			<span class="ui-affix">{prefix}</span>
@@ -189,9 +189,11 @@
 		--wobble-stroke: var(--ui-danger, #c62828);
 	}
 
-	.ui-input-box.has-wobble {
+	.ui-input-box.has-wobble,
+	.ui-input-box.has-wobble:focus-within:not(.is-disabled) {
 		background: transparent;
 		border-color: transparent;
+		box-shadow: none;
 	}
 
 	.ui-input-box.is-disabled {

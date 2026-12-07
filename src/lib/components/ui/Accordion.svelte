@@ -78,7 +78,7 @@
 		{@const panelId = `${baseId}-panel-${i}`}
 		<div class="ui-acc-item" class:is-open={open} class:has-wobble={open && wob.active}>
 			{#if open && wob.active}
-				<Wobble radius={10} jitter={wobble === 'interact' ? 0.9 : 0.65} />
+				<Wobble radius={10} jitter={wobble === 'interact' ? 1.6 : 1.45} />
 			{/if}
 			<button
 				bind:this={triggerEls[i]}

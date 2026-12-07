@@ -46,7 +46,7 @@
 	{...rest}
 >
 	{#if wob.active && variant !== 'ghost'}
-		<Wobble radius={10} jitter={wobble === 'interact' ? 1.0 : 0.75} />
+		<Wobble radius={10} jitter={wobble === 'interact' ? 1.7 : 1.4} />
 	{/if}
 	{#if loading}
 		<span class="ui-btn-spinner" aria-hidden="true"></span>
