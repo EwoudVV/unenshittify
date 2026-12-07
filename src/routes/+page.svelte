@@ -50,7 +50,7 @@
 		{
 			value: 'when',
 			title: 'when does it start?',
-			content: "soon. season 1 runs for 6 weeks — rsvp to hear first."
+			content: "soon. the date isn't set yet, so rsvp to hear first."
 		},
 		{
 			value: 'ai',
@@ -99,8 +99,8 @@
 	];
 
 	const sampleReceiptItems: ReceiptLine[] = [
-		{ label: 'hackatime coding', value: '14.5 hrs', note: 'ad-free youtube client' },
-		{ label: 'tier 3 multiplier', value: '10 rolls/hr' },
+		{ label: 'hackatime coding', value: '10.0 hrs', note: 'ad-free youtube client' },
+		{ label: 'tier 3 multiplier', value: '6.5 rolls/hr' },
 		{ label: 'declared ai adjustment', value: '-0.0 hrs', tone: 'deflation' }
 	];
 
@@ -225,7 +225,7 @@
 				ticketId="#UN-042"
 				items={sampleReceiptItems}
 				totalLabel="PAYOUT"
-				totalValue="145 ROLLS"
+				totalValue="65 ROLLS"
 				stamp="APPROVED"
 				stampVariant="approved"
 			/>
