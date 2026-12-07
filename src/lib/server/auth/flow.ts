@@ -71,7 +71,7 @@ export async function finishLogin(opts: {
 	try {
 		const accessToken = await exchangeCode(config, code, callbackUrl(url.origin), opts.fetchFn);
 		const info = await fetchUserInfo(config, accessToken, opts.fetchFn);
-		const user = await upsertUserFromHca(info);
+		const user = await upsertUserFromHca(info, { fetchFn: opts.fetchFn });
 		const session = await createSession(user.id);
 		setSessionCookie(cookies, session.token, session.expiresAt, secure);
 		return next;

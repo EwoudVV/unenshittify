@@ -1,5 +1,6 @@
 import { Prisma, type User } from '@prisma/client';
 import { getPrisma } from '../prisma.ts';
+import { fetchPublicSlackProfile } from '../slackProfiles.ts';
 import { isYswsEligible, splitName, type HcaUserInfo } from './hca.ts';
 
 function isSlackIdTaken(err: unknown): boolean {
@@ -11,16 +12,26 @@ function isSlackIdTaken(err: unknown): boolean {
 
 /**
  * makes or updates the users row for someone who just logged in. every login refreshes
- * their name, email, slack id and eligibility, since those can change on hack club's side
+ * their name, email, slack id, slack username/avatar and eligibility
  */
-export async function upsertUserFromHca(info: HcaUserInfo): Promise<User> {
+export async function upsertUserFromHca(
+	info: HcaUserInfo,
+	opts: { fetchFn?: typeof fetch } = {}
+): Promise<User> {
 	const prisma = getPrisma();
 	const { first, last } = splitName(info);
+	const slackId = info.slack_id || null;
+	const slackProfile = slackId
+		? await fetchPublicSlackProfile(slackId, { fetchFn: opts.fetchFn })
+		: null;
+
 	const data = {
 		email: info.email,
 		firstName: first,
 		lastName: last,
-		slackId: info.slack_id || null,
+		slackId,
+		...(slackProfile?.name ? { slackUsername: slackProfile.name } : {}),
+		...(slackProfile?.avatar ? { slackAvatarUrl: slackProfile.avatar } : {}),
 		verificationStatus: info.verification_status ?? null,
 		yswsEligible: isYswsEligible(info)
 	};
@@ -38,7 +49,14 @@ export async function upsertUserFromHca(info: HcaUserInfo): Promise<User> {
 		console.warn(
 			`slack id ${data.slackId} is already on another user; logging ${info.sub} in without it`
 		);
-		const withoutSlack = { ...data, slackId: null };
+		const withoutSlack = {
+			email: info.email,
+			firstName: first,
+			lastName: last,
+			slackId: null,
+			verificationStatus: info.verification_status ?? null,
+			yswsEligible: isYswsEligible(info)
+		};
 		return prisma.user.upsert({
 			where: { hcaId: info.sub },
 			create: { hcaId: info.sub, ...withoutSlack },

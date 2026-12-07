@@ -1,81 +1,173 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Wobble from '#lib/components/Wobble.svelte';
+	import WorkspaceSidebar from '#lib/components/WorkspaceSidebar.svelte';
+	import Badge from '#ui/Badge.svelte';
+	import Button from '#ui/Button.svelte';
+	import '#ui/tokens.css';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
-
-	const links = $derived([
-		...(data.signedIn ? [{ href: '/projects', label: 'projects' }] : []),
-		...(data.staff.review ? [{ href: '/review', label: 'review' }] : []),
-		...(data.staff.admin ? [{ href: '/admin', label: 'admin' }] : []),
-		{ href: '/account', label: data.signedIn ? 'account' : 'log in' },
-		{ href: '/docs', label: 'docs' }
-	]);
-
-	function isHere(href: string): boolean {
-		return page.url.pathname === href || page.url.pathname.startsWith(`${href}/`);
-	}
 
 	const rollsText = $derived(
 		data.rolls === null
 			? null
 			: new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(data.rolls)
 	);
+
+	// Intermediate / focused-flow pages where workspace nav stays hidden
+	const intermediateBack = $derived.by<{ href: string; label: string } | null>(() => {
+		const path = page.url.pathname;
+		if (path === '/projects/new') return { href: '/projects', label: 'back to projects' };
+		const projSub = path.match(/^\/projects\/([^/]+)\/(edit|ship)$/);
+		if (projSub) return { href: `/projects/${projSub[1]}`, label: 'back to project' };
+		if (/^\/review\/[^/]+$/.test(path)) return { href: '/review', label: 'back to review' };
+		if (/^\/admin\/projects\/[^/]+$/.test(path)) return { href: '/admin', label: 'back to admin' };
+		return null;
+	});
+
+	const showWorkspaceNav = $derived(data.signedIn && intermediateBack === null);
+
+	const sectionMeta = $derived.by(() => {
+		const path = page.url.pathname;
+		if (path === '/home' || path.startsWith('/home/')) return 'home';
+		if (path === '/projects/new') return 'new project';
+		if (path.endsWith('/ship')) return 'ship project';
+		if (path.endsWith('/edit')) return 'edit project';
+		if (path.startsWith('/projects/')) return 'project';
+		if (path === '/projects') return 'projects';
+		if (path === '/shop') return 'shop';
+		if (path === '/account') return data.signedIn ? 'account & settings' : 'log in';
+		if (path.startsWith('/review/')) return 'inspect ship';
+		if (path === '/review') return 'review queue';
+		if (path === '/admin/team') return 'team';
+		if (path === '/admin/log') return 'audit log';
+		if (path.startsWith('/admin')) return 'admin';
+		return 'app';
+	});
 </script>
 
-<!-- every logged in page is a sheet of the same roll as the docs -->
-<main class="sheet">
-	<Wobble tear={28} jitter={2} radius={6} />
+<div class="app-stage ui-theme" class:has-sidebar-gutter={showWorkspaceNav}>
+	{#if showWorkspaceNav}
+		<WorkspaceSidebar {data} />
+	{/if}
 
-	<header class="top">
-		<a class="home" href="/">
-			<svg class="arrow" viewBox="0 0 24 12" aria-hidden="true">
-				<path d="M1 6.5C8 5.5 14 7 21 6M16.5 2.5 21 6l-4.5 3.5" />
-			</svg>
-			unenshittify
-		</a>
-		<nav aria-label="the platform">
-			{#each links as link (link.href)}
-				<a href={link.href} aria-current={isHere(link.href) ? 'page' : undefined}>{link.label}</a>
-			{/each}
-		</nav>
-		{#if rollsText !== null}
-			<p class="rolls">{rollsText} {data.rolls === 1 ? 'roll' : 'rolls'}</p>
-		{/if}
-		<img class="mascot" src="/mascot.svg" width="300" height="300" alt="" />
-	</header>
+	<div class="roll-stage">
+		<!-- same 980px hanging toilet paper roll width as /docs -->
+		<main class="sheet">
+			<Wobble tear={28} jitter={2} radius={6} />
 
-	{@render children()}
-</main>
+			<header class="topbar">
+				<div class="topbar-left">
+					{#if intermediateBack}
+						<a class="home" href={intermediateBack.href}>
+							<svg class="arrow" viewBox="0 0 24 12" aria-hidden="true">
+								<path d="M1 6.5C8 5.5 14 7 21 6M16.5 2.5 21 6l-4.5 3.5" />
+							</svg>
+							{intermediateBack.label}
+						</a>
+					{:else}
+						<a class="home" href="/">
+							<svg class="arrow" viewBox="0 0 24 12" aria-hidden="true">
+								<path d="M1 6.5C8 5.5 14 7 21 6M16.5 2.5 21 6l-4.5 3.5" />
+							</svg>
+							unenshittify
+						</a>
+					{/if}
+					<span class="crumb-sep" aria-hidden="true">/</span>
+					<span class="crumb-here">{sectionMeta}</span>
+				</div>
 
-<footer>
-	<p>mascot by httperry. fonts: pirkkala by otto ojala, pixellari by zacchary dempsey-plante.</p>
-	<p>no trackers, no popups, and no cookies unless you log in.</p>
-</footer>
+				<div class="topbar-right">
+					{#if rollsText !== null}
+						<Badge variant="accent" size="md">
+							{rollsText}
+							{data.rolls === 1 ? 'roll' : 'rolls'}
+						</Badge>
+					{/if}
+					{#if showWorkspaceNav}
+						<div class="desktop-cta">
+							<Button
+								onclick={() => void goto('/projects/new')}
+								variant="primary"
+								size="sm"
+								wobble="interact"
+							>
+								+ new project
+							</Button>
+						</div>
+					{/if}
+					<img class="mascot" src="/mascot.svg" width="300" height="300" alt="" />
+				</div>
+			</header>
+
+			{#if showWorkspaceNav}
+				<WorkspaceSidebar {data} showDock={false} showCompactBar={true} />
+			{/if}
+
+			<hr class="perf" />
+
+			<div class="roll-main">
+				{@render children()}
+			</div>
+		</main>
+	</div>
+
+	<footer>
+		<p>mascot by httperry. fonts: pirkkala by otto ojala, pixellari by zacchary dempsey-plante.</p>
+		<p>no trackers, no popups, and no cookies unless you log in.</p>
+	</footer>
+</div>
 
 <style>
+	.app-stage {
+		position: relative;
+		width: 100%;
+		box-sizing: border-box;
+	}
+
+	.roll-stage {
+		position: relative;
+		width: min(980px, 100% - 24px);
+		margin: -16px auto 0;
+	}
+
+	/* Keep the exact /docs roll width: min(980px, 100% - 24px) */
 	.sheet {
 		position: relative;
+		z-index: 2;
 		isolation: isolate;
 		--fill: var(--color-paper);
 		--line: 4px;
 		--pad: 20px;
-		width: min(640px, 100% - 32px);
-		margin: -16px auto 0;
-		padding: 16px 0 32px;
+		width: 100%;
+		padding: 16px 0 44px;
 	}
 
-	/* the top of the roll: home, the nav, your rolls, and the mascot on the right */
-	.top {
+	.topbar {
 		position: relative;
 		display: flex;
 		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 8px 20px;
-		/* room for the mascot on the right */
-		padding: 32px 124px 0 var(--pad);
-		min-height: 112px;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px 16px;
+		padding: 18px var(--pad) 14px;
+	}
+
+	.topbar-left {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+	}
+
+	.topbar-right {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px;
 	}
 
 	.home {
@@ -110,68 +202,86 @@
 		vector-effect: non-scaling-stroke;
 	}
 
-	nav {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px 16px;
+	.crumb-sep {
+		color: var(--color-eyes);
+		opacity: 0.6;
 	}
 
-	nav a {
+	.crumb-here {
 		font-family: var(--font-heading);
-		text-decoration: none;
-	}
-
-	nav a[aria-current='page'] {
-		text-decoration: underline 2px;
-		text-underline-offset: 3px;
-	}
-
-	.rolls {
-		font-family: var(--font-heading);
-		background: var(--color-blush);
-		padding: 0 6px;
+		color: var(--color-eyes);
+		font-size: 0.95rem;
 	}
 
 	.mascot {
-		position: absolute;
-		top: 24px;
-		right: 12px;
-		width: 96px;
+		width: 68px;
 		height: auto;
+		flex: none;
 		rotate: 6deg;
 	}
 
-	/* what pages use inside the sheet */
-
-	.sheet :global(.part) {
-		padding: 24px var(--pad) 40px;
+	.perf {
+		height: 10px;
+		border: 0;
+		margin: 0 6px;
+		background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='10'><g fill='%23f1e6dc'><rect x='8' y='1' width='26' height='8' rx='4'/><rect x='48' y='0' width='24' height='9' rx='4.5'/><rect x='86' y='1.5' width='27' height='7.5' rx='3.75'/></g></svg>")
+			center / 120px 10px;
+		background-repeat: round no-repeat;
 	}
 
-	/* the torn bottom of the sheet needs room */
+	@media (max-width: 639px) {
+		.desktop-cta {
+			display: none;
+		}
+	}
+
+	@media (min-width: 1080px) {
+		.app-stage.has-sidebar-gutter {
+			padding-left: 72px;
+			padding-right: 16px;
+		}
+	}
+
+	@media (min-width: 1460px) {
+		.app-stage.has-sidebar-gutter {
+			padding-left: 0;
+			padding-right: 0;
+		}
+	}
+
+	.roll-main {
+		min-width: 0;
+	}
+
+	/* Inner page sections (.part) used across (app) routes */
+	.sheet :global(.part) {
+		padding: 24px var(--pad) 36px;
+	}
+
 	.sheet :global(.part:last-child) {
-		padding-bottom: 56px;
+		padding-bottom: 48px;
 	}
 
 	.sheet :global(h1) {
-		font-size: 3rem;
+		font-size: 2.75rem;
 		line-height: 1;
 	}
 
 	.sheet :global(.lede) {
-		margin-top: 16px;
+		margin-top: 14px;
 	}
 
-	/* the perforation between two squares, drawn like the pills on the mascot */
 	.sheet :global(hr.perf) {
 		height: 10px;
 		border: 0;
+		margin: 0 6px;
 		background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='10'><g fill='%23f1e6dc'><rect x='8' y='1' width='26' height='8' rx='4'/><rect x='48' y='0' width='24' height='9' rx='4.5'/><rect x='86' y='1.5' width='27' height='7.5' rx='3.75'/></g></svg>")
 			center / 120px 10px;
 		background-repeat: round no-repeat;
 	}
 
 	footer {
-		padding: 40px 16px 64px;
+		padding: 36px 16px 64px;
 		text-align: center;
 	}
 
@@ -191,39 +301,33 @@
 
 	@media (min-width: 640px) {
 		.sheet {
-			--pad: 48px;
-		}
-
-		.top {
-			padding-right: 200px;
-			min-height: 128px;
+			--pad: 38px;
+			padding-bottom: 56px;
 		}
 
 		.mascot {
-			top: 40px;
-			right: 40px;
-			width: 140px;
+			width: 84px;
 		}
 
 		.sheet :global(h1) {
-			font-size: 4rem;
+			font-size: 3.5rem;
 		}
 
 		.sheet :global(.lede) {
-			font-size: 1.5rem;
+			font-size: 1.35rem;
 		}
 	}
 
-	@media (min-width: 1040px) {
-		/* room to spare: the mascot hangs off the edge of the sheet, like on the landing page */
-		.top {
-			padding-right: var(--pad);
+	@media (min-width: 1360px) {
+		.mascot {
+			position: absolute;
+			top: 14px;
+			right: -88px;
+			width: 150px;
 		}
 
-		.mascot {
-			top: 64px;
-			right: -128px;
-			width: 216px;
+		.topbar-right {
+			padding-right: 52px;
 		}
 	}
 </style>

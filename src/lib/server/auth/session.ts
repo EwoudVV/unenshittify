@@ -16,6 +16,7 @@ export interface SessionUser {
 	email: string;
 	slackId: string | null;
 	slackUsername: string | null;
+	slackAvatarUrl: string | null;
 	verificationStatus: string | null;
 	yswsEligible: boolean;
 }
@@ -28,6 +29,7 @@ export function toSessionUser(user: User): SessionUser {
 		email: user.email,
 		slackId: user.slackId,
 		slackUsername: user.slackUsername,
+		slackAvatarUrl: user.slackAvatarUrl,
 		verificationStatus: user.verificationStatus,
 		yswsEligible: user.yswsEligible
 	};

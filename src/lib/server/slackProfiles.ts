@@ -95,3 +95,50 @@ export async function slackProfiles(
 	}
 	return found;
 }
+
+interface CachetUser {
+	displayName?: string;
+	realName?: string;
+	imageUrl?: string;
+}
+
+/**
+ * Resolves a Slack user's display name and avatar via Slack API (when SLACK_BOT_TOKEN is set)
+ * or Hack Club's public Cachet directory (`cachet.dunkirk.sh/users/<id>`). Never throws.
+ */
+export async function fetchPublicSlackProfile(
+	slackId: string,
+	opts: { token?: string; fetchFn?: typeof fetch; now?: number } = {}
+): Promise<SlackProfile | null> {
+	if (!SLACK_ID.test(slackId)) return null;
+
+	const viaSlack = await slackProfiles([slackId], opts);
+	const fromSlack = viaSlack.get(slackId);
+	if (fromSlack) return fromSlack;
+
+	const now = opts.now ?? Date.now();
+	const hit = cache().get(slackId);
+	if (hit && now - hit.at < (hit.profile ? HOUR : RETRY_AFTER)) {
+		return hit.profile;
+	}
+
+	const fetchFn = opts.fetchFn ?? fetch;
+	try {
+		const res = await fetchFn(`https://cachet.dunkirk.sh/users/${encodeURIComponent(slackId)}`, {
+			headers: { accept: 'application/json' },
+			signal: AbortSignal.timeout(4000)
+		});
+		if (!res.ok) {
+			cache().set(slackId, { at: now, profile: null });
+			return null;
+		}
+		const data = (await res.json().catch(() => null)) as CachetUser | null;
+		const name = (data?.displayName || data?.realName || '').trim();
+		const avatar = data?.imageUrl || null;
+		const profile = name || avatar ? { name, avatar } : null;
+		cache().set(slackId, { at: now, profile });
+		return profile;
+	} catch {
+		return null;
+	}
+}

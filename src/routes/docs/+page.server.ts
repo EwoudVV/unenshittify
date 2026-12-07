@@ -1,4 +1,5 @@
 import { marked } from 'marked';
+import { loadWorkspaceShell } from '#lib/server/workspaceShell.ts';
 import source from './docs.md?raw';
 import type { PageServerLoad } from './$types';
 
@@ -43,12 +44,14 @@ const sections = parsedSections.map(({ body, ...section }) => ({
 	html: render(body)
 }));
 
-export const load: PageServerLoad = ({ locals, setHeaders }) => {
+export const load: PageServerLoad = async ({ locals, setHeaders }) => {
 	if (locals.user) {
 		setHeaders({ 'cache-control': 'private, no-store' });
 	}
+	const shell = await loadWorkspaceShell(locals);
 	return {
-		signedIn: Boolean(locals.user),
+		signedIn: shell.signedIn,
+		shell,
 		intro,
 		sections
 	};

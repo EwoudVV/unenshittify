@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import Wobble from '#lib/components/Wobble.svelte';
+	import WorkspaceSidebar from '#lib/components/WorkspaceSidebar.svelte';
 	import Badge from '#ui/Badge.svelte';
 	import Button from '#ui/Button.svelte';
 	import Card from '#ui/Card.svelte';
@@ -80,7 +81,9 @@
 			if (id && sectionIds.has(id)) {
 				activeTab = id;
 				if (scroll && panelEl) {
-					requestAnimationFrame(() => panelEl?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+					requestAnimationFrame(() =>
+						panelEl?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+					);
 				}
 			}
 		};
@@ -118,117 +121,122 @@
 </svelte:head>
 
 <!-- the docs are on the same hanging toilet paper sheet, with a sticky section sidebar -->
-<main class="sheet ui-theme">
-	<Wobble tear={28} jitter={2} radius={6} />
+{#if data.signedIn}
+	<WorkspaceSidebar data={data.shell} />
+{/if}
+<div class="docs-stage" class:has-sidebar-gutter={data.signedIn}>
+	<main class="sheet ui-theme">
+		<Wobble tear={28} jitter={2} radius={6} />
 
-	<div class="topbar">
-		<a class="home" href="/">
-			<svg class="arrow" viewBox="0 0 24 12" aria-hidden="true">
-				<path d="M1 6.5C8 5.5 14 7 21 6M16.5 2.5 21 6l-4.5 3.5" />
-			</svg>
-			unenshittify
-		</a>
-		<nav class="topnav" aria-label="site navigation">
-			{#if data.signedIn}
-				<a href="/projects">projects</a>
-			{/if}
-			<a href="/#in">rsvp</a>
-			<a class="nav-pill" href="/account">{data.signedIn ? 'account' : 'log in'}</a>
-		</nav>
-	</div>
-
-	<header class="docs-head">
-		<div class="head-copy">
-			<div class="title-row">
-				<h1>docs</h1>
-				<Badge size="sm" variant="accent">{data.sections.length} sections</Badge>
-			</div>
-			<div class="intro" bind:this={introEl}>{@html data.intro}</div>
+		<div class="topbar">
+			<a class="home" href="/">
+				<svg class="arrow" viewBox="0 0 24 12" aria-hidden="true">
+					<path d="M1 6.5C8 5.5 14 7 21 6M16.5 2.5 21 6l-4.5 3.5" />
+				</svg>
+				unenshittify
+			</a>
+			<nav class="topnav" aria-label="site navigation">
+				{#if data.signedIn}
+					<a href="/projects">projects</a>
+				{/if}
+				<a href="/#in">rsvp</a>
+				<a class="nav-pill" href="/account">{data.signedIn ? 'account' : 'log in'}</a>
+			</nav>
 		</div>
-		<img
-			class="mascot"
-			src="/mascot.svg"
-			width="300"
-			height="300"
-			alt="a toilet paper roll with a cute face"
-		/>
-	</header>
 
-	<hr class="perf" />
-
-	<div class="docs-body">
-		<aside class="docs-sidebar" aria-label="sections">
-			<p class="sidebar-label">on this roll</p>
-			<Tabs
-				orientation={isDesktop ? 'vertical' : 'horizontal'}
-				size="md"
-				fullWidth={isDesktop}
-				wobble="always"
-				bind:value={activeTab}
-				items={tabItems}
-				label="documentation sections"
+		<header class="docs-head">
+			<div class="head-copy">
+				<div class="title-row">
+					<h1>docs</h1>
+					<Badge size="sm" variant="accent">{data.sections.length} sections</Badge>
+				</div>
+				<div class="intro" bind:this={introEl}>{@html data.intro}</div>
+			</div>
+			<img
+				class="mascot"
+				src="/mascot.svg"
+				width="300"
+				height="300"
+				alt="a toilet paper roll with a cute face"
 			/>
-			<p class="sidebar-help">
-				stuck? ask in
-				<a href="https://hackclub.slack.com/archives/C0CP0037TEX">#unenshittify-help</a>.
-			</p>
-		</aside>
+		</header>
 
-		{#if activeSection}
-			<section class="docs-panel" id={activeSection.id} bind:this={panelEl}>
-				<Card paper={true} seed={101 + activeSection.num * 97} padding="lg" wobble="always">
-					<div class="sec-head">
-						<div class="sec-title">
-							<span class="num"><Wobble radius={99} />{activeSection.num}</span>
-							<h2>{activeSection.title.toLowerCase()}</h2>
+		<hr class="perf" />
+
+		<div class="docs-body">
+			<aside class="docs-sidebar" aria-label="sections">
+				<p class="sidebar-label">on this roll</p>
+				<Tabs
+					orientation={isDesktop ? 'vertical' : 'horizontal'}
+					size="md"
+					fullWidth={isDesktop}
+					wobble="always"
+					bind:value={activeTab}
+					items={tabItems}
+					label="documentation sections"
+				/>
+				<p class="sidebar-help">
+					stuck? ask in
+					<a href="https://hackclub.slack.com/archives/C0CP0037TEX">#unenshittify-help</a>.
+				</p>
+			</aside>
+
+			{#if activeSection}
+				<section class="docs-panel" id={activeSection.id} bind:this={panelEl}>
+					<Card paper={true} seed={101 + activeSection.num * 97} padding="lg" wobble="always">
+						<div class="sec-head">
+							<div class="sec-title">
+								<span class="num"><Wobble radius={99} />{activeSection.num}</span>
+								<h2>{activeSection.title.toLowerCase()}</h2>
+							</div>
+							<Badge size="sm">{activeSection.num} / {data.sections.length}</Badge>
 						</div>
-						<Badge size="sm">{activeSection.num} / {data.sections.length}</Badge>
-					</div>
 
-					<div class="prose" bind:this={proseEl}>{@html activeSection.html}</div>
+						<div class="prose" bind:this={proseEl}>{@html activeSection.html}</div>
 
-					<hr class="perf inner-perf" />
+						<hr class="perf inner-perf" />
 
-					<nav class="pager" aria-label="section pagination">
-						<div class="pager-slot">
-							{#if prevSection}
-								<Button
-									variant="outline"
-									size="md"
-									wobble="interact"
-									onclick={() => selectSection(prevSection.id)}
-								>
-									← {prevSection.num}. {prevSection.title.toLowerCase()}
-								</Button>
-							{/if}
-						</div>
-						<div class="pager-slot pager-right">
-							{#if nextSection}
-								<Button
-									variant="primary"
-									size="md"
-									wobble="interact"
-									onclick={() => selectSection(nextSection.id)}
-								>
-									{nextSection.num}. {nextSection.title.toLowerCase()} →
-								</Button>
-							{:else}
-								<Button
-									variant="primary"
-									size="md"
-									wobble="interact"
-									onclick={() => void goto('/#in')}
-								>
-									rsvp / get started →
-								</Button>
-							{/if}
-						</div>
-					</nav>
-				</Card>
-			</section>
-		{/if}
-	</div>
-</main>
+						<nav class="pager" aria-label="section pagination">
+							<div class="pager-slot">
+								{#if prevSection}
+									<Button
+										variant="outline"
+										size="md"
+										wobble="interact"
+										onclick={() => selectSection(prevSection.id)}
+									>
+										← {prevSection.num}. {prevSection.title.toLowerCase()}
+									</Button>
+								{/if}
+							</div>
+							<div class="pager-slot pager-right">
+								{#if nextSection}
+									<Button
+										variant="primary"
+										size="md"
+										wobble="interact"
+										onclick={() => selectSection(nextSection.id)}
+									>
+										{nextSection.num}. {nextSection.title.toLowerCase()} →
+									</Button>
+								{:else}
+									<Button
+										variant="primary"
+										size="md"
+										wobble="interact"
+										onclick={() => void goto('/#in')}
+									>
+										rsvp / get started →
+									</Button>
+								{/if}
+							</div>
+						</nav>
+					</Card>
+				</section>
+			{/if}
+		</div>
+	</main>
+</div>
 
 <footer>
 	<p><a href="/">back to home</a></p>
@@ -579,6 +587,21 @@
 		.docs-sidebar {
 			position: sticky;
 			top: 20px;
+		}
+	}
+
+	@media (min-width: 1080px) {
+		.docs-stage.has-sidebar-gutter {
+			padding-left: 72px;
+			padding-right: 16px;
+			box-sizing: border-box;
+		}
+	}
+
+	@media (min-width: 1460px) {
+		.docs-stage.has-sidebar-gutter {
+			padding-left: 0;
+			padding-right: 0;
 		}
 	}
 

@@ -149,6 +149,7 @@ model User {
   lastName           String    @map("last_name")
   slackId            String?   @unique @map("slack_id")
   slackUsername      String?   @map("slack_username")
+  slackAvatarUrl     String?   @map("slack_avatar_url")
   githubUsername     String?   @map("github_username")
   verificationStatus String?   @map("verification_status")
   yswsEligible       Boolean   @default(false) @map("ysws_eligible")
