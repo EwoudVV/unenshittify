@@ -2,9 +2,16 @@
 	import { page } from '$app/state';
 	import RsvpForm from '#lib/components/RsvpForm.svelte';
 	import Wobble from '#lib/components/Wobble.svelte';
+	import Accordion, { type AccordionItem } from '#ui/Accordion.svelte';
+	import Badge from '#ui/Badge.svelte';
+	import Card from '#ui/Card.svelte';
+	import Receipt, { type ReceiptLine } from '#ui/Receipt.svelte';
+	import Sticker from '#ui/Sticker.svelte';
+	import Timeline, { type TimelineItem } from '#ui/Timeline.svelte';
+	import '#ui/tokens.css';
 	import type { PageProps } from './$types';
 
-	let { form }: PageProps = $props();
+	let { data, form }: PageProps = $props();
 
 	const description =
 		'build an open source version of something that got worse on purpose. a hack club ysws.';
@@ -14,23 +21,87 @@
 		{
 			name: 'youtube',
 			when: 'oct 2023',
+			tag: 'software',
 			was: 'watch with an ad blocker',
 			now: 'allow ads or pay for premium'
 		},
-		{ name: 'snapchat', when: 'sep 2025', was: 'unlimited memories', now: '5gb free, then pay' },
-		{ name: 'hp printers', when: '2023', was: 'any ink cartridge', now: 'hp ink only' }
+		{
+			name: 'snapchat',
+			when: 'sep 2025',
+			tag: 'mobile / cloud',
+			was: 'unlimited memories',
+			now: '5gb free, then pay'
+		},
+		{
+			name: 'hp printers',
+			when: '2023',
+			tag: 'hardware / firmware',
+			was: 'any ink cartridge',
+			now: 'hp ink only'
+		}
 	];
 
-	// from duck's docs
-	const faq = [
-		{ q: 'who can join?', a: 'anyone aged 13 to 18.' },
-		{ q: 'when does it start?', a: "soon. the date isn't set yet, so rsvp to hear first." },
+	const faqItems: AccordionItem[] = [
 		{
-			q: 'can i use ai?',
-			a: 'for code, yes, as long as you say so. it counts for a third of your time. not for hardware design.'
+			value: 'who',
+			title: 'who can join?',
+			content: 'anyone aged 13 to 18 (verified through hack club auth).'
 		},
-		{ q: 'can i work with friends?', a: 'no, every project is solo.' },
-		{ q: 'can i keep working on an old project?', a: 'yes, but only hours after launch count.' }
+		{
+			value: 'when',
+			title: 'when does it start?',
+			content: "soon. season 1 runs for 6 weeks — rsvp to hear first."
+		},
+		{
+			value: 'ai',
+			title: 'can i use ai?',
+			content:
+				'for code, yes, as long as you say so. it counts for a third of your time. not for hardware design.'
+		},
+		{
+			value: 'solo',
+			title: 'can i work with friends?',
+			content: 'no, every project is solo.'
+		},
+		{
+			value: 'old',
+			title: 'can i keep working on an old project?',
+			content: 'yes, but only hours after launch count.'
+		}
+	];
+
+	let openFaq = $state<string>('who');
+
+	const howTimeline: TimelineItem[] = [
+		{
+			id: 'pick',
+			title: '1 · pick something made worse on purpose',
+			description: 'an app, a website, a gadget, or custom firmware.',
+			status: 'done',
+			icon: 'search'
+		},
+		{
+			id: 'build',
+			title: '2 · build an open source version',
+			description:
+				'people could actually switch to it. hackatime tracks your coding hours, and hardware gets a journal.',
+			status: 'active',
+			icon: 'code'
+		},
+		{
+			id: 'ship',
+			title: '3 · ship it and turn hours into rolls',
+			description:
+				'after a review, your hours turn into rolls, and rolls turn into parts and prizes.',
+			status: 'pending',
+			icon: 'gift'
+		}
+	];
+
+	const sampleReceiptItems: ReceiptLine[] = [
+		{ label: 'hackatime coding', value: '14.5 hrs', note: 'ad-free youtube client' },
+		{ label: 'tier 3 multiplier', value: '10 rolls/hr' },
+		{ label: 'declared ai adjustment', value: '-0.0 hrs', tone: 'deflation' }
 	];
 
 	// slightly different pen strokes, so they look hand-drawn
@@ -48,10 +119,10 @@
 </svelte:head>
 
 <!-- the whole page is one sheet of toilet paper, hanging down from the top of the screen -->
-<main class="sheet">
+<main class="sheet ui-theme">
 	<Wobble tear={28} jitter={2} radius={6} />
 
-	<section class="hero">
+	<div class="topbar">
 		<a class="flag" href="https://hackclub.com/">
 			<img
 				src="https://assets.hackclub.com/flag-orpheus-top.svg"
@@ -60,41 +131,69 @@
 				alt="hack club"
 			/>
 		</a>
-		<img
-			class="mascot"
-			src="/mascot.svg"
-			width="300"
-			height="300"
-			alt="a toilet paper roll with a cute face"
-		/>
+		<nav class="topnav" aria-label="site navigation">
+			<a href="/projects">projects</a>
+			<a href="/docs">docs</a>
+			<a class="nav-pill" href="/account">{data.signedIn ? 'account' : 'log in'}</a>
+		</nav>
+	</div>
 
-		<h1>unenshittify</h1>
-		<p class="kicker">a hack club ysws</p>
+	<section class="hero">
+		<div class="hero-head">
+			<div>
+				<h1>unenshittify</h1>
+				<p class="kicker">a hack club ysws</p>
+			</div>
+			<img
+				class="mascot"
+				src="/mascot.svg"
+				width="300"
+				height="300"
+				alt="a toilet paper roll with a cute face"
+			/>
+		</div>
+
 		<p class="lede">
+			ever felt like the internet
+			<span class="lede-line"><mark class="hl">isn't the same</mark> as it used to be?</span>
+		</p>
+		<p class="sublede">
 			apps and gadgets keep getting worse on purpose. build an open source version that doesn't, and
 			get rolls for every hour you put in.
 		</p>
-		<RsvpForm where="top" answer={form} />
+		<RsvpForm
+			where="top"
+			answer={form}
+			user={data.user}
+			alreadyRsvped={data.alreadyRsvped}
+			hcaEnabled={data.hcaEnabled}
+			hcaUrl={data.hcaUrl}
+		/>
 	</section>
 
-	<hr />
+	<hr class="perf" />
 
-	<section>
-		<h2>made worse on purpose</h2>
-		<ul class="worse">
+	<section class="sec">
+		<div class="sec-head-row">
+			<h2>made worse on purpose</h2>
+			<Sticker tilt={-4} variant="accent" wobble="interact">real examples</Sticker>
+		</div>
+
+		<div class="worse-grid">
 			{#each worse as thing, i (thing.name)}
-				<li>
-					<h3>{thing.name} <span class="when">{thing.when}</span></h3>
-					<p>
+				<Card layered paper={true} seed={101 + i * 137} padding="md" wobble="always">
+					<div class="worse-top">
+						<h3>{thing.name}</h3>
+						<div class="worse-tags">
+							<Badge size="sm">{thing.when}</Badge>
+							<Badge size="sm" variant="accent">{thing.tag}</Badge>
+						</div>
+					</div>
+					<p class="worse-diff">
 						<s>
 							<span class="sr-only">used to be:</span>
 							{thing.was}
-							<svg
-								class="strike"
-								viewBox="0 0 100 10"
-								preserveAspectRatio="none"
-								aria-hidden="true"
-							>
+							<svg class="strike" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
 								<path d={strikes[i % strikes.length]} />
 							</svg>
 						</s>
@@ -106,61 +205,67 @@
 							{thing.now}
 						</span>
 					</p>
-				</li>
+				</Card>
 			{/each}
-		</ul>
-		<p>
+		</div>
+		<p class="more">
 			you probably use something like this every day. pick one and build the version that doesn't.
 		</p>
 	</section>
 
-	<hr />
+	<hr class="perf" />
 
-	<section>
+	<section class="sec">
 		<h2>how it works</h2>
-		<ol class="steps">
-			<li>
-				<span class="num"><Wobble radius={99} />1</span>
-				<p>pick something that got worse on purpose: an app, a website, a gadget.</p>
-			</li>
-			<li>
-				<span class="num"><Wobble radius={99} />2</span>
-				<p>
-					build an open source version people could actually switch to. hackatime tracks your coding
-					hours, and hardware gets a journal.
-				</p>
-			</li>
-			<li>
-				<span class="num"><Wobble radius={99} />3</span>
-				<p>
-					ship it. after a review, your hours turn into rolls, and rolls turn into parts and prizes.
-				</p>
-			</li>
-		</ol>
+		<div class="how-split">
+			<Timeline items={howTimeline} label="how it works" />
+			<Receipt
+				title="ROLL LEDGER SLIP"
+				subtitle="example approved ship"
+				ticketId="#UN-042"
+				items={sampleReceiptItems}
+				totalLabel="PAYOUT"
+				totalValue="145 ROLLS"
+				stamp="APPROVED"
+				stampVariant="approved"
+			/>
+		</div>
 		<p class="more">the full rules are in <a href="/docs">the docs</a>.</p>
 	</section>
 
-	<hr />
+	<hr class="perf" />
 
-	<section>
-		<h2>faq</h2>
-		<dl class="faq">
-			{#each faq as { q, a } (q)}
-				<div>
-					<dt>{q}</dt>
-					<dd>{a}</dd>
-				</div>
-			{/each}
-		</dl>
-		<p class="more">more answers in <a href="/docs#faq">the docs</a>.</p>
+	<section class="sec">
+		<div class="sec-head-row">
+			<h2>faq</h2>
+			<a href="/docs#faq">more in the docs →</a>
+		</div>
+		<Accordion items={faqItems} bind:value={openFaq} wobble="always" />
 	</section>
 
-	<hr />
+	<hr class="perf" />
 
-	<section id="in">
-		<h2>in?</h2>
-		<p>rsvp to hear when it starts.</p>
-		<RsvpForm where="bottom" answer={form} />
+	<section id="in" class="sec bottom">
+		<Card
+			variant="default"
+			torn
+			tornEdges={['top', 'bottom']}
+			tornIntensity={18}
+			seed={505}
+			paper
+			padding="lg"
+		>
+			<h2>in?</h2>
+			<p class="in-copy">rsvp to hear when it starts.</p>
+			<RsvpForm
+				where="bottom"
+				answer={form}
+				user={data.user}
+				alreadyRsvped={data.alreadyRsvped}
+				hcaEnabled={data.hcaEnabled}
+				hcaUrl={data.hcaUrl}
+			/>
+		</Card>
 	</section>
 </main>
 
@@ -176,43 +281,23 @@
 		isolation: isolate;
 		--fill: var(--color-paper);
 		--line: 4px;
-		--pad: 20px;
-		width: min(640px, 100% - 32px);
+		--pad: 22px;
+		width: min(740px, 100% - 24px);
 		/* starts above the screen, so it looks like it hangs off the roll */
 		margin: -16px auto 0;
-		padding: 16px 0 32px;
+		padding: 16px 0 40px;
 	}
 
-	section {
-		padding: 40px var(--pad);
-	}
-
-	/* the perforation between two squares, drawn like the pills on the mascot */
-	hr {
-		height: 10px;
-		border: 0;
-		background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='10'><g fill='%23f1e6dc'><rect x='8' y='1' width='26' height='8' rx='4'/><rect x='48' y='0' width='24' height='9' rx='4.5'/><rect x='86' y='1.5' width='27' height='7.5' rx='3.75'/></g></svg>")
-			center / 120px 10px;
-		background-repeat: round no-repeat;
-	}
-
-	h2 {
-		font-size: 2rem;
-		line-height: 1.25;
-		margin-bottom: 24px;
-	}
-
-	/* hero */
-
-	.hero {
-		position: relative;
-		padding-top: 152px;
+	.topbar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 8px var(--pad) 8px;
 	}
 
 	.flag {
-		position: absolute;
-		top: 16px;
-		left: var(--pad);
 		transform-origin: top left;
 		transition: rotate 0.2s;
 	}
@@ -223,15 +308,46 @@
 	}
 
 	.flag img {
-		width: 96px;
+		width: 88px;
+		height: auto;
+	}
+
+	.topnav {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		font-family: var(--font-heading);
+		font-size: 0.95rem;
+	}
+
+	.topnav a {
+		text-decoration: none;
+	}
+
+	.topnav .nav-pill {
+		padding: 4px 10px;
+		border: 2px solid var(--color-ink);
+		border-radius: 7px;
+		background: var(--ui-surface, #ffffff);
+	}
+
+	.hero {
+		position: relative;
+		padding: 12px var(--pad) 34px;
+	}
+
+	.hero-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		margin-bottom: 16px;
 	}
 
 	.mascot {
-		position: absolute;
-		top: 24px;
-		right: 12px;
-		width: 120px;
+		width: 96px;
 		height: auto;
+		flex: none;
 		rotate: 6deg;
 	}
 
@@ -242,30 +358,106 @@
 	}
 
 	.kicker {
-		margin: 8px 0 24px;
+		margin: 6px 0 0;
 		color: var(--color-eyes);
 	}
 
 	.lede {
-		margin-bottom: 24px;
+		font-family: var(--font-heading);
+		margin-bottom: 12px;
+		font-size: clamp(0.95rem, 3.7vw, 1.85rem);
+		line-height: 1.3;
+		color: var(--color-ink);
+	}
+
+	.lede-line {
+		display: block;
+		white-space: nowrap;
+	}
+
+	.hl {
+		background: linear-gradient(transparent 12%, var(--color-blush) 12% 94%, transparent 94%);
+		color: inherit;
+		border-radius: 3px 6px 4px 5px;
+		padding: 0 5px;
+		margin: 0 -2px;
+		box-decoration-break: clone;
+		-webkit-box-decoration-break: clone;
+	}
+
+	.sublede {
+		margin-bottom: 26px;
+		font-size: 1rem;
+		line-height: 1.5;
+		color: var(--color-eyes);
+	}
+
+	.sec {
+		padding: 34px var(--pad);
+	}
+
+	h2 {
+		font-size: 1.85rem;
+		line-height: 1.2;
+		margin-bottom: 18px;
+	}
+
+	.sec-head-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		margin-bottom: 18px;
+	}
+
+	.sec-head-row h2 {
+		margin-bottom: 0;
+	}
+
+	/* the perforation between two squares, drawn like the pills on the mascot */
+	.perf {
+		height: 10px;
+		border: 0;
+		margin: 0 6px;
+		background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='10'><g fill='%23f1e6dc'><rect x='8' y='1' width='26' height='8' rx='4'/><rect x='48' y='0' width='24' height='9' rx='4.5'/><rect x='86' y='1.5' width='27' height='7.5' rx='3.75'/></g></svg>")
+			center / 120px 10px;
+		background-repeat: round no-repeat;
 	}
 
 	/* made worse on purpose */
 
-	.worse {
+	.worse-grid {
 		display: grid;
-		gap: 24px;
-		margin-bottom: 32px;
+		gap: 14px;
 	}
 
-	h3 {
-		font-size: 1rem;
+	.worse-top {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		margin-bottom: 8px;
 	}
 
-	.when {
-		font-family: var(--font-body);
-		color: var(--color-eyes);
-		margin-left: 8px;
+	.worse-top h3 {
+		font-size: 1.05rem;
+		margin: 0;
+	}
+
+	.worse-tags {
+		display: flex;
+		gap: 6px;
+		flex-wrap: wrap;
+	}
+
+	.worse-diff {
+		margin: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		align-items: center;
 	}
 
 	/* the old thing, crossed out by hand */
@@ -289,13 +481,14 @@
 	/* the arrow and what it's like now stay on one line together */
 	.now {
 		white-space: nowrap;
+		font-weight: 700;
 	}
 
 	.arrow {
 		display: inline-block;
 		width: 24px;
 		height: 12px;
-		margin: 0 6px;
+		margin: 0 4px;
 		vertical-align: middle;
 	}
 
@@ -311,63 +504,23 @@
 
 	/* how it works */
 
-	.steps {
+	.how-split {
 		display: grid;
-		gap: 24px;
-	}
-
-	.steps li {
-		display: grid;
-		grid-template-columns: 48px 1fr;
-		gap: 16px;
+		gap: 22px;
 		align-items: start;
 	}
 
-	.num {
-		position: relative;
-		isolation: isolate;
-		--fill: var(--color-blush);
-		--line: 3px;
-		display: grid;
-		place-items: center;
-		width: 48px;
-		height: 48px;
-		font-family: var(--font-heading);
-		font-size: 2rem;
-		line-height: 1;
-	}
-
-	.steps p {
-		padding-top: 12px;
-	}
-
-	/* "the full rules are in the docs" under a section */
 	.more {
-		margin-top: 32px;
-	}
-
-	/* faq */
-
-	.faq {
-		display: grid;
-		gap: 20px;
-	}
-
-	dt {
-		font-family: var(--font-heading);
-	}
-
-	dd {
-		margin-top: 4px;
+		margin-top: 24px;
 	}
 
 	/* the bottom of the sheet is torn off, so leave room for the teeth */
-	#in {
+	.bottom {
 		padding-bottom: 48px;
 	}
 
-	#in > p {
-		margin-bottom: 24px;
+	.in-copy {
+		margin-bottom: 18px;
 	}
 
 	footer {
@@ -389,40 +542,39 @@
 		white-space: pre;
 	}
 
-	@media (min-width: 640px) {
+	@media (min-width: 680px) {
 		.sheet {
-			--pad: 48px;
-		}
-
-		.hero {
-			padding-top: 112px;
+			--pad: 44px;
 		}
 
 		.flag img {
-			width: 112px;
+			width: 104px;
 		}
 
 		.mascot {
-			top: 40px;
-			right: 40px;
-			width: 168px;
+			width: 136px;
 		}
 
 		h1 {
 			font-size: 4rem;
 		}
 
-		.lede {
-			font-size: 1.5rem;
+		.sublede {
+			font-size: 1.125rem;
+		}
+
+		.how-split {
+			grid-template-columns: 1.2fr 0.9fr;
 		}
 	}
 
 	@media (min-width: 1040px) {
 		/* room to spare: the mascot hangs off the edge of the sheet */
 		.mascot {
-			top: 72px;
-			right: -128px;
-			width: 216px;
+			position: absolute;
+			top: 16px;
+			right: -124px;
+			width: 204px;
 		}
 	}
 </style>
