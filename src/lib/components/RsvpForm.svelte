@@ -1,10 +1,53 @@
 <!--
 	the email box and the rsvp button. it works without javascript too:
 	then the browser posts the form and the page comes back with the answer.
+	when signed in via hack club auth (or detected via HCA's /api/external/whoami),
+	collapses to a single "continue as <name>" button.
 -->
+<script module lang="ts">
+	let cachedWhoamiUrl = '';
+	let cachedWhoamiPromise: Promise<{ name: string; email: string } | null> | null = null;
+
+	function lookupHcaWhoami(hcaUrl: string): Promise<{ name: string; email: string } | null> {
+		if (typeof window === 'undefined') return Promise.resolve(null);
+		const normalized = hcaUrl.replace(/\/+$/, '');
+		const isLoopback =
+			window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+		// auth.hackclub.com only sets CORS headers for allowlisted Hack Club origins, not loopback dev
+		if (isLoopback && normalized === 'https://auth.hackclub.com') {
+			return Promise.resolve(null);
+		}
+		if (cachedWhoamiPromise && cachedWhoamiUrl === normalized) {
+			return cachedWhoamiPromise;
+		}
+		cachedWhoamiUrl = normalized;
+		cachedWhoamiPromise = fetch(`${normalized}/api/external/whoami`, {
+			credentials: 'include',
+			headers: { accept: 'application/json' }
+		})
+			.then(async (res) => {
+				if (!res.ok) return null;
+				const body = (await res.json().catch(() => null)) as {
+					signed_in?: boolean;
+					email?: string | null;
+					first_name?: string | null;
+				} | null;
+				if (!body?.signed_in || !body.email) return null;
+				return {
+					name: body.first_name?.trim() || body.email,
+					email: body.email
+				};
+			})
+			.catch(() => null);
+		return cachedWhoamiPromise;
+	}
+</script>
+
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import Wobble from './Wobble.svelte';
+	import { goto } from '$app/navigation';
+	import Button from '#ui/Button.svelte';
+	import Input from '#ui/Input.svelte';
 
 	const CHANNEL = 'https://hackclub.slack.com/archives/C0CLFFLE84B';
 
@@ -18,137 +61,183 @@
 			email?: string;
 			problem?: 'email' | 'slow' | 'broken';
 		} | null;
+		/** signed-in HCA user, if any */
+		user?: { name: string; email: string } | null;
+		alreadyRsvped?: boolean;
+		hcaEnabled?: boolean;
+		hcaUrl?: string;
 	}
-	let { where, answer }: Props = $props();
+	let {
+		where,
+		answer,
+		user = null,
+		alreadyRsvped = false,
+		hcaEnabled = false,
+		hcaUrl = 'https://auth.hackclub.com'
+	}: Props = $props();
 
 	const id = $derived(`email-${where}`);
 	const mine = $derived(answer?.where === where ? answer : null);
+	let email = $state('');
 	let sending = $state(false);
+	let focused = $state(false);
 	// the request never reached the server (wifi dropped, server down)
 	let unreachable = $state(false);
+	let whoamiUser = $state<{ name: string; email: string } | null>(null);
+
+	const activeUser = $derived(user ?? whoamiUser);
+
+	$effect(() => {
+		if (mine?.email !== undefined) {
+			email = mine.email;
+		}
+	});
+
+	$effect(() => {
+		if (user) {
+			whoamiUser = null;
+			return;
+		}
+		let cancelled = false;
+		void lookupHcaWhoami(hcaUrl).then((found) => {
+			if (!cancelled && found) whoamiUser = found;
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
 </script>
 
-<form
-	method="POST"
-	action={where === 'bottom' ? '#in' : undefined}
-	use:enhance={() => {
-		sending = true;
-		return async ({ result, update }) => {
-			// without this, sveltekit would swap the whole page for an error page
-			unreachable = result.type === 'error';
-			if (!unreachable) await update();
-			sending = false;
-		};
-	}}
->
-	<input type="hidden" name="where" value={where} />
-	<label class="sr-only" for={id}>your email</label>
-	<div class="row">
-		<span class="field">
-			<Wobble radius={12} />
-			<input
-				{id}
-				name="email"
-				type="email"
-				required
-				maxlength="254"
-				autocomplete="email"
-				placeholder="your email"
-				value={mine?.email ?? ''}
-				aria-invalid={mine?.problem === 'email' || undefined}
-				aria-describedby="{id}-note"
-			/>
-		</span>
-		<button disabled={sending}>
-			<Wobble radius={12} />
-			{sending ? '...' : 'rsvp'}
-		</button>
-	</div>
+{#if activeUser}
+	{#if (user && alreadyRsvped) || mine?.ok}
+		<div class="continue-wrap">
+			<Button variant="primary" size="lg" wobble="interact" onclick={() => void goto('/projects')}>
+				continue as {activeUser.name} →
+			</Button>
+			<p class="note" aria-live="polite">
+				you're on the list! look for <a href={CHANNEL}>#unenshittify</a> in slack, or head to your
+				projects.
+			</p>
+		</div>
+	{:else}
+		<form
+			method="POST"
+			action={where === 'bottom' ? '#in' : undefined}
+			use:enhance={() => {
+				sending = true;
+				return async ({ result, update }) => {
+					unreachable = result.type === 'error';
+					if (!unreachable) await update();
+					sending = false;
+				};
+			}}
+		>
+			<input type="hidden" name="where" value={where} />
+			<input type="hidden" name="email" value={activeUser.email} />
+			<div class="trap" aria-hidden="true">
+				<label>leave this empty <input name="leave_empty" tabindex="-1" autocomplete="off" /></label>
+			</div>
+			<Button type="submit" variant="primary" size="lg" wobble="interact" loading={sending}>
+				{sending ? '...' : `continue as ${activeUser.name}`}
+			</Button>
+			<p class="note" aria-live="polite">
+				{#if unreachable}
+					couldn't reach the server. check your internet and try again?
+				{:else if mine?.problem === 'slow'}
+					too many tries. wait a few minutes, then try again.
+				{:else if mine?.problem === 'broken'}
+					something broke on our end. try again in a bit?
+				{:else}
+					rsvps with {activeUser.email} and adds you to #unenshittify on the hack club slack.
+				{/if}
+			</p>
+		</form>
+	{/if}
+{:else}
+	<form
+		method="POST"
+		action={where === 'bottom' ? '#in' : undefined}
+		use:enhance={() => {
+			sending = true;
+			return async ({ result, update }) => {
+				// without this, sveltekit would swap the whole page for an error page
+				unreachable = result.type === 'error';
+				if (!unreachable) await update();
+				sending = false;
+			};
+		}}
+	>
+		<input type="hidden" name="where" value={where} />
+		<label class="sr-only" for={id}>your email</label>
+		<div class="row">
+			<div class="field">
+				<Input
+					{id}
+					name="email"
+					type="email"
+					size="lg"
+					required
+					maxlength={254}
+					autocomplete="email"
+					placeholder="your email"
+					bind:value={email}
+					wobble={focused ? 'always' : 'off'}
+					aria-invalid={mine?.problem === 'email' || undefined}
+					aria-describedby="{id}-note"
+					onfocus={() => (focused = true)}
+					onblur={() => (focused = false)}
+				/>
+			</div>
+			<Button type="submit" variant="primary" size="lg" wobble="interact" loading={sending}>
+				{sending ? '...' : 'rsvp'}
+			</Button>
+		</div>
 
-	<!-- bots fill in every field. people never see this one.
-		the name means nothing on purpose, so browsers don't autofill it for real people -->
-	<div class="trap" aria-hidden="true">
-		<label>leave this empty <input name="leave_empty" tabindex="-1" autocomplete="off" /></label>
-	</div>
+		<!-- bots fill in every field. people never see this one.
+			the name means nothing on purpose, so browsers don't autofill it for real people -->
+		<div class="trap" aria-hidden="true">
+			<label>leave this empty <input name="leave_empty" tabindex="-1" autocomplete="off" /></label>
+		</div>
 
-	<p class="note" id="{id}-note" aria-live="polite">
-		{#if unreachable}
-			couldn't reach the server. check your internet and try again?
-		{:else if mine?.ok}
-			you're on the list! look for <a href={CHANNEL}>#unenshittify</a> in slack. not on the
-			<a href="https://hackclub.com/slack">hack club slack</a> yet? join with this email and you'll be
-			added.
-		{:else if mine?.problem === 'email'}
-			that doesn't look like an email. try again?
-		{:else if mine?.problem === 'slow'}
-			too many tries. wait a few minutes, then try again.
-		{:else if mine?.problem === 'broken'}
-			something broke on our end. try again in a bit?
-		{:else}
-			you will be added to #unenshittify on the hack club slack.
-		{/if}
-	</p>
-</form>
+		<p class="note" id="{id}-note" aria-live="polite">
+			{#if unreachable}
+				couldn't reach the server. check your internet and try again?
+			{:else if mine?.ok}
+				you're on the list! look for <a href={CHANNEL}>#unenshittify</a> in slack. not on the
+				<a href="https://hackclub.com/slack">hack club slack</a> yet? join with this email and you'll
+				be added.
+			{:else if mine?.problem === 'email'}
+				that doesn't look like an email. try again?
+			{:else if mine?.problem === 'slow'}
+				too many tries. wait a few minutes, then try again.
+			{:else if mine?.problem === 'broken'}
+				something broke on our end. try again in a bit?
+			{:else}
+				you will be added to #unenshittify on the hack club slack.
+				{#if hcaEnabled}
+					or <a href="/auth/login?next=/">continue with hack club auth</a>.
+				{/if}
+			{/if}
+		</p>
+	</form>
+{/if}
 
 <style>
 	.row {
 		display: flex;
+		flex-wrap: wrap;
 		gap: 12px;
+		align-items: center;
 	}
 
 	.field {
-		position: relative;
-		isolation: isolate;
 		flex: 1;
-		min-width: 0;
-		--fill: var(--color-perf);
+		min-width: 190px;
 	}
 
-	.field:focus-within {
-		--fill: #fff;
-	}
-
-	input {
-		width: 100%;
-		height: 48px;
-		padding: 0 16px;
-		border: 0;
-		background: none;
-		/* 16px or more, or phones zoom in when you tap the box */
-		font-size: 1rem;
-	}
-
-	input::placeholder {
-		color: var(--color-eyes);
-		opacity: 1;
-	}
-
-	input:focus-visible {
-		outline-offset: 6px;
-	}
-
-	button {
-		position: relative;
-		isolation: isolate;
-		--fill: var(--color-blush);
-		height: 48px;
-		min-width: 96px;
-		padding: 0 20px;
-		font-family: var(--font-heading);
-		font-size: 1rem;
-		cursor: pointer;
-	}
-
-	button:hover {
-		--fill: color-mix(in srgb, var(--color-blush), var(--color-ink) 12%);
-	}
-
-	button:active {
-		translate: 0 2px;
-	}
-
-	button:disabled {
-		cursor: progress;
+	.continue-wrap {
+		display: grid;
+		justify-items: start;
 	}
 
 	.note {
