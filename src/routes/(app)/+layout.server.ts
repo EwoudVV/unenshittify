@@ -23,6 +23,6 @@ export const load: LayoutServerLoad = async ({ locals, setHeaders }) => {
 		signedIn: true,
 		rolls,
 		// which staff links the nav shows
-		staff: { review: Boolean(access?.quickCheck), admin: Boolean(access?.admin) }
+		staff: { review: Boolean(access?.quickCheck), admin: Boolean(access?.adminPages) }
 	};
 };

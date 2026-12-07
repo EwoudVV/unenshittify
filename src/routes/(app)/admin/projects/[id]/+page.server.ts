@@ -69,14 +69,14 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			usedAi: ship.usedAi
 		})),
 		totalRolls: [...rolls.values()].reduce((sum, value) => sum + value, 0),
-		canHide: access.admin
+		canHide: access.fraud
 	};
 };
 
 export const actions: Actions = {
 	// hidden projects are test or fraud ones: they dont count in the review stats
 	hide: async ({ locals, params }) => {
-		const { user } = await requireStaff(locals, 'admin');
+		const { user } = await requireStaff(locals, 'fraud');
 		const projectId = projectIdFrom(params.id);
 		await getPrisma().$transaction(async (tx) => {
 			const project = await tx.project.findUnique({

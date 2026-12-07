@@ -1,3 +1,9 @@
+<script lang="ts">
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+</script>
+
 <svelte:head>
 	<title>admin · unenshittify</title>
 	<meta name="robots" content="noindex" />
@@ -5,20 +11,24 @@
 
 <div class="part">
 	<h1>admin</h1>
-	<p class="lede">only admins see this.</p>
+	<p class="lede">the staff pages your roles let you open.</p>
 </div>
 
-<hr class="perf" />
-<section class="part">
-	<h2><a href="/admin/team">team</a></h2>
-	<p class="what">who has which role</p>
-</section>
+{#if data.team}
+	<hr class="perf" />
+	<section class="part">
+		<h2><a href="/admin/team">team</a></h2>
+		<p class="what">who has which role</p>
+	</section>
+{/if}
 
-<hr class="perf" />
-<section class="part">
-	<h2><a href="/admin/log">log</a></h2>
-	<p class="what">everything staff did</p>
-</section>
+{#if data.log}
+	<hr class="perf" />
+	<section class="part">
+		<h2><a href="/admin/log">log</a></h2>
+		<p class="what">everything staff did</p>
+	</section>
+{/if}
 
 <style>
 	h2 {

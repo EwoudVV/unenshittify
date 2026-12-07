@@ -109,8 +109,13 @@ roles are in team_members and someone can have more than one:
 
 - support: helps in #unenshittify-help and can do the quick check
 - reviewer: the quick check and real reviews
-- fulfillment: alex. sends parts money and later the shop orders
-- admin: me. everything, and the only one who can change roles
+- fraud: the quick check, and hiding fraud or test projects
+- fulfillment: alex. sends parts money and the shop orders
+- log: sees everything staff did
+- team: adds people and changes roles, but only hands out roles they have themselves. cant hand out admin, cant change an admins roles and cant change their own
+- admin: everything, and the only ones who can hand out admin
+
+so someone can get one thing (like the log or fraud) without full admin
 
 addresses and birthdays only show for fulfillment and admin, reviewers dont need them
 

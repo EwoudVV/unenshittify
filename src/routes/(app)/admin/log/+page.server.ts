@@ -33,7 +33,7 @@ function compactDetails(details: unknown): string | null {
 const unique = <T>(values: T[]) => [...new Set(values)];
 
 export const load: PageServerLoad = async ({ locals, url }) => {
-	await requireStaff(locals, 'admin');
+	await requireStaff(locals, 'log');
 	const before = cursorFrom(url.searchParams.get('before'));
 	const prisma = getPrisma();
 

@@ -6,26 +6,38 @@ import { getPrisma } from './prisma.ts';
 /** what someone on the team can do, from their roles in team_members (docs/submissions.md) */
 export interface StaffAccess {
 	roles: Role[];
-	/** support, reviewers and admins: the quick check */
+	/** support, reviewers, fraud and admins: the quick check */
 	quickCheck: boolean;
 	/** reviewers and admins: real reviews */
 	review: boolean;
+	/** fraud and admins: hiding fraud or test projects */
+	fraud: boolean;
 	/** fulfillment and admins: addresses and birthdays */
 	personalInfo: boolean;
-	/** admins: roles, the log, everything */
+	/** log and admins: everything staff did */
+	log: boolean;
+	/** team and admins: adding people and changing roles */
+	team: boolean;
+	/** team, log and admins: the /admin page that links to those */
+	adminPages: boolean;
+	/** admins: everything, and the only ones who can hand out admin */
 	admin: boolean;
 }
 
-export type StaffNeed = 'quickCheck' | 'review' | 'personalInfo' | 'admin';
+export type StaffNeed = Exclude<keyof StaffAccess, 'roles'>;
 
 export function accessFor(roles: readonly Role[]): StaffAccess {
 	const isAdmin = roles.includes('admin');
 	const has = (role: Role) => isAdmin || roles.includes(role);
 	return {
 		roles: [...roles],
-		quickCheck: has('support') || has('reviewer'),
+		quickCheck: has('support') || has('reviewer') || has('fraud'),
 		review: has('reviewer'),
+		fraud: has('fraud'),
 		personalInfo: has('fulfillment'),
+		log: has('log'),
+		team: has('team'),
+		adminPages: has('team') || has('log'),
 		admin: isAdmin
 	};
 }

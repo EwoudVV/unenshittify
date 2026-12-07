@@ -4,7 +4,10 @@ import { getPrisma } from './prisma.ts';
 export const ALL_ROLES = [
 	'support',
 	'reviewer',
+	'fraud',
 	'fulfillment',
+	'log',
+	'team',
 	'admin'
 ] as const satisfies readonly Role[];
 

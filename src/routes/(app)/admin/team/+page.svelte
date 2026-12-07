@@ -10,9 +10,16 @@
 	const ROLES = [
 		{ value: 'support', hint: 'helps in #unenshittify-help and does the quick check' },
 		{ value: 'reviewer', hint: 'quick check and real reviews' },
+		{ value: 'fraud', hint: 'quick check, and hides fraud or test projects' },
 		{ value: 'fulfillment', hint: 'sends parts money and shop orders, can see addresses' },
-		{ value: 'admin', hint: 'everything, changes roles' }
+		{ value: 'log', hint: 'sees everything staff did' },
+		{ value: 'team', hint: 'adds people and changes roles, but only hands out roles they have' },
+		{ value: 'admin', hint: 'everything, and the only ones who can hand out admin' }
 	] as const;
+
+	// the boxes this person can tick. admins get all of them
+	const canGrant = (role: string) => (data.grantable as readonly string[]).includes(role);
+	const addRoles = $derived(ROLES.filter((role) => canGrant(role.value)));
 
 	// which form is sending, like 'roles U0123ABCDE', so only its button waits
 	let sending = $state('');
@@ -77,7 +84,7 @@
 						{#if member.name}<span class="id">{member.slackId}</span>{/if}
 						{#if you}<span class="tag">you</span>{/if}
 					</p>
-					{#if !you}
+					{#if member.removable}
 						<form method="POST" action="?/remove" use:enhance={sendAs(removeKey)}>
 							<input type="hidden" name="slackId" value={member.slackId} />
 							<PaperButton quiet disabled={sending === removeKey}>
@@ -97,17 +104,23 @@
 									name="roles"
 									value={role.value}
 									checked={member.roles.includes(role.value)}
+									disabled={Boolean(member.locked) || !canGrant(role.value)}
 									aria-describedby="role-{role.value}"
 								/>
 								<span>{role.value}</span>
 							</label>
 						{/each}
 					</fieldset>
-					<PaperButton disabled={sending === rolesKey}>
-						{sending === rolesKey ? 'saving...' : 'save'}
-						<span class="sr-only">roles for {label}</span>
-					</PaperButton>
+					{#if !member.locked}
+						<PaperButton disabled={sending === rolesKey}>
+							{sending === rolesKey ? 'saving...' : 'save'}
+							<span class="sr-only">roles for {label}</span>
+						</PaperButton>
+					{/if}
 				</form>
+				{#if member.locked}
+					<p class="locked">{member.locked}</p>
+				{/if}
 				{#if problem}
 					<p class="error" role="alert">{problem}</p>
 				{:else if mine?.action === 'roles'}
@@ -134,7 +147,7 @@
 	/>
 	<fieldset aria-describedby={addErrors.roles ? 'add-roles-error' : undefined}>
 		<legend>their roles</legend>
-		{#each ROLES as role (role.value)}
+		{#each addRoles as role (role.value)}
 			<label class="check">
 				<input
 					type="checkbox"
@@ -179,6 +192,11 @@
 	.key dd {
 		color: var(--color-eyes);
 		margin-bottom: 10px;
+	}
+
+	/* why someone cant change this row, instead of a save button */
+	.locked {
+		color: var(--color-eyes);
 	}
 
 	h2 {
@@ -289,6 +307,12 @@
 		accent-color: var(--color-ink);
 		translate: 0 3px;
 		flex: none;
+	}
+
+	/* roles this person cant hand out, or a row they cant change */
+	.check:has(input:disabled) {
+		cursor: default;
+		opacity: 0.5;
 	}
 
 	.add {
