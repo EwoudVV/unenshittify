@@ -129,9 +129,11 @@
 			unenshittify
 		</a>
 		<nav class="topnav" aria-label="site navigation">
-			<a href="/projects">projects</a>
+			{#if data.signedIn}
+				<a href="/projects">projects</a>
+			{/if}
 			<a href="/#in">rsvp</a>
-			<a class="nav-pill" href="/account">account</a>
+			<a class="nav-pill" href="/account">{data.signedIn ? 'account' : 'log in'}</a>
 		</nav>
 	</div>
 

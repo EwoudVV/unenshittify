@@ -6,7 +6,7 @@
 	let { data, children }: LayoutProps = $props();
 
 	const links = $derived([
-		{ href: '/projects', label: 'projects' },
+		...(data.signedIn ? [{ href: '/projects', label: 'projects' }] : []),
 		...(data.staff.review ? [{ href: '/review', label: 'review' }] : []),
 		...(data.staff.admin ? [{ href: '/admin', label: 'admin' }] : []),
 		{ href: '/account', label: data.signedIn ? 'account' : 'log in' },

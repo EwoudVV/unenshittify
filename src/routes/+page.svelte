@@ -132,7 +132,9 @@
 			/>
 		</a>
 		<nav class="topnav" aria-label="site navigation">
-			<a href="/projects">projects</a>
+			{#if data.signedIn}
+				<a href="/projects">projects</a>
+			{/if}
 			<a href="/docs">docs</a>
 			<a class="nav-pill" href="/account">{data.signedIn ? 'account' : 'log in'}</a>
 		</nav>
