@@ -1,8 +1,112 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { onMount } from 'svelte';
 	import Wobble from '#lib/components/Wobble.svelte';
+	import Badge from '#ui/Badge.svelte';
+	import Button from '#ui/Button.svelte';
+	import Card from '#ui/Card.svelte';
+	import Tabs, { type TabItem } from '#ui/Tabs.svelte';
+	import '#ui/tokens.css';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	let activeTab = $state('about');
+	let isDesktop = $state(true);
+	let hashReady = $state(false);
+	let panelEl: HTMLElement | undefined = $state();
+	let introEl: HTMLDivElement | undefined = $state();
+	let proseEl: HTMLDivElement | undefined = $state();
+
+	const sectionIds = $derived(new Set(data.sections.map((s) => s.id)));
+	const tabItems = $derived<TabItem[]>(
+		data.sections.map((s) => ({
+			value: s.id,
+			label: `${s.num}. ${s.title.toLowerCase()}`
+		}))
+	);
+	const resolvedTab = $derived(
+		sectionIds.has(activeTab) ? activeTab : (data.sections[0]?.id ?? 'about')
+	);
+	const activeIndex = $derived(
+		Math.max(
+			0,
+			data.sections.findIndex((s) => s.id === resolvedTab)
+		)
+	);
+	const activeSection = $derived(data.sections[activeIndex] ?? data.sections[0]);
+	const prevSection = $derived(activeIndex > 0 ? data.sections[activeIndex - 1] : null);
+	const nextSection = $derived(
+		activeIndex < data.sections.length - 1 ? data.sections[activeIndex + 1] : null
+	);
+
+	function selectSection(id: string, { scroll = true }: { scroll?: boolean } = {}) {
+		if (!sectionIds.has(id)) return;
+		activeTab = id;
+		if (typeof window !== 'undefined' && window.location.hash !== `#${id}`) {
+			history.replaceState(null, '', `#${id}`);
+		}
+		if (scroll && panelEl) {
+			panelEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+		}
+	}
+
+	function attachHashLinks(container: HTMLElement | undefined) {
+		if (!container) return;
+		const onClick = (e: MouseEvent) => {
+			const anchor = (e.target as HTMLElement | null)?.closest('a');
+			if (!anchor) return;
+			const href = anchor.getAttribute('href');
+			if (!href || !href.startsWith('#')) return;
+			const targetId = href.slice(1);
+			if (!sectionIds.has(targetId)) return;
+			e.preventDefault();
+			selectSection(targetId, { scroll: true });
+		};
+		container.addEventListener('click', onClick);
+		return () => container.removeEventListener('click', onClick);
+	}
+
+	onMount(() => {
+		const mq = window.matchMedia('(min-width: 840px)');
+		isDesktop = mq.matches;
+		const onMediaChange = (e: MediaQueryListEvent) => {
+			isDesktop = e.matches;
+		};
+		mq.addEventListener('change', onMediaChange);
+
+		const syncFromHash = (scroll: boolean) => {
+			const id = window.location.hash.slice(1);
+			if (id && sectionIds.has(id)) {
+				activeTab = id;
+				if (scroll && panelEl) {
+					requestAnimationFrame(() => panelEl?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+				}
+			}
+		};
+
+		syncFromHash(Boolean(window.location.hash));
+		hashReady = true;
+
+		const onHashChange = () => syncFromHash(true);
+		window.addEventListener('hashchange', onHashChange);
+
+		return () => {
+			mq.removeEventListener('change', onMediaChange);
+			window.removeEventListener('hashchange', onHashChange);
+		};
+	});
+
+	$effect(() => {
+		if (!hashReady || typeof window === 'undefined') return;
+		const expected = `#${activeTab}`;
+		if (window.location.hash !== expected) {
+			history.replaceState(null, '', expected);
+		}
+	});
+
+	$effect(() => attachHashLinks(introEl));
+	$effect(() => attachHashLinks(proseEl));
 </script>
 
 <svelte:head>
@@ -13,102 +117,145 @@
 	/>
 </svelte:head>
 
-<!-- the docs are the rest of the roll: one long sheet, a square per section, torn off at the end -->
-<main class="sheet">
+<!-- the docs are on the same hanging toilet paper sheet, with a sticky section sidebar -->
+<main class="sheet ui-theme">
 	<Wobble tear={28} jitter={2} radius={6} />
 
-	<header id="index">
+	<div class="topbar">
 		<a class="home" href="/">
 			<svg class="arrow" viewBox="0 0 24 12" aria-hidden="true">
 				<path d="M1 6.5C8 5.5 14 7 21 6M16.5 2.5 21 6l-4.5 3.5" />
 			</svg>
 			unenshittify
 		</a>
-		<img class="mascot" src="/mascot.svg" width="300" height="300" alt="" />
-
-		<h1>docs</h1>
-		<div class="intro">{@html data.intro}</div>
-
-		<nav aria-label="sections">
-			<p class="label">on this roll</p>
-			<ol class="index">
-				{#each data.sections as section (section.id)}
-					<li>
-						<a href="#{section.id}"><span class="n">{section.num}</span>{section.title}</a>
-					</li>
-				{/each}
-			</ol>
+		<nav class="topnav" aria-label="site navigation">
+			<a href="/projects">projects</a>
+			<a href="/#in">rsvp</a>
+			<a class="nav-pill" href="/account">account</a>
 		</nav>
+	</div>
+
+	<header class="docs-head">
+		<div class="head-copy">
+			<div class="title-row">
+				<h1>docs</h1>
+				<Badge size="sm" variant="accent">{data.sections.length} sections</Badge>
+			</div>
+			<div class="intro" bind:this={introEl}>{@html data.intro}</div>
+		</div>
+		<img
+			class="mascot"
+			src="/mascot.svg"
+			width="300"
+			height="300"
+			alt="a toilet paper roll with a cute face"
+		/>
 	</header>
 
-	{#each data.sections as section (section.id)}
-		<hr />
-		<section id={section.id}>
-			<h2><span class="num"><Wobble radius={99} />{section.num}</span>{section.title}</h2>
-			<div class="prose">{@html section.html}</div>
-			<a class="up" href="#index">
-				<svg viewBox="0 0 12 16" aria-hidden="true">
-					<path d="M6 15C6.5 10 5.5 6 6 1.5M2 5.5 6 1.5l4 4" />
-				</svg>
-				back to the index
-			</a>
-		</section>
-	{/each}
+	<hr class="perf" />
+
+	<div class="docs-body">
+		<aside class="docs-sidebar" aria-label="sections">
+			<p class="sidebar-label">on this roll</p>
+			<Tabs
+				orientation={isDesktop ? 'vertical' : 'horizontal'}
+				size="md"
+				fullWidth={isDesktop}
+				wobble="always"
+				bind:value={activeTab}
+				items={tabItems}
+				label="documentation sections"
+			/>
+			<p class="sidebar-help">
+				stuck? ask in
+				<a href="https://hackclub.slack.com/archives/C0CP0037TEX">#unenshittify-help</a>.
+			</p>
+		</aside>
+
+		{#if activeSection}
+			<section class="docs-panel" id={activeSection.id} bind:this={panelEl}>
+				<Card paper={true} seed={101 + activeSection.num * 97} padding="lg" wobble="always">
+					<div class="sec-head">
+						<div class="sec-title">
+							<span class="num"><Wobble radius={99} />{activeSection.num}</span>
+							<h2>{activeSection.title.toLowerCase()}</h2>
+						</div>
+						<Badge size="sm">{activeSection.num} / {data.sections.length}</Badge>
+					</div>
+
+					<div class="prose" bind:this={proseEl}>{@html activeSection.html}</div>
+
+					<hr class="perf inner-perf" />
+
+					<nav class="pager" aria-label="section pagination">
+						<div class="pager-slot">
+							{#if prevSection}
+								<Button
+									variant="outline"
+									size="md"
+									wobble="interact"
+									onclick={() => selectSection(prevSection.id)}
+								>
+									← {prevSection.num}. {prevSection.title.toLowerCase()}
+								</Button>
+							{/if}
+						</div>
+						<div class="pager-slot pager-right">
+							{#if nextSection}
+								<Button
+									variant="primary"
+									size="md"
+									wobble="interact"
+									onclick={() => selectSection(nextSection.id)}
+								>
+									{nextSection.num}. {nextSection.title.toLowerCase()} →
+								</Button>
+							{:else}
+								<Button
+									variant="primary"
+									size="md"
+									wobble="interact"
+									onclick={() => void goto('/#in')}
+								>
+									rsvp / get started →
+								</Button>
+							{/if}
+						</div>
+					</nav>
+				</Card>
+			</section>
+		{/if}
+	</div>
 </main>
 
 <footer>
+	<p><a href="/">back to home</a></p>
 	<p>mascot by httperry. fonts: pirkkala by otto ojala, pixellari by zacchary dempsey-plante.</p>
 	<p>no trackers, no popups, and no cookies unless you log in.</p>
 </footer>
 
 <style>
-	/* the same sheet as the landing page */
 	.sheet {
 		position: relative;
 		isolation: isolate;
 		--fill: var(--color-paper);
 		--line: 4px;
 		--pad: 20px;
-		width: min(640px, 100% - 32px);
+		width: min(980px, 100% - 24px);
 		margin: -16px auto 0;
-		padding: 16px 0 32px;
+		padding: 16px 0 48px;
 	}
 
-	header,
-	section {
-		padding: 40px var(--pad);
+	.topbar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 12px var(--pad) 8px;
 	}
-
-	header {
-		position: relative;
-		padding-top: 128px;
-	}
-
-	/* jumping to a section leaves a little paper above its title */
-	section {
-		scroll-margin-top: 8px;
-	}
-
-	/* the torn bottom of the sheet needs room */
-	section:last-of-type {
-		padding-bottom: 56px;
-	}
-
-	/* the perforation between two squares, drawn like the pills on the mascot */
-	hr {
-		height: 10px;
-		border: 0;
-		background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='10'><g fill='%23f1e6dc'><rect x='8' y='1' width='26' height='8' rx='4'/><rect x='48' y='0' width='24' height='9' rx='4.5'/><rect x='86' y='1.5' width='27' height='7.5' rx='3.75'/></g></svg>")
-			center / 120px 10px;
-		background-repeat: round no-repeat;
-	}
-
-	/* top of the roll */
 
 	.home {
-		position: absolute;
-		top: 32px;
-		left: var(--pad);
 		display: inline-flex;
 		align-items: center;
 		gap: 8px;
@@ -123,7 +270,6 @@
 	.arrow {
 		width: 24px;
 		height: 12px;
-		/* the landing page's arrow, turned around */
 		scale: -1 1;
 		transition: translate 0.15s;
 	}
@@ -141,13 +287,44 @@
 		vector-effect: non-scaling-stroke;
 	}
 
-	.mascot {
-		position: absolute;
-		top: 24px;
-		right: 12px;
-		width: 96px;
-		height: auto;
-		rotate: 6deg;
+	.topnav {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		font-family: var(--font-heading);
+		font-size: 0.88rem;
+	}
+
+	.topnav a {
+		text-decoration: none;
+	}
+
+	.topnav .nav-pill {
+		padding: 4px 10px;
+		border: 2px solid var(--color-ink);
+		border-radius: 7px;
+		background: var(--ui-surface, #ffffff);
+	}
+
+	.docs-head {
+		position: relative;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 16px;
+		padding: 18px var(--pad) 28px;
+	}
+
+	.head-copy {
+		max-width: 620px;
+	}
+
+	.title-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 12px;
+		margin-bottom: 12px;
 	}
 
 	h1 {
@@ -156,44 +333,71 @@
 	}
 
 	.intro {
-		margin: 16px 0 32px;
-	}
-
-	.label {
-		font-family: var(--font-heading);
-		margin-bottom: 8px;
-	}
-
-	.index {
-		display: grid;
-		gap: 4px 32px;
-	}
-
-	.index a {
-		display: flex;
-		gap: 12px;
-		padding: 2px 0;
-	}
-
-	.n {
-		width: 2ch;
-		text-align: right;
-		font-family: var(--font-heading);
 		color: var(--color-eyes);
+		font-size: 1.08rem;
 	}
 
-	/* sections */
+	.mascot {
+		width: 88px;
+		height: auto;
+		flex: none;
+		rotate: 6deg;
+	}
 
-	h2 {
+	.perf {
+		height: 10px;
+		border: 0;
+		margin: 0 6px;
+		background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='10'><g fill='%23f1e6dc'><rect x='8' y='1' width='26' height='8' rx='4'/><rect x='48' y='0' width='24' height='9' rx='4.5'/><rect x='86' y='1.5' width='27' height='7.5' rx='3.75'/></g></svg>")
+			center / 120px 10px;
+		background-repeat: round no-repeat;
+	}
+
+	.docs-body {
+		display: grid;
+		gap: 20px;
+		padding: 26px var(--pad) 16px;
+	}
+
+	.docs-sidebar {
+		display: grid;
+		gap: 10px;
+	}
+
+	.sidebar-label {
+		font-family: var(--font-heading);
+		font-size: 0.92rem;
+		color: var(--color-eyes);
+		padding-left: 2px;
+	}
+
+	.sidebar-help {
+		font-size: 0.88rem;
+		color: var(--color-eyes);
+		padding: 2px 4px 0;
+	}
+
+	.docs-panel {
+		min-width: 0;
+		scroll-margin-top: 20px;
+	}
+
+	.sec-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		margin-bottom: 22px;
+	}
+
+	.sec-title {
 		display: flex;
 		align-items: center;
-		gap: 16px;
-		font-size: 2rem;
-		line-height: 1.25;
-		margin-bottom: 24px;
+		gap: 14px;
+		min-width: 0;
 	}
 
-	/* the number in a hand-drawn circle, like "how it works" on the landing page */
 	.num {
 		position: relative;
 		isolation: isolate;
@@ -202,26 +406,19 @@
 		flex: none;
 		display: grid;
 		place-items: center;
-		width: 48px;
-		height: 48px;
-		font-size: 2rem;
+		width: 44px;
+		height: 44px;
+		font-family: var(--font-heading);
+		font-size: 1.65rem;
 		line-height: 1;
 	}
 
-	.up {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		margin-top: 16px;
-		color: var(--color-eyes);
+	h2 {
+		font-size: 1.75rem;
+		line-height: 1.15;
 	}
 
-	.up svg {
-		width: 12px;
-		height: 16px;
-	}
-
-	/* the text from docs.md. it's html made at build time, so the styles reach in with :global */
+	/* rendered markdown prose */
 
 	.prose :global(p),
 	.prose :global(ul),
@@ -231,7 +428,6 @@
 	}
 
 	.prose :global(ul) {
-		/* square bullets fit the pixel fonts */
 		list-style: square;
 		padding-left: 24px;
 	}
@@ -260,7 +456,7 @@
 		color: var(--color-eyes);
 	}
 
-	/* pixel fonts have no bold, and fake bold smears, so key phrases get a highlighter instead */
+	/* pixel fonts have no bold, so key phrases get a pink highlighter */
 	.prose :global(strong) {
 		font-weight: normal;
 		background: linear-gradient(transparent 12%, var(--color-blush) 12% 94%, transparent 94%);
@@ -271,7 +467,7 @@
 		-webkit-box-decoration-break: clone;
 	}
 
-	/* and no italics either: a wavy underline, like a pen */
+	/* and wavy pen underlines instead of italics */
 	.prose :global(em) {
 		font-style: normal;
 		text-decoration: underline wavy 1.5px;
@@ -286,7 +482,6 @@
 		padding: 0 4px;
 	}
 
-	/* tables scroll sideways on a phone instead of squashing */
 	.prose :global(table) {
 		display: block;
 		max-width: 100%;
@@ -306,6 +501,22 @@
 		font-family: var(--font-heading);
 		font-weight: normal;
 		background: var(--color-perf);
+	}
+
+	.inner-perf {
+		margin: 24px 0 18px;
+	}
+
+	.pager {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+	}
+
+	.pager-right {
+		margin-left: auto;
 	}
 
 	@media (prefers-reduced-motion: no-preference) {
@@ -335,17 +546,12 @@
 
 	@media (min-width: 640px) {
 		.sheet {
-			--pad: 48px;
-		}
-
-		header {
-			padding-top: 112px;
+			--pad: 38px;
+			padding-bottom: 56px;
 		}
 
 		.mascot {
-			top: 40px;
-			right: 40px;
-			width: 140px;
+			width: 128px;
 		}
 
 		h1 {
@@ -353,20 +559,33 @@
 		}
 
 		.intro {
-			font-size: 1.5rem;
+			font-size: 1.25rem;
 		}
 
-		.index {
-			grid-template-columns: 1fr 1fr;
+		h2 {
+			font-size: 2rem;
 		}
 	}
 
-	@media (min-width: 1040px) {
-		/* room to spare: the mascot hangs off the edge of the sheet, like on the landing page */
+	@media (min-width: 840px) {
+		.docs-body {
+			grid-template-columns: 248px minmax(0, 1fr);
+			gap: 28px;
+			align-items: start;
+		}
+
+		.docs-sidebar {
+			position: sticky;
+			top: 20px;
+		}
+	}
+
+	@media (min-width: 1180px) {
 		.mascot {
-			top: 64px;
-			right: -128px;
-			width: 216px;
+			position: absolute;
+			top: 12px;
+			right: -112px;
+			width: 196px;
 		}
 	}
 </style>
