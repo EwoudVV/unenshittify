@@ -15,6 +15,7 @@
 	import Alert from '#ui/Alert.svelte';
 	import Button from '#ui/Button.svelte';
 	import Checkbox from '#ui/Checkbox.svelte';
+	import Input from '#ui/Input.svelte';
 	import '#ui/tokens.css';
 	import { createWobbleState } from '#ui/wobble.svelte.ts';
 	import type { PageProps } from './$types';
@@ -47,6 +48,21 @@
 	function tick(name: string, on: boolean) {
 		hackatime = on ? [...hackatime, name] : hackatime.filter((picked) => picked !== name);
 	}
+
+	// people with lots of hackatime projects get a search box. ticked ones stay in the list
+	// so you can always see what you picked
+	let projectSearch = $state('');
+	const hackatimeProjects = $derived(data.hackatime?.projects ?? []);
+	const shownProjects = $derived.by(() => {
+		const query = projectSearch.trim().toLowerCase();
+		if (!query) return hackatimeProjects;
+		return hackatimeProjects.filter(
+			(project) => hackatime.includes(project.name) || project.name.toLowerCase().includes(query)
+		);
+	});
+	const pickedProjects = $derived(
+		hackatimeProjects.filter((project) => hackatime.includes(project.name))
+	);
 
 	const rule = $derived(demoType in DEMO_TYPES ? DEMO_TYPES[demoType as DemoType].rule : '');
 	const isSoftware = $derived(data.project.kind === 'software');
@@ -255,7 +271,22 @@
 							aria-describedby={errors.hackatime ? 'hackatime-error' : undefined}
 						>
 							<legend>which hackatime projects are this?</legend>
-							{#each data.hackatime.projects as project (project.name)}
+							{#if hackatimeProjects.length > 6}
+								<!-- a text box, not type=search, so theres only the kit's clear button -->
+								<Input
+									role="searchbox"
+									enterkeyhint="search"
+									bind:value={projectSearch}
+									aria-label="find a hackatime project"
+									placeholder="find a project"
+									clearable
+									onkeydown={(event: KeyboardEvent) => {
+										// enter in here shouldnt send the whole ship form
+										if (event.key === 'Enter') event.preventDefault();
+									}}
+								/>
+							{/if}
+							{#each shownProjects as project (project.name)}
 								<Checkbox
 									bind:checked={
 										() => hackatime.includes(project.name), (on) => tick(project.name, on)
@@ -264,11 +295,15 @@
 									description="{formatAmount(project.hours)} h"
 									wobble="interact"
 								/>
-								{#if hackatime.includes(project.name)}
-									<input type="hidden" name="hackatime" value={project.name} />
-								{/if}
 							{/each}
+							{#if shownProjects.length === 0}
+								<p class="hint">no project matches that</p>
+							{/if}
 						</fieldset>
+						<!-- outside the list, so a ticked project still gets sent while the search hides it -->
+						{#each pickedProjects as project (project.name)}
+							<input type="hidden" name="hackatime" value={project.name} />
+						{/each}
 					{:else}
 						<Alert>
 							{data.hackatime.state === 'ok'
