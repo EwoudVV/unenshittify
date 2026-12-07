@@ -1,5 +1,9 @@
 <script lang="ts">
-	import PaperButton from '#lib/components/PaperButton.svelte';
+	import Alert from '#ui/Alert.svelte';
+	import Badge from '#ui/Badge.svelte';
+	import Button from '#ui/Button.svelte';
+	import Card from '#ui/Card.svelte';
+	import '#ui/tokens.css';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -38,38 +42,42 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<div class="part">
+<div class="part ui-theme">
 	{#if data.user && canShip}
 		<h1>hi {data.user.firstName || 'there'}</h1>
 		<p class="lede">youre logged in with your hack club account.</p>
 
-		<dl>
-			<dt>name</dt>
-			<dd>{data.user.firstName} {data.user.lastName}</dd>
-			<dt>email</dt>
-			<dd>{data.user.email}</dd>
-			<dt>slack</dt>
-			<dd>
-				{#if data.user.slackLinked}
-					linked
-				{:else}
-					not linked yet. hackatime hours are found through it, so
-					<a href="https://auth.hackclub.com" rel="noopener">link slack on hack club auth</a>, then
-					log in here again
-				{/if}
-			</dd>
-			<dt>can you ship?</dt>
-			<dd class:yes={canShip.yes}>
-				{canShip.text}
-				{#if canShip.verify}
-					<a href="https://auth.hackclub.com" rel="noopener">verify on hack club auth</a>
-				{/if}
-			</dd>
-		</dl>
+		<div class="details">
+			<Card paper seed={311} padding="lg" wobble="always">
+				<dl>
+					<dt>name</dt>
+					<dd>{data.user.firstName} {data.user.lastName}</dd>
+					<dt>email</dt>
+					<dd>{data.user.email}</dd>
+					<dt>slack</dt>
+					<dd>
+						{#if data.user.slackLinked}
+							<Badge size="sm" variant="accent">linked</Badge>
+						{:else}
+							not linked yet. hackatime hours are found through it, so
+							<a href="https://auth.hackclub.com" rel="noopener">link slack on hack club auth</a>,
+							then log in here again
+						{/if}
+					</dd>
+					<dt>can you ship?</dt>
+					<dd class:yes={canShip.yes}>
+						{canShip.text}
+						{#if canShip.verify}
+							<a href="https://auth.hackclub.com" rel="noopener">verify on hack club auth</a>
+						{/if}
+					</dd>
+				</dl>
+			</Card>
+		</div>
 		<p class="small">this comes from hack club auth and updates every time you log in.</p>
 
 		<form method="POST" action="/auth/logout">
-			<PaperButton>log out</PaperButton>
+			<Button type="submit" variant="primary" wobble="interact">log out</Button>
 		</form>
 	{:else}
 		<h1>log in</h1>
@@ -77,10 +85,16 @@
 
 		<div class="actions">
 			{#if data.error}
-				<p class="note" role="alert">{loginErrors[data.error]}</p>
+				<Alert variant="danger">{loginErrors[data.error]}</Alert>
 			{/if}
 			{#if data.loginOpen}
-				<PaperButton href="/auth/login?next=/projects" reload>log in with hack club</PaperButton>
+				<Button
+					variant="primary"
+					wobble="interact"
+					onclick={() => (window.location.href = '/auth/login?next=/projects')}
+				>
+					log in with hack club
+				</Button>
 			{:else}
 				<p class="note">logging in isnt open yet.</p>
 			{/if}
@@ -89,16 +103,19 @@
 </div>
 
 <style>
+	.details {
+		margin: 32px 0 16px;
+	}
+
 	/* on a phone each label sits above its value, so a long email has the whole width */
 	dl {
 		display: grid;
 		gap: 2px;
-		margin: 32px 0 16px;
 	}
 
 	dt {
-		font-family: var(--font-heading);
-		color: var(--color-eyes);
+		font-family: var(--ui-font-heading);
+		color: var(--ui-muted);
 	}
 
 	dd {
@@ -106,26 +123,28 @@
 		margin-bottom: 10px;
 	}
 
-	/* a yes gets the blush highlight, like a ticked box */
+	/* a yes gets the pink highlight, like a ticked box */
 	dd.yes {
 		justify-self: start;
-		background: var(--color-blush);
+		background: var(--ui-accent);
 		padding: 0 6px;
 	}
 
 	.small {
-		font-size: 0.875rem;
-		color: var(--color-eyes);
+		font-size: 1rem;
+		color: var(--ui-muted);
 		margin-bottom: 32px;
 	}
 
 	.actions {
+		display: grid;
+		justify-items: start;
+		gap: 24px;
 		margin-top: 32px;
 	}
 
 	.note {
-		color: var(--color-eyes);
-		margin-bottom: 24px;
+		color: var(--ui-muted);
 	}
 
 	@media (min-width: 640px) {

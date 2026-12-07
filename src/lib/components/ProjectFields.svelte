@@ -3,6 +3,8 @@
 	software or hardware are needed to start: the rest is needed before it can ship
 -->
 <script lang="ts">
+	import Badge from '#ui/Badge.svelte';
+	import Separator from '#ui/Separator.svelte';
 	import Choices from './Choices.svelte';
 	import Field from './Field.svelte';
 
@@ -28,7 +30,10 @@
 
 {#if kindLocked}
 	<input type="hidden" name="kind" value={text('kind')} />
-	<p class="locked">its {text('kind')}. that cant change once its shipped.</p>
+	<p class="locked">
+		its <Badge variant="outline" size="sm">{text('kind')}</Badge>. that cant change once its
+		shipped.
+	</p>
 {:else}
 	<Choices
 		name="kind"
@@ -42,7 +47,10 @@
 	/>
 {/if}
 
-<p class="later">the rest can wait. you need it before you ship.</p>
+<div class="later">
+	<Separator decorative />
+	<p>the rest can wait. you need it before you ship.</p>
+</div>
 
 <Field
 	name="replacesWhat"
@@ -118,13 +126,16 @@
 
 <style>
 	.locked,
-	.later {
-		color: var(--color-eyes);
+	.later p {
+		color: var(--ui-muted, #6b4718);
 	}
 
 	.later {
-		font-family: var(--font-heading);
-		border-top: 2px dashed var(--color-perf);
-		padding-top: 20px;
+		display: grid;
+		gap: 16px;
+	}
+
+	.later p {
+		font-family: var(--ui-font-heading, var(--font-heading));
 	}
 </style>

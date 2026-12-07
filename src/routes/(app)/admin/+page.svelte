@@ -1,7 +1,15 @@
 <script lang="ts">
+	import Card from '#ui/Card.svelte';
+	import '#ui/tokens.css';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	// only the pages this persons roles open
+	const pages = $derived([
+		...(data.team ? [{ href: '/admin/team', name: 'team', what: 'who has which role' }] : []),
+		...(data.log ? [{ href: '/admin/log', name: 'log', what: 'everything staff did' }] : [])
+	]);
 </script>
 
 <svelte:head>
@@ -9,28 +17,37 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<div class="part">
-	<h1>admin</h1>
-	<p class="lede">the staff pages your roles let you open.</p>
+<div class="ui-theme">
+	<div class="part">
+		<h1>admin</h1>
+		<p class="lede">the staff pages your roles let you open.</p>
+	</div>
+
+	<hr class="perf" />
+	<section class="part">
+		<!-- a little stack of sheets for each page -->
+		<ul class="pages">
+			{#each pages as page (page.href)}
+				<li>
+					<Card layered paper padding="lg">
+						<h2><a href={page.href}>{page.name}</a></h2>
+						<p class="what">{page.what}</p>
+					</Card>
+				</li>
+			{/each}
+		</ul>
+	</section>
 </div>
 
-{#if data.team}
-	<hr class="perf" />
-	<section class="part">
-		<h2><a href="/admin/team">team</a></h2>
-		<p class="what">who has which role</p>
-	</section>
-{/if}
-
-{#if data.log}
-	<hr class="perf" />
-	<section class="part">
-		<h2><a href="/admin/log">log</a></h2>
-		<p class="what">everything staff did</p>
-	</section>
-{/if}
-
 <style>
+	.pages {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+		gap: 24px;
+		padding: 0;
+		list-style: none;
+	}
+
 	h2 {
 		font-size: 2rem;
 		line-height: 1.25;
@@ -47,6 +64,6 @@
 	}
 
 	.what {
-		color: var(--color-eyes);
+		color: var(--ui-muted);
 	}
 </style>

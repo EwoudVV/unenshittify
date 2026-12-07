@@ -1,13 +1,18 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import PaperButton from '#lib/components/PaperButton.svelte';
 	import Struck from '#lib/components/Struck.svelte';
-	import { formatAmount, formatDate, shipStatusLabel } from '#lib/ships.ts';
+	import { formatAmount, formatDate, shipStatusLabel, shipStatusBadge } from '#lib/ships.ts';
+	import Badge from '#ui/Badge.svelte';
+	import Button from '#ui/Button.svelte';
+	import EmptyState from '#ui/EmptyState.svelte';
+	import '#ui/tokens.css';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	const project = $derived(data.project);
 	const short = (url: string) => url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+
+	// how each ship went, as a badge color
 </script>
 
 <svelte:head>
@@ -15,103 +20,111 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<div class="part">
-	<p class="back"><a href="/review">review</a> · <a href="/admin/log">log</a></p>
-	<h1>{project.name}</h1>
-	<p class="tags">
-		<span class="tag">{project.kind}</span>
-		{#if project.tier}<span class="tag">tier {project.tier}</span>{/if}
-		{#if project.hidden}<span class="tag">hidden</span>{/if}
-		{#if project.deleted}<span class="tag">deleted</span>{/if}
-	</p>
-	<p class="lede">
-		by {project.maker || 'someone'}{#if project.makerSlackId}{' '}(<code>
-				{project.makerSlackId}
-			</code>){/if}, added {formatDate(project.createdAt)}. {formatAmount(data.totalRolls)} rolls paid
-		so far.
-	</p>
+<div class="ui-theme">
+	<div class="part">
+		<p class="back"><a href="/review">review</a> · <a href="/admin/log">log</a></p>
+		<h1>{project.name}</h1>
+		<p class="tags">
+			<Badge variant="outline" size="sm">{project.kind}</Badge>
+			{#if project.tier}<Badge variant="outline" size="sm">tier {project.tier}</Badge>{/if}
+			{#if project.hidden}<Badge variant="outline" size="sm">hidden</Badge>{/if}
+			{#if project.deleted}<Badge variant="outline" size="sm">deleted</Badge>{/if}
+		</p>
+		<p class="lede">
+			by {project.maker || 'someone'}{#if project.makerSlackId}{' '}(<code>
+					{project.makerSlackId}
+				</code>){/if}, added {formatDate(project.createdAt)}. {formatAmount(data.totalRolls)} rolls paid
+			so far.
+		</p>
 
-	<dl>
-		{#if project.description}
-			<dt>what it does</dt>
-			<dd>{project.description}</dd>
-		{/if}
-		{#if project.replacesWhat}
-			<dt>replaces</dt>
-			<dd><Struck text={project.replacesWhat} /></dd>
-		{/if}
-		{#if project.whatGotWorse}
-			<dt>what got worse</dt>
-			<dd>
-				{project.whatGotWorse}
-				{#if project.gotWorseLink}<a href={project.gotWorseLink} rel="noopener nofollow">
-						the source
-					</a>{/if}
-			</dd>
-		{/if}
-		{#if project.repoUrl}
-			<dt>repo</dt>
-			<dd>
-				<a href={project.repoUrl} rel="noopener nofollow">{short(project.repoUrl)}</a>
-				· <a href="{project.repoUrl}#readme" rel="noopener nofollow">the readme</a>
-			</dd>
-		{/if}
-		{#if project.demoUrl}
-			<dt>demo</dt>
-			<dd><a href={project.demoUrl} rel="noopener nofollow">{short(project.demoUrl)}</a></dd>
-		{/if}
-	</dl>
+		<dl>
+			{#if project.description}
+				<dt>what it does</dt>
+				<dd>{project.description}</dd>
+			{/if}
+			{#if project.replacesWhat}
+				<dt>replaces</dt>
+				<dd><Struck text={project.replacesWhat} /></dd>
+			{/if}
+			{#if project.whatGotWorse}
+				<dt>what got worse</dt>
+				<dd>
+					{project.whatGotWorse}
+					{#if project.gotWorseLink}<a href={project.gotWorseLink} rel="noopener nofollow">
+							the source
+						</a>{/if}
+				</dd>
+			{/if}
+			{#if project.repoUrl}
+				<dt>repo</dt>
+				<dd>
+					<a href={project.repoUrl} rel="noopener nofollow">{short(project.repoUrl)}</a>
+					· <a href="{project.repoUrl}#readme" rel="noopener nofollow">the readme</a>
+				</dd>
+			{/if}
+			{#if project.demoUrl}
+				<dt>demo</dt>
+				<dd><a href={project.demoUrl} rel="noopener nofollow">{short(project.demoUrl)}</a></dd>
+			{/if}
+		</dl>
 
-	{#if data.canHide}
-		<form method="POST" action="?/hide" use:enhance class="hide">
-			<PaperButton quiet>{project.hidden ? 'unhide it' : 'hide it'}</PaperButton>
-			<p class="small">
-				hidden projects are test or fraud ones. they dont count in the review stats.
-			</p>
-		</form>
-	{/if}
+		{#if data.canHide}
+			<form method="POST" action="?/hide" use:enhance class="hide">
+				<Button type="submit" variant="outline" wobble="interact">
+					{project.hidden ? 'unhide it' : 'hide it'}
+				</Button>
+				<p class="small">
+					hidden projects are test or fraud ones. they dont count in the review stats.
+				</p>
+			</form>
+		{/if}
+	</div>
+
+	<hr class="perf" />
+	<section class="part">
+		<h2>every ship</h2>
+		{#if data.ships.length === 0}
+			<EmptyState icon="ship" title="it hasnt shipped yet" description="" />
+		{:else}
+			<ol class="ships">
+				{#each data.ships as ship (ship.id)}
+					<li>
+						<p class="when">
+							<a href="/review/{ship.id}">ship {ship.number}</a>, {formatDate(ship.createdAt)}:
+							<Badge variant={shipStatusBadge(ship.status)} size="sm">
+								{shipStatusLabel(ship.status)}
+							</Badge>
+							{#if ship.flags.includes('fraud')}<Badge variant="danger" size="sm">fraud</Badge>{/if}
+							{#if ship.flags.includes('second_look')}<Badge variant="accent" size="sm">
+									second look
+								</Badge>{/if}
+						</p>
+						{#if ship.quickCheckedBy || ship.reviewedBy}
+							<p class="small">
+								{#if ship.quickCheckedBy}quick check: {ship.quickCheckedBy}.{/if}
+								{#if ship.reviewedBy}review: {ship.reviewedBy}{#if ship.reviewedAt}, {formatDate(
+											ship.reviewedAt
+										)}{/if}.{/if}
+							</p>
+						{/if}
+						{#if ship.approvedHours !== null}
+							<p>
+								{formatAmount(ship.approvedHours)} of {formatAmount(
+									ship.claimedHours ?? ship.approvedHours
+								)} h, tier {ship.tier}{#if ship.rolls !== null}, {formatAmount(ship.rolls)} rolls{/if}
+							</p>
+						{/if}
+						{#if ship.noteToMaker}<p><span class="label">to them:</span> {ship.noteToMaker}</p>{/if}
+						{#if ship.internalNotes}<p>
+								<span class="label">staff only:</span>
+								{ship.internalNotes}
+							</p>{/if}
+					</li>
+				{/each}
+			</ol>
+		{/if}
+	</section>
 </div>
-
-<hr class="perf" />
-<section class="part">
-	<h2>every ship</h2>
-	{#if data.ships.length === 0}
-		<p class="small">it hasnt shipped yet.</p>
-	{:else}
-		<ol class="ships">
-			{#each data.ships as ship (ship.id)}
-				<li>
-					<p class="when">
-						<a href="/review/{ship.id}">ship {ship.number}</a>, {formatDate(ship.createdAt)}:
-						{shipStatusLabel(ship.status)}
-						{#if ship.flags.includes('fraud')}<span class="flag">fraud</span>{/if}
-						{#if ship.flags.includes('second_look')}<span class="flag">second look</span>{/if}
-					</p>
-					{#if ship.quickCheckedBy || ship.reviewedBy}
-						<p class="small">
-							{#if ship.quickCheckedBy}quick check: {ship.quickCheckedBy}.{/if}
-							{#if ship.reviewedBy}review: {ship.reviewedBy}{#if ship.reviewedAt}, {formatDate(
-										ship.reviewedAt
-									)}{/if}.{/if}
-						</p>
-					{/if}
-					{#if ship.approvedHours !== null}
-						<p>
-							{formatAmount(ship.approvedHours)} of {formatAmount(
-								ship.claimedHours ?? ship.approvedHours
-							)} h, tier {ship.tier}{#if ship.rolls !== null}, {formatAmount(ship.rolls)} rolls{/if}
-						</p>
-					{/if}
-					{#if ship.noteToMaker}<p><span class="label">to them:</span> {ship.noteToMaker}</p>{/if}
-					{#if ship.internalNotes}<p>
-							<span class="label">staff only:</span>
-							{ship.internalNotes}
-						</p>{/if}
-				</li>
-			{/each}
-		</ol>
-	{/if}
-</section>
 
 <style>
 	.back {
@@ -130,21 +143,9 @@
 	.tags {
 		display: flex;
 		flex-wrap: wrap;
+		align-items: center;
 		gap: 8px;
 		margin-top: 16px;
-	}
-
-	.tag,
-	.flag {
-		font-family: var(--font-heading);
-		background: var(--color-perf);
-		padding: 0 6px;
-	}
-
-	.flag {
-		background: var(--color-ink);
-		color: var(--color-paper);
-		margin-left: 6px;
 	}
 
 	dl {
@@ -155,8 +156,8 @@
 
 	dt,
 	.label {
-		font-family: var(--font-heading);
-		color: var(--color-eyes);
+		font-family: var(--ui-font-heading);
+		color: var(--ui-muted);
 	}
 
 	dd {
@@ -171,8 +172,8 @@
 	}
 
 	.small {
-		font-size: 0.875rem;
-		color: var(--color-eyes);
+		font-size: 1rem;
+		color: var(--ui-muted);
 	}
 
 	.ships {
@@ -183,7 +184,7 @@
 	}
 
 	.when {
-		font-family: var(--font-heading);
+		font-family: var(--ui-font-heading);
 	}
 
 	@media (min-width: 640px) {
