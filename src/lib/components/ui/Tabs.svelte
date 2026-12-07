@@ -217,7 +217,7 @@
 				aria-hidden="true"
 			>
 				{#if wob.active}
-					<Wobble radius={7} jitter={wobble === 'interact' ? 0.95 : 0.7} />
+					<Wobble radius={7} jitter={wobble === 'interact' ? 1.55 : 1.35} />
 				{/if}
 			</span>
 		{/if}
@@ -302,10 +302,24 @@
 
 	.ui-tab-list.is-vertical {
 		flex-direction: column;
+		align-items: stretch;
 	}
 
 	.ui-tab-list.is-full .ui-tab-btn {
 		flex: 1;
+	}
+
+	.ui-tab-list.is-vertical .ui-tab-btn {
+		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: flex-start;
+		width: 100%;
+		height: auto;
+		min-height: 36px;
+		padding-block: 7px;
+		text-align: left;
+		line-height: 1.25;
 	}
 
 	.ui-tab-indicator {
