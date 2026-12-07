@@ -13,7 +13,7 @@
 <div class="part">
 	<p class="back"><a href="/admin">admin</a></p>
 	<h1>log</h1>
-	<p class="lede">everything staff did, newest first. times are in utc.</p>
+	<p class="lede">every change on the site, by staff and makers. newest first, times in utc.</p>
 </div>
 
 <hr class="perf" />

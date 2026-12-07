@@ -58,3 +58,6 @@ export type DemoType = keyof typeof DEMO_TYPES;
 
 /** most screenshots one ship can have */
 export const MAX_SCREENSHOTS = 6;
+
+/** each screenshot has to be under this. the ship form checks it before sending, the server again */
+export const MAX_SCREENSHOT_BYTES = 8 * 1024 * 1024;

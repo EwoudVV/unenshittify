@@ -17,6 +17,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			ships: project._count.ships
 		})),
 		loginOpen: true,
+		// so they hear about the id check before they fill in a whole project
+		verified: locals.user.yswsEligible,
 		deleted: url.searchParams.has('deleted')
 	};
 };

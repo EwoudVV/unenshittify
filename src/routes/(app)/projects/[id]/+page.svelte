@@ -87,20 +87,25 @@
 				your last ship is waiting for review. reviews take up to 3 days, and you can ship again
 				after.
 			</p>
-		{:else if data.missing.length > 0}
-			<p class="note">
-				before you can ship it, add {data.missing.join(', ')}.
-				<a href="/projects/{project.id}/edit">edit the project</a>
-			</p>
-		{:else if data.canShip}
+		{:else if data.missing.length > 0 || !data.canShip}
+			<!-- everything thats left, at once, so nobody fills in the project and only then hears about their id -->
+			<p class="note">before you can ship it:</p>
+			<ul class="todo">
+				{#each data.missing as item (item)}
+					<li>add {item}</li>
+				{/each}
+				{#if !data.canShip}
+					<li>hack club has to verify your id. <a href="/account">check your account</a></li>
+				{/if}
+			</ul>
+			{#if data.missing.length > 0}
+				<PaperButton href="/projects/{project.id}/edit">edit the project</PaperButton>
+			{/if}
+		{:else}
 			<PaperButton href="/projects/{project.id}/ship">
 				{data.ships.length > 0 ? 'ship an update' : 'ship it'}
 			</PaperButton>
 			<p class="small">you add the demo link and screenshots when you ship.</p>
-		{:else}
-			<p class="note">
-				you can ship once hack club verifies your id. <a href="/account">check your account</a>
-			</p>
 		{/if}
 	</div>
 </div>
@@ -168,6 +173,30 @@
 		font-family: var(--font-heading);
 		background: var(--color-perf);
 		padding: 0 6px;
+	}
+
+	/* whats left before shipping, as empty boxes to tick off */
+	.todo {
+		list-style: none;
+		padding: 0;
+		margin: 8px 0 16px;
+		display: grid;
+		gap: 6px;
+	}
+
+	.todo li {
+		display: flex;
+		align-items: baseline;
+		gap: 10px;
+	}
+
+	.todo li::before {
+		content: '';
+		flex: none;
+		width: 12px;
+		height: 12px;
+		border: 2px solid var(--color-ink);
+		translate: 0 1px;
 	}
 
 	.edit {

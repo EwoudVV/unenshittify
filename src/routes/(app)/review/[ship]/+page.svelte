@@ -46,6 +46,16 @@
 			Number(approvedHours) < data.hours.total - 0.001
 	);
 
+	// the button says what it does, since wipey tells the maker straight away
+	const submitLabel = $derived.by(() => {
+		if (decision === 'approve') {
+			return preview === null ? 'approve' : `approve and pay ${formatAmount(preview)} rolls`;
+		}
+		if (decision === 'send_back') return 'send it back';
+		if (decision === 'reject') return 'reject it';
+		return 'submit review';
+	});
+
 	// what this review would pay, while they type
 	const preview = $derived.by(() => {
 		const hours = Number(approvedHours);
@@ -128,6 +138,13 @@
 		<p class="banner">you were away too long and someone else opened it. reload before deciding.</p>
 	{:else if ship.quickCheckedBy}
 		<p class="note">passed the quick check ({ship.quickCheckedBy}).</p>
+	{/if}
+	{#if data.canAct && data.claim?.mine && !lostClaim}
+		<!-- opening it claimed it. say so, and give a way to let go -->
+		<form method="POST" action="?/release" class="release">
+			<p>its yours while this page is open, so nobody else decides it at the same time.</p>
+			<PaperButton quiet>let go of it</PaperButton>
+		</form>
 	{/if}
 </div>
 
@@ -404,7 +421,8 @@
 				<span>looks like fraud</span>
 			</label>
 			<div>
-				<PaperButton disabled={sending}>{sending ? 'sending...' : 'submit review'}</PaperButton>
+				<PaperButton disabled={sending}>{sending ? 'sending...' : submitLabel}</PaperButton>
+				<p class="after">wipey dms them your decision and notes right away.</p>
 			</div>
 		</form>
 	{/if}
@@ -564,6 +582,21 @@
 
 	.field-row label {
 		font-family: var(--font-heading);
+	}
+
+	.release {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px 16px;
+		margin-top: 16px;
+		color: var(--color-eyes);
+	}
+
+	/* what happens when they press it */
+	.after {
+		color: var(--color-eyes);
+		margin-top: 8px;
 	}
 
 	/* a plain box for the one field that updates the rolls preview as you type */

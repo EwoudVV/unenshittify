@@ -37,6 +37,12 @@
 		<p class="lede">add a project, then ship it when its ready.</p>
 		<div class="actions"><PaperButton href="/projects/new">add a project</PaperButton></div>
 	{/if}
+	{#if data.projects && 'verified' in data && !data.verified}
+		<p class="note">
+			you can add projects now, but shipping needs hack club to verify your id first.
+			<a href="/account">check your account</a>
+		</p>
+	{/if}
 </div>
 
 {#each data.projects ?? [] as project, i (project.id)}

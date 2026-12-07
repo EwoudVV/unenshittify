@@ -49,7 +49,15 @@
 			<dt>email</dt>
 			<dd>{data.user.email}</dd>
 			<dt>slack</dt>
-			<dd>{data.user.slackLinked ? 'linked' : 'not linked to your hack club account yet'}</dd>
+			<dd>
+				{#if data.user.slackLinked}
+					linked
+				{:else}
+					not linked yet. hackatime hours are found through it, so
+					<a href="https://auth.hackclub.com" rel="noopener">link slack on hack club auth</a>, then
+					log in here again
+				{/if}
+			</dd>
 			<dt>can you ship?</dt>
 			<dd class:yes={canShip.yes}>
 				{canShip.text}

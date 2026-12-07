@@ -5,7 +5,13 @@
 	import Field from '#lib/components/Field.svelte';
 	import PaperButton from '#lib/components/PaperButton.svelte';
 	import Wobble from '#lib/components/Wobble.svelte';
-	import { DEMO_TYPES, type DemoType, formatAmount, formatDate } from '#lib/ships.ts';
+	import {
+		DEMO_TYPES,
+		type DemoType,
+		formatAmount,
+		formatDate,
+		MAX_SCREENSHOT_BYTES
+	} from '#lib/ships.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -37,11 +43,30 @@
 	const rule = $derived(demoType in DEMO_TYPES ? DEMO_TYPES[demoType as DemoType].rule : '');
 	const isSoftware = $derived(data.project.kind === 'software');
 
-	// little previews of the picked screenshots, before anything is sent
+	// little previews of the picked screenshots, before anything is sent. too many or too big
+	// gets caught here, so nobody waits for a slow upload just to hear it was over 8 mb
 	let previews = $state<{ name: string; url: string }[]>([]);
+	let pickProblem = $state('');
 	function showPreviews(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
 		for (const preview of previews) URL.revokeObjectURL(preview.url);
-		const files = Array.from((event.currentTarget as HTMLInputElement).files ?? []);
+		const files = Array.from(input.files ?? []);
+		const tooBig = files
+			.filter((file) => file.size > MAX_SCREENSHOT_BYTES)
+			.map((file) => file.name);
+		if (files.length > data.maxScreenshots) {
+			pickProblem = `thats ${files.length}, pick at most ${data.maxScreenshots}`;
+		} else if (tooBig.length > 0) {
+			pickProblem = `${tooBig.join(', ')} ${tooBig.length === 1 ? 'is' : 'are'} over 8 mb. make ${tooBig.length === 1 ? 'it' : 'them'} smaller and pick again`;
+		} else {
+			pickProblem = '';
+		}
+		if (pickProblem) {
+			// nothing gets sent until they pick again
+			input.value = '';
+			previews = [];
+			return;
+		}
 		previews = files.map((file) => ({ name: file.name, url: URL.createObjectURL(file) }));
 	}
 	onDestroy(() => previews.forEach((preview) => URL.revokeObjectURL(preview.url)));
@@ -160,7 +185,7 @@
 			<h2><span class="num"><Wobble radius={99} />2</span>screenshots</h2>
 			<p class="hint">
 				1 to {data.maxScreenshots} pictures of it running, or photos of your hardware. png, jpg or webp,
-				not animated. hq doesnt take gifs or videos.
+				each under 8 mb and not animated. hack club doesnt take gifs or videos.
 			</p>
 			<label class="files">
 				<Wobble radius={12} />
@@ -172,7 +197,7 @@
 					multiple
 					required
 					onchange={showPreviews}
-					aria-describedby={errors.screenshots ? 'screenshots-error' : undefined}
+					aria-describedby={pickProblem || errors.screenshots ? 'screenshots-error' : undefined}
 				/>
 			</label>
 			{#if previews.length > 0}
@@ -182,8 +207,10 @@
 					{/each}
 				</ul>
 			{/if}
-			{#if errors.screenshots}
-				<p class="error" id="screenshots-error">{errors.screenshots}</p>
+			{#if pickProblem || errors.screenshots}
+				<p class="error" id="screenshots-error" role="alert">
+					{pickProblem || errors.screenshots}
+				</p>
 			{/if}
 		</section>
 

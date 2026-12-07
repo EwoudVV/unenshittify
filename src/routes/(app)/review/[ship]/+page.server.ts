@@ -4,6 +4,7 @@ import { dmReviewResult } from '#lib/server/notify.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
 import {
 	claimShip,
+	releaseClaim,
 	hackatimeHoursForShip,
 	missingQuickChecks,
 	parseReviewForm,
@@ -163,6 +164,13 @@ async function finish(outcome: ReviewOutcome, note: string | null, origin: strin
 }
 
 export const actions: Actions = {
+	// let go of it without deciding, so the next reviewer doesnt wait 5 minutes
+	release: async ({ locals, params }) => {
+		const staff = await staffFrom(locals, 'quickCheck');
+		await releaseClaim(shipIdFrom(params.ship), staff.userId);
+		redirect(303, '/review?done=released');
+	},
+
 	pass: async ({ locals, params, request }) => {
 		const staff = await staffFrom(locals, 'quickCheck');
 		const missing = missingQuickChecks(await request.formData());

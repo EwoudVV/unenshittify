@@ -158,7 +158,7 @@ describe('/admin/log', () => {
 		expect(data.events[2]).toMatchObject({
 			target: 'team member USAM000001',
 			project: null,
-			details: '{"before":["support"],"after":["support","reviewer"]}'
+			details: '+reviewer'
 		});
 		expect(data.events[3].details).toBeNull();
 	});
@@ -177,7 +177,8 @@ describe('/admin/log', () => {
 			'not so jolly duck',
 			'not so jolly duck'
 		]);
-		expect(slack.asked).toEqual([[ADMIN]]);
+		// and the team member whose roles changed, for their name
+		expect(slack.asked).toEqual([[ADMIN, 'USAM000001']]);
 	});
 
 	it('only loads names, never addresses or birthdays', async () => {

@@ -9,7 +9,8 @@
 		approved: 'approved. wipey is telling them.',
 		approved_with_hours_cut: 'approved with hours cut. wipey is telling them.',
 		sent_back: 'sent back. wipey is telling them what to fix.',
-		rejected: 'rejected. wipey is telling them.'
+		rejected: 'rejected. wipey is telling them.',
+		released: 'you let go of it. anyone can open it now.'
 	};
 
 	const percent = (value: number | null) => (value === null ? '-' : `${Math.round(value * 100)}%`);
@@ -37,6 +38,10 @@
 <div class="part">
 	<h1>review</h1>
 	<p class="lede">oldest first. every ship should get a review within 3 days.</p>
+	<p class="claims">
+		opening a ship claims it, so two people dont review the same one. its yours while the page is
+		open and for 5 minutes after you leave, or until you let go of it.
+	</p>
 	{#if data.done && doneText[data.done]}
 		<p class="done" role="status">{doneText[data.done]}</p>
 	{/if}
@@ -212,6 +217,11 @@
 		background: var(--color-ink);
 		color: var(--color-paper);
 		padding: 0 6px;
+	}
+
+	.claims {
+		color: var(--color-eyes);
+		margin-top: 12px;
 	}
 
 	.claimed {

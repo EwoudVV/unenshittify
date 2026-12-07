@@ -46,6 +46,7 @@
 
 <Field
 	name="replacesWhat"
+	later="needed to ship"
 	label="what does it replace?"
 	hint="the thing that got worse, like youtube or an hp printer"
 	value={text('replacesWhat')}
@@ -55,6 +56,7 @@
 
 <Field
 	name="whatGotWorse"
+	later="needed to ship"
 	label="what got worse?"
 	hint="what they changed, on purpose, that made it worse"
 	value={text('whatGotWorse')}
@@ -66,6 +68,7 @@
 
 <Field
 	name="gotWorseLink"
+	later="needed to ship"
 	label="a link about it"
 	hint="an article or changelog that shows it happened"
 	type="url"
@@ -78,6 +81,7 @@
 
 <Field
 	name="repoUrl"
+	later="needed to ship"
 	label="your repo"
 	hint="it has to be public, with an open source license, by the time you ship"
 	type="url"
@@ -102,6 +106,7 @@
 
 <Field
 	name="description"
+	later="needed to ship"
 	label="what does it do?"
 	hint="a sentence or two"
 	value={text('description')}

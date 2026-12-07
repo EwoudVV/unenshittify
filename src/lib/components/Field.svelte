@@ -16,6 +16,8 @@
 		multiline?: boolean;
 		rows?: number;
 		required?: boolean;
+		/** what a box thats not required says next to its label. a project field can be empty now but needed to ship */
+		later?: string;
 		maxlength?: number;
 		placeholder?: string;
 		autocomplete?: HTMLInputAttributes['autocomplete'];
@@ -34,6 +36,7 @@
 		multiline = false,
 		rows = 3,
 		required = false,
+		later = 'optional',
 		maxlength,
 		placeholder,
 		autocomplete,
@@ -50,7 +53,7 @@
 
 <div class="field-row">
 	<label for={id}>
-		{label}{#if !required}<span class="optional">(optional)</span>{/if}
+		{label}{#if !required}<span class="optional">({later})</span>{/if}
 	</label>
 	{#if hint}
 		<p class="hint" id="{id}-hint">{hint}</p>

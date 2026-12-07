@@ -37,6 +37,15 @@
 
 	const added = $derived(form?.action === 'add' && !form.errors ? form.slackId : null);
 	const removed = $derived(form?.action === 'remove' && !form.errors ? form.slackId : null);
+	// their name, kept from before they left the list, so the note doesnt show a slack id
+	let removedName = $state('');
+	function removeAs(key: string, name: string): SubmitFunction {
+		const send = sendAs(key);
+		return (input) => {
+			removedName = name;
+			return send(input);
+		};
+	}
 	const addValues = $derived(
 		form?.action === 'add' && form.values ? form.values : { slackId: '', roles: [] as string[] }
 	);
@@ -64,7 +73,7 @@
 <section class="part">
 	<h2>the team <span class="count">{data.members.length}</span></h2>
 	{#if removed}
-		<p class="done" role="status">removed {removed}</p>
+		<p class="done" role="status">removed {removedName || removed} from the team</p>
 	{/if}
 	<ul class="members">
 		{#each data.members as member (member.slackId)}
@@ -85,13 +94,16 @@
 						{#if you}<span class="tag">you</span>{/if}
 					</p>
 					{#if member.removable}
-						<form method="POST" action="?/remove" use:enhance={sendAs(removeKey)}>
-							<input type="hidden" name="slackId" value={member.slackId} />
-							<PaperButton quiet disabled={sending === removeKey}>
-								{sending === removeKey ? 'removing...' : 'remove'}
-								<span class="sr-only">{label}</span>
-							</PaperButton>
-						</form>
+						<!-- two steps, like deleting a project: open it, then say yes -->
+						<details class="remove">
+							<summary>remove<span class="sr-only"> {label}</span></summary>
+							<form method="POST" action="?/remove" use:enhance={removeAs(removeKey, label)}>
+								<input type="hidden" name="slackId" value={member.slackId} />
+								<PaperButton quiet disabled={sending === removeKey}>
+									{sending === removeKey ? 'removing...' : `yes, remove ${label}`}
+								</PaperButton>
+							</form>
+						</details>
 					{/if}
 				</div>
 				<form class="roles" method="POST" action="?/roles" use:enhance={sendAs(rolesKey)}>
@@ -194,6 +206,27 @@
 		margin-bottom: 10px;
 	}
 
+	.remove {
+		position: relative;
+	}
+
+	.remove summary {
+		cursor: pointer;
+		list-style: none;
+		font-family: var(--font-heading);
+		color: var(--color-eyes);
+		text-decoration: underline 2px;
+		text-underline-offset: 3px;
+	}
+
+	.remove summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.remove[open] summary {
+		margin-bottom: 8px;
+	}
+
 	/* why someone cant change this row, instead of a save button */
 	.locked {
 		color: var(--color-eyes);
@@ -276,7 +309,7 @@
 	.roles {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: center;
+		align-items: flex-end;
 		justify-content: space-between;
 		gap: 12px 24px;
 	}
@@ -292,6 +325,9 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px 20px;
+		/* the boxes wrap in here, so save stays on the right instead of dropping under them */
+		flex: 1 1 18rem;
+		min-width: 0;
 	}
 
 	.check {
