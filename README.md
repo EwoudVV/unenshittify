@@ -68,6 +68,7 @@ secret variables. mark them secret, so nobody can read them back and orchard kee
 - `SLACK_BOT_TOKEN` and `SLACK_APP_TOKEN`: wipey's tokens (see "wipey, the slack bot").
 - `BACKEND_API_KEY`: see "backend api".
 - `UI_DEV_PASSWORD`: the password for the ui kit at /ui. without it /ui is a 404.
+- `KAIROS_API_KEY`: the kairos program key. with it, hours come from kairos instead of hackatime.
 - `HCA_CLIENT_ID` and `HCA_CLIENT_SECRET`: see "logging in". add `https://unenshittify.hackclub.com/auth/callback` to the hca app first.
 
 plain variables:

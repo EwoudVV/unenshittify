@@ -1,4 +1,4 @@
-import { HACKATIME_URL, SEASON_START } from '$app/env/private';
+import { HACKATIME_URL, KAIROS_API_KEY, KAIROS_URL, SEASON_START } from '$app/env/private';
 import type { Prisma, ShipStatus } from '@prisma/client';
 import { isTier, QUICK_CHECKS, rollsFor, type TierNumber } from '../review.ts';
 import { logEvent } from './audit.ts';
@@ -477,7 +477,8 @@ export async function hackatimeHoursForShip(
 		since: since ?? undefined,
 		until: ship.createdAt,
 		projects: ship.hackatimeProjects,
-		baseUrl: HACKATIME_URL ?? process.env.HACKATIME_URL
+		baseUrl: KAIROS_API_KEY ? KAIROS_URL : (HACKATIME_URL ?? process.env.HACKATIME_URL),
+		apiKey: KAIROS_API_KEY
 	});
 	if (!result.ok) return { state: result.reason };
 	const projects = result.projects.map((p) => ({ name: p.name, hours: secondsToHours(p.seconds) }));

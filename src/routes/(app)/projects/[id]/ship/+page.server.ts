@@ -1,4 +1,11 @@
-import { CDN_API_KEY, CDN_URL, HACKATIME_URL, SEASON_START } from '$app/env/private';
+import {
+	CDN_API_KEY,
+	CDN_URL,
+	HACKATIME_URL,
+	KAIROS_API_KEY,
+	KAIROS_URL,
+	SEASON_START
+} from '$app/env/private';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { uploadScreenshot } from '#lib/server/cdn.ts';
 import { fetchHackatimeProjects, secondsToHours } from '#lib/server/hackatime.ts';
@@ -63,7 +70,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		} else {
 			const result = await fetchHackatimeProjects(identifier, {
 				since: since ?? undefined,
-				baseUrl: HACKATIME_URL ?? process.env.HACKATIME_URL
+				baseUrl: KAIROS_API_KEY ? KAIROS_URL : (HACKATIME_URL ?? process.env.HACKATIME_URL),
+				apiKey: KAIROS_API_KEY
 			});
 			hackatime = result.ok
 				? {

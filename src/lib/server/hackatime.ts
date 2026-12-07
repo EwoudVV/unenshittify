@@ -47,9 +47,10 @@ export async function fetchHackatimeProjects(
 		projects?: string[];
 		fetchFn?: typeof fetch;
 		baseUrl?: string;
+		apiKey?: string;
 	} = {}
 ): Promise<HackatimeResult> {
-	const { since, until, projects, fetchFn = fetch, baseUrl = BASE_URL } = opts;
+	const { since, until, projects, fetchFn = fetch, baseUrl = BASE_URL, apiKey } = opts;
 	const id = identifier.trim();
 	if (!id) return { ok: false, reason: 'not_found' };
 	const names = projects?.map((name) => name.trim()).filter(Boolean);
@@ -67,7 +68,10 @@ export async function fetchHackatimeProjects(
 		if (until) url.searchParams.set('end', until.toISOString());
 
 		const res = await fetchFn(url.toString(), {
-			headers: { accept: 'application/json' },
+			headers: {
+				accept: 'application/json',
+				...(apiKey ? { authorization: `Bearer ${apiKey}` } : {})
+			},
 			signal: AbortSignal.timeout(TIMEOUT_MS)
 		});
 		if (res.status === 404) return { ok: false, reason: 'not_found' };
