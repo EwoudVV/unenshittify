@@ -235,7 +235,7 @@ Know another one? **Post it in #unenshittify.**
 
 **Do I need 2 hours per journal?** No. Each journal needs at least 2 pictures, and more for longer sessions (see section 4).
 
-**Do I have to use Steer?** No, it’s optional.
+**Do I have to use [Steer](https://steer.duck.hackclub.app/)?** No, it’s optional.
 
 **Can I use AI for my pcb?** No. AI can help you learn or debug, but it can’t design your schematic, pcb or cad (see section 2).
 
