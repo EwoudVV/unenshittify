@@ -69,10 +69,10 @@
 			{@const problem = mine?.errors?.roles ?? mine?.errors?.slackId}
 			<li>
 				<div class="who">
+					{#if member.avatar}
+						<img class="avatar" src={member.avatar} alt="" width="32" height="32" />
+					{/if}
 					<p>
-						{#if member.avatar}
-							<img class="avatar" src={member.avatar} alt="" width="32" height="32" />
-						{/if}
 						<span class="name">{label}</span>
 						{#if member.name}<span class="id">{member.slackId}</span>{/if}
 						{#if you}<span class="tag">you</span>{/if}
@@ -238,15 +238,14 @@
 		color: var(--color-eyes);
 	}
 
-	/* their slack picture, in the same ink outline as everything else */
+	/* their slack picture, in the same ink outline as everything else. its own column, so a long
+	   name wraps next to it instead of under it */
 	.avatar {
-		display: inline-block;
-		vertical-align: middle;
+		flex: none;
 		width: 32px;
 		height: 32px;
 		border: 2px solid var(--color-ink);
 		border-radius: 8px;
-		margin-right: 8px;
 		background: var(--color-perf);
 	}
 
