@@ -1,14 +1,8 @@
-import {
-	CDN_API_KEY,
-	CDN_URL,
-	HACKATIME_URL,
-	KAIROS_API_KEY,
-	KAIROS_URL,
-	SEASON_START
-} from '$app/env/private';
+import { CDN_API_KEY, CDN_URL, SEASON_START } from '$app/env/private';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { uploadScreenshot } from '#lib/server/cdn.ts';
 import { fetchHackatimeProjects, secondsToHours } from '#lib/server/hackatime.ts';
+import { currentTracker } from '#lib/server/hours.ts';
 import {
 	getOwnedProject,
 	missingForShip,
@@ -68,10 +62,11 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		if (!identifier) {
 			hackatime = { state: 'no_slack', projects: [] };
 		} else {
+			const tracker = currentTracker();
 			const result = await fetchHackatimeProjects(identifier, {
 				since: since ?? undefined,
-				baseUrl: KAIROS_API_KEY ? KAIROS_URL : (HACKATIME_URL ?? process.env.HACKATIME_URL),
-				apiKey: KAIROS_API_KEY
+				baseUrl: tracker.baseUrl,
+				apiKey: tracker.apiKey
 			});
 			hackatime = result.ok
 				? {

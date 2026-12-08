@@ -1,8 +1,9 @@
-import { HACKATIME_URL, KAIROS_API_KEY, KAIROS_URL, SEASON_START } from '$app/env/private';
+import { SEASON_START } from '$app/env/private';
 import type { Prisma, ShipStatus } from '@prisma/client';
 import { isTier, QUICK_CHECKS, rollsFor, type TierNumber } from '../review.ts';
 import { logEvent } from './audit.ts';
 import { fetchHackatimeProjects, secondsToHours } from './hackatime.ts';
+import { currentTracker } from './hours.ts';
 import { getPrisma } from './prisma.ts';
 
 /** a claim lapses this many minutes after the page stops pinging it */
@@ -473,12 +474,13 @@ export async function hackatimeHoursForShip(
 	if (ship.hackatimeProjects.length === 0) return { state: 'none' };
 	if (!makerSlackId) return { state: 'no_slack' };
 	const since = await countFrom(ship.projectId, ship.createdAt);
+	const tracker = currentTracker();
 	const result = await fetchHackatimeProjects(makerSlackId, {
 		since: since ?? undefined,
 		until: ship.createdAt,
 		projects: ship.hackatimeProjects,
-		baseUrl: KAIROS_API_KEY ? KAIROS_URL : (HACKATIME_URL ?? process.env.HACKATIME_URL),
-		apiKey: KAIROS_API_KEY
+		baseUrl: tracker.baseUrl,
+		apiKey: tracker.apiKey
 	});
 	if (!result.ok) return { state: result.reason };
 	const projects = result.projects.map((p) => ({ name: p.name, hours: secondsToHours(p.seconds) }));

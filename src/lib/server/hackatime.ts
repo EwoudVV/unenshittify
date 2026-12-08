@@ -1,8 +1,10 @@
 import { z } from 'zod';
 
 /**
- * reads someone's coding time from hackatime (hackatime.hackclub.com).
- * the stats api is public so it needs no key, but people can turn public stats off
+ * reads someone's coding time from hackatime (hackatime.hackclub.com), or from kairos
+ * (kairos.hackclub.com), which answers the same api. hackatime's stats api is public, so it needs
+ * no key, but people can turn public stats off. kairos needs a program key, sent as a bearer
+ * token. hours.ts picks which one, and only ever gives the key with the kairos url
  */
 
 const BASE_URL = 'https://hackatime.hackclub.com';
