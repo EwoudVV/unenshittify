@@ -19,6 +19,80 @@ export function motionMs(ms: number): number {
 	return typeof window === 'undefined' || prefersReducedMotion() ? 0 : ms;
 }
 
+export const rollNavState: { pendingSheetHeight: number | null } = {
+	pendingSheetHeight: null
+};
+
+/**
+ * Smoothly animates a container's height from `fromHeight` to `contentEl.offsetHeight`,
+ * forcing a synchronous reflow so CSS height transitions never collapse into a single frame.
+ */
+export function animateElementHeight(
+	container: HTMLElement,
+	contentEl: HTMLElement,
+	fromHeight: number,
+	onSettle: () => void,
+	durationMs = 420
+): () => void {
+	let settled = false;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let ro: ResizeObserver | null = null;
+	let lastTarget = 0;
+
+	const finish = () => {
+		if (settled) return;
+		settled = true;
+		if (timer) clearTimeout(timer);
+		ro?.disconnect();
+		container.removeEventListener('transitionend', onTransitionEnd);
+		container.style.height = '';
+		container.style.transition = '';
+		onSettle();
+	};
+
+	const onTransitionEnd = (e: TransitionEvent) => {
+		if (e.target === container && e.propertyName === 'height') {
+			finish();
+		}
+	};
+	container.addEventListener('transitionend', onTransitionEnd);
+
+	const initialTarget = Math.ceil(contentEl.offsetHeight);
+	if (initialTarget <= 0 || Math.abs(initialTarget - fromHeight) < 2) {
+		finish();
+		return () => {};
+	}
+
+	lastTarget = initialTarget;
+	container.style.transition = 'none';
+	container.style.height = `${fromHeight}px`;
+	void container.offsetHeight;
+	container.style.transition = `height ${durationMs}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+	container.style.height = `${initialTarget}px`;
+	timer = setTimeout(finish, durationMs + 100);
+
+	if (typeof ResizeObserver !== 'undefined') {
+		ro = new ResizeObserver(() => {
+			if (settled) return;
+			const next = Math.ceil(contentEl.offsetHeight);
+			if (next > 0 && Math.abs(next - lastTarget) >= 2) {
+				lastTarget = next;
+				container.style.height = `${next}px`;
+				if (timer) clearTimeout(timer);
+				timer = setTimeout(finish, durationMs + 100);
+			}
+		});
+		ro.observe(contentEl);
+	}
+
+	return () => {
+		settled = true;
+		if (timer) clearTimeout(timer);
+		ro?.disconnect();
+		container.removeEventListener('transitionend', onTransitionEnd);
+	};
+}
+
 /**
  * Smoothly interpolates numeric progress values (such as 0..100 jumps) with cubic
  * ease-in-out while keeping tiny auto-increment ticks flowing continuously.

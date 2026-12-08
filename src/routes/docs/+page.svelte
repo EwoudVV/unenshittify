@@ -1,18 +1,47 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
-	import { fly } from 'svelte/transition';
+	import { fade } from 'svelte/transition';
 	import Wobble from '#lib/components/Wobble.svelte';
 	import Badge from '#ui/Badge.svelte';
 	import Button from '#ui/Button.svelte';
 	import Card from '#ui/Card.svelte';
 	import Tabs, { type TabItem } from '#ui/Tabs.svelte';
-	import { motionMs } from '#ui/motion.svelte.ts';
+	import { animateElementHeight, motionMs, rollNavState } from '#ui/motion.svelte.ts';
 	import '#ui/tokens.css';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	let sheetBodyEl = $state<HTMLDivElement | undefined>(undefined);
+	let sheetBodyInnerEl = $state<HTMLDivElement | undefined>(undefined);
+	let isSheetRolling = $state(false);
+
+	beforeNavigate(({ to }) => {
+		if (!to || to.url.pathname.startsWith('/docs') || to.url.pathname === '/' || to.url.pathname.startsWith('/ui')) {
+			return;
+		}
+		if (motionMs(420) <= 0 || !sheetBodyEl) return;
+		rollNavState.pendingSheetHeight = Math.round(sheetBodyEl.getBoundingClientRect().height);
+	});
+
+	function trackCrossLayoutRoll(el: HTMLElement) {
+		const fromH = rollNavState.pendingSheetHeight;
+		rollNavState.pendingSheetHeight = null;
+		const dur = motionMs(420);
+		if (fromH === null || dur <= 0 || !sheetBodyInnerEl) return;
+		isSheetRolling = true;
+		return animateElementHeight(
+			el,
+			sheetBodyInnerEl,
+			fromH,
+			() => {
+				isSheetRolling = false;
+			},
+			dur
+		);
+	}
 
 	let activeTab = $state('about');
 	let isDesktop = $state(true);
@@ -113,21 +142,28 @@
 </svelte:head>
 
 <!-- the docs are on the same hanging toilet paper sheet, with a sticky section sidebar -->
-<div
-	class="docs-stage"
-	class:has-sidebar-gutter={data.signedIn}
-	in:fly={{ y: 8, duration: motionMs(180), easing: cubicOut }}
->
+<div class="docs-stage" class:has-sidebar-gutter={data.signedIn}>
 	<main class="sheet ui-theme">
 		<Wobble tear={28} jitter={2} radius={6} />
 
-		<div class="topbar">
-			<a class="home" href="/">
-				<svg class="arrow" viewBox="0 0 24 12" aria-hidden="true">
-					<path d="M1 6.5C8 5.5 14 7 21 6M16.5 2.5 21 6l-4.5 3.5" />
-				</svg>
-				unenshittify
-			</a>
+		<div
+			bind:this={sheetBodyEl}
+			class="sheet-body"
+			class:is-rolling={isSheetRolling}
+			{@attach (el) => trackCrossLayoutRoll(el)}
+		>
+			<div
+				bind:this={sheetBodyInnerEl}
+				class="sheet-body-inner"
+				in:fade={{ duration: motionMs(200), delay: motionMs(40), easing: cubicOut }}
+			>
+				<div class="topbar">
+					<a class="home" href="/">
+						<svg class="arrow" viewBox="0 0 24 12" aria-hidden="true">
+							<path d="M1 6.5C8 5.5 14 7 21 6M16.5 2.5 21 6l-4.5 3.5" />
+						</svg>
+						unenshittify
+					</a>
 			<nav class="topnav" aria-label="site navigation">
 				{#if data.signedIn}
 					<a href="/projects">projects</a>
@@ -244,6 +280,8 @@
 				{/each}
 			</div>
 		</div>
+			</div>
+		</div>
 	</main>
 </div>
 
@@ -263,6 +301,15 @@
 		width: min(980px, 100% - 24px);
 		margin: -16px auto 0;
 		padding: 16px 0 48px;
+	}
+
+	.sheet-body,
+	.sheet-body-inner {
+		min-width: 0;
+	}
+
+	.sheet-body.is-rolling {
+		overflow: hidden;
 	}
 
 	.topbar {

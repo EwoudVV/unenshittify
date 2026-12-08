@@ -1,66 +1,85 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { cubicOut } from 'svelte/easing';
-	import { fade, fly } from 'svelte/transition';
+	import { fade } from 'svelte/transition';
 	import Wobble from '#lib/components/Wobble.svelte';
 	import Badge from '#ui/Badge.svelte';
 	import Button from '#ui/Button.svelte';
-	import { motionMs } from '#ui/motion.svelte.ts';
+	import { animateElementHeight, motionMs, rollNavState } from '#ui/motion.svelte.ts';
 	import '#ui/tokens.css';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
 
-	let rollMainEl = $state<HTMLDivElement | undefined>(undefined);
-	let rollHeight = $state<number | null>(null);
-	let rollSettleTimer: ReturnType<typeof setTimeout> | undefined;
+	let sheetBodyEl = $state<HTMLDivElement | undefined>(undefined);
+	let sheetBodyInnerEl = $state<HTMLDivElement | undefined>(undefined);
+	let isSheetRolling = $state(false);
 
-	function finishRoll() {
-		if (rollSettleTimer) {
-			clearTimeout(rollSettleTimer);
-			rollSettleTimer = undefined;
-		}
-		rollHeight = null;
-	}
+	let rollMainEl = $state<HTMLDivElement | undefined>(undefined);
+	let isRolling = $state(false);
+	let pendingFromHeight: number | null = null;
+	let cancelPendingHeight: (() => void) | undefined;
 
 	beforeNavigate(({ from, to }) => {
-		if (!rollMainEl || !to || from?.url.pathname === to.url.pathname) return;
-		if (motionMs(280) <= 0) return;
-		if (rollSettleTimer) clearTimeout(rollSettleTimer);
-		rollHeight = Math.round(rollMainEl.getBoundingClientRect().height);
-		rollSettleTimer = setTimeout(finishRoll, 500);
+		if (!to || from?.url.pathname === to.url.pathname) return;
+		const dur = motionMs(420);
+		if (dur <= 0) return;
+
+		if (to.url.pathname.startsWith('/docs') && sheetBodyEl) {
+			rollNavState.pendingSheetHeight = Math.round(sheetBodyEl.getBoundingClientRect().height);
+			return;
+		}
+
+		if (rollMainEl && !to.url.pathname.startsWith('/ui') && to.url.pathname !== '/') {
+			cancelPendingHeight?.();
+			cancelPendingHeight = undefined;
+			const startH = Math.round(rollMainEl.getBoundingClientRect().height);
+			pendingFromHeight = startH;
+			rollMainEl.style.transition = 'none';
+			rollMainEl.style.height = `${startH}px`;
+			isRolling = true;
+		}
 	});
 
+	function trackCrossLayoutRoll(el: HTMLElement) {
+		const fromH = rollNavState.pendingSheetHeight;
+		rollNavState.pendingSheetHeight = null;
+		const dur = motionMs(420);
+		if (fromH === null || dur <= 0 || !sheetBodyInnerEl) return;
+		isSheetRolling = true;
+		return animateElementHeight(
+			el,
+			sheetBodyInnerEl,
+			fromH,
+			() => {
+				isSheetRolling = false;
+			},
+			dur
+		);
+	}
+
 	function trackRollPage(el: HTMLElement) {
-		if (untrack(() => rollHeight) === null) return;
-		let cancelled = false;
-		let frameReady = false;
-		const measure = () => {
-			if (cancelled || !frameReady || untrack(() => rollHeight) === null) return;
-			const target = Math.ceil(el.offsetHeight);
-			if (target <= 0) return;
-			const current = untrack(() => rollHeight);
-			if (current === null || Math.abs(target - current) < 2) {
-				finishRoll();
-				return;
-			}
-			rollHeight = target;
-			if (rollSettleTimer) clearTimeout(rollSettleTimer);
-			rollSettleTimer = setTimeout(finishRoll, 340);
-		};
-		const rafId = requestAnimationFrame(() => {
-			frameReady = true;
-			measure();
-		});
-		const ro =
-			typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => measure()) : null;
-		ro?.observe(el);
+		const fromH = pendingFromHeight;
+		pendingFromHeight = null;
+		const dur = motionMs(420);
+		if (fromH === null || dur <= 0 || !rollMainEl) {
+			isRolling = false;
+			return;
+		}
+		cancelPendingHeight = animateElementHeight(
+			rollMainEl,
+			el,
+			fromH,
+			() => {
+				isRolling = false;
+				cancelPendingHeight = undefined;
+			},
+			dur
+		);
 		return () => {
-			cancelled = true;
-			cancelAnimationFrame(rafId);
-			ro?.disconnect();
+			cancelPendingHeight?.();
+			cancelPendingHeight = undefined;
 		};
 	}
 
@@ -108,73 +127,72 @@
 		<main class="sheet">
 			<Wobble tear={28} jitter={2} radius={6} />
 
-			<header class="topbar">
-				<div class="topbar-left">
-					{#if intermediateBack}
-						<a class="home" href={intermediateBack.href}>
-							<svg class="arrow" viewBox="0 0 24 12" aria-hidden="true">
-								<path d="M1 6.5C8 5.5 14 7 21 6M16.5 2.5 21 6l-4.5 3.5" />
-							</svg>
-							{intermediateBack.label}
-						</a>
-					{:else}
-						<a class="home" href="/">
-							<svg class="arrow" viewBox="0 0 24 12" aria-hidden="true">
-								<path d="M1 6.5C8 5.5 14 7 21 6M16.5 2.5 21 6l-4.5 3.5" />
-							</svg>
-							unenshittify
-						</a>
-					{/if}
-					<span class="crumb-sep" aria-hidden="true">/</span>
-					<span class="crumb-here">{sectionMeta}</span>
-				</div>
-
-				<div class="topbar-right">
-					{#if rollsText !== null}
-						<Badge variant="accent" size="md">
-							{rollsText}
-							{data.rolls === 1 ? 'roll' : 'rolls'}
-						</Badge>
-					{/if}
-					{#if showWorkspaceNav}
-						<div class="desktop-cta">
-							<Button
-								onclick={() => void goto('/projects/new')}
-								variant="primary"
-								size="sm"
-								wobble="interact"
-							>
-								+ new project
-							</Button>
-						</div>
-					{/if}
-					<img class="mascot" src="/mascot.svg" width="300" height="300" alt="" />
-				</div>
-			</header>
-
-			<hr class="perf" />
-
 			<div
-				bind:this={rollMainEl}
-				class="roll-main"
-				class:is-rolling={rollHeight !== null}
-				style:height={rollHeight !== null ? `${rollHeight}px` : undefined}
-				ontransitionend={(e) => {
-					if (e.target === rollMainEl && e.propertyName === 'height') {
-						finishRoll();
-					}
-				}}
+				bind:this={sheetBodyEl}
+				class="sheet-body"
+				class:is-rolling={isSheetRolling}
+				{@attach (el) => trackCrossLayoutRoll(el)}
 			>
-				{#key page.url.pathname}
-					<div
-						class="roll-page"
-						{@attach (el) => trackRollPage(el)}
-						in:fly={{ y: 8, duration: motionMs(180), delay: motionMs(45), easing: cubicOut }}
-						out:fade={{ duration: motionMs(75) }}
-					>
-						{@render children()}
+				<div bind:this={sheetBodyInnerEl} class="sheet-body-inner">
+					<header class="topbar">
+						<div class="topbar-left">
+							{#if intermediateBack}
+								<a class="home" href={intermediateBack.href}>
+									<svg class="arrow" viewBox="0 0 24 12" aria-hidden="true">
+										<path d="M1 6.5C8 5.5 14 7 21 6M16.5 2.5 21 6l-4.5 3.5" />
+									</svg>
+									{intermediateBack.label}
+								</a>
+							{:else}
+								<a class="home" href="/">
+									<svg class="arrow" viewBox="0 0 24 12" aria-hidden="true">
+										<path d="M1 6.5C8 5.5 14 7 21 6M16.5 2.5 21 6l-4.5 3.5" />
+									</svg>
+									unenshittify
+								</a>
+							{/if}
+							<span class="crumb-sep" aria-hidden="true">/</span>
+							<span class="crumb-here">{sectionMeta}</span>
+						</div>
+
+						<div class="topbar-right">
+							{#if rollsText !== null}
+								<Badge variant="accent" size="md">
+									{rollsText}
+									{data.rolls === 1 ? 'roll' : 'rolls'}
+								</Badge>
+							{/if}
+							{#if showWorkspaceNav}
+								<div class="desktop-cta">
+									<Button
+										onclick={() => void goto('/projects/new')}
+										variant="primary"
+										size="sm"
+										wobble="interact"
+									>
+										+ new project
+									</Button>
+								</div>
+							{/if}
+							<img class="mascot" src="/mascot.svg" width="300" height="300" alt="" />
+						</div>
+					</header>
+
+					<hr class="perf" />
+
+					<div bind:this={rollMainEl} class="roll-main" class:is-rolling={isRolling}>
+						{#key page.url.pathname}
+							<div
+								class="roll-page"
+								{@attach (el) => trackRollPage(el)}
+								in:fade={{ duration: motionMs(200), delay: motionMs(40), easing: cubicOut }}
+								out:fade={{ duration: motionMs(90) }}
+							>
+								{@render children()}
+							</div>
+						{/key}
 					</div>
-				{/key}
+				</div>
 			</div>
 		</main>
 	</div>
@@ -312,11 +330,19 @@
 		}
 	}
 
+	.sheet-body,
+	.sheet-body-inner {
+		min-width: 0;
+	}
+
+	.sheet-body.is-rolling {
+		overflow: hidden;
+	}
+
 	.roll-main {
 		min-width: 0;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 	}
 
 	.roll-main.is-rolling {
@@ -325,6 +351,7 @@
 
 	.roll-page {
 		grid-area: 1 / 1;
+		align-self: start;
 		min-width: 0;
 	}
 
