@@ -273,6 +273,13 @@
 						: 'from the start'} until this ship. ai time already counts as 1/3."
 					compact
 				/>
+			{:else if data.hours.state === 'no_key'}
+				<!-- never swapped for hackatime: the project names and the counting differ -->
+				<Alert variant="danger">
+					this ship reads its hours from kairos, but the site has no kairos key right now, so they
+					cant be checked. ask an admin before you decide.
+				</Alert>
+				<p class="note">projects they listed: {ship.hackatimeProjects.join(', ')}</p>
 			{:else}
 				<p class="note">
 					{hoursHelp[data.hours.state]} projects they listed: {ship.hackatimeProjects.join(', ') ||

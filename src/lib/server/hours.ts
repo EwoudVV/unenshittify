@@ -35,3 +35,13 @@ function kairosTracker(): Tracker | null {
 export function currentTracker(): Tracker {
 	return kairosTracker() ?? hackatimeTracker();
 }
+
+/** a ship reads hours from the source it was shipped with. older ships use the current one */
+export function shipHoursSource(saved: string | null): HoursSource {
+	return saved === 'kairos' || saved === 'hackatime' ? saved : currentTracker().source;
+}
+
+/** where to read a sources hours. null when its kairos but this server has no key */
+export function trackerFor(source: HoursSource): Tracker | null {
+	return source === 'kairos' ? kairosTracker() : hackatimeTracker();
+}
