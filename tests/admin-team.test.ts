@@ -13,6 +13,11 @@ vi.mock('../src/lib/server/slackProfiles.ts', () => ({
 }));
 
 import {
+	type Actor,
+	cantEditReason,
+	cantRemoveReason,
+	grantableRoles,
+	nextRoles,
 	parseAddForm,
 	parseRemoveForm,
 	parseRolesForm,
@@ -23,6 +28,12 @@ import { actions, load } from '../src/routes/(app)/admin/team/+page.server.ts';
 const ADMIN = 'UADMIN0001';
 const SAM = 'USAM000001';
 const NEW = 'U07ABC1234';
+// someone with team but not admin, like a helper who onboards reviewers
+const LEAD = 'ULEAD00001';
+const ALEX = 'UALEX00001';
+
+const ADMIN_ACTOR: Actor = { slackId: ADMIN, roles: ['support', 'admin'] };
+const LEAD_ACTOR: Actor = { slackId: LEAD, roles: ['support', 'reviewer', 'team'] };
 
 function formOf(fields: Record<string, string | string[]>): FormData {
 	const form = new FormData();
@@ -56,32 +67,45 @@ describe('reading the role boxes', () => {
 
 describe('changing roles', () => {
 	it('lets an admin change anyones roles, other admins included', () => {
-		expect(parseRolesForm(formOf({ slackId: SAM, roles: ['reviewer', 'admin'] }), ADMIN)).toEqual({
+		expect(
+			parseRolesForm(formOf({ slackId: SAM, roles: ['reviewer', 'admin'] }), ADMIN_ACTOR)
+		).toEqual({
 			ok: true,
 			data: { slackId: SAM, roles: ['reviewer', 'admin'] }
 		});
-		expect(parseRolesForm(formOf({ slackId: SAM, roles: ['support'] }), ADMIN).ok).toBe(true);
+		expect(parseRolesForm(formOf({ slackId: SAM, roles: ['support'] }), ADMIN_ACTOR).ok).toBe(true);
 	});
 
 	it('lets admins change their own roles, as long as admin stays', () => {
-		const parsed = parseRolesForm(formOf({ slackId: ADMIN, roles: ['admin', 'reviewer'] }), ADMIN);
+		const parsed = parseRolesForm(
+			formOf({ slackId: ADMIN, roles: ['admin', 'reviewer'] }),
+			ADMIN_ACTOR
+		);
 		expect(parsed).toEqual({ ok: true, data: { slackId: ADMIN, roles: ['reviewer', 'admin'] } });
 	});
 
 	it('refuses an admin taking admin away from themselves', () => {
-		const parsed = parseRolesForm(formOf({ slackId: ADMIN, roles: ['support'] }), ADMIN);
+		const parsed = parseRolesForm(formOf({ slackId: ADMIN, roles: ['support'] }), ADMIN_ACTOR);
 		expect(!parsed.ok && parsed.errors.roles).toBe('you cant take admin away from yourself');
 	});
 
-	it('needs at least one role, removing is how you drop them all', () => {
-		const parsed = parseRolesForm(formOf({ slackId: SAM }), ADMIN);
-		expect(!parsed.ok && parsed.errors.roles).toBe(
-			'tick at least one role, or remove them instead'
-		);
+	it('only reads the boxes, the page checks that someone keeps a role', () => {
+		expect(parseRolesForm(formOf({ slackId: SAM }), ADMIN_ACTOR)).toEqual({
+			ok: true,
+			data: { slackId: SAM, roles: [] }
+		});
+	});
+
+	it('only stops admins from dropping their own admin', () => {
+		const lead = parseRolesForm(formOf({ slackId: LEAD, roles: ['support'] }), LEAD_ACTOR);
+		expect(lead.ok).toBe(true);
 	});
 
 	it('refuses unknown roles', () => {
-		const parsed = parseRolesForm(formOf({ slackId: SAM, roles: ['support', 'owner'] }), ADMIN);
+		const parsed = parseRolesForm(
+			formOf({ slackId: SAM, roles: ['support', 'owner'] }),
+			ADMIN_ACTOR
+		);
 		expect(!parsed.ok && parsed.errors.roles).toBe('thats not one of the roles');
 	});
 });
@@ -132,6 +156,67 @@ describe('removing someone', () => {
 			ok: true,
 			data: { slackId: SAM }
 		});
+	});
+});
+
+describe('who can hand out what', () => {
+	it('lets admins hand out anything, team only what they have, and nobody else anything', () => {
+		expect(grantableRoles(['admin'])).toEqual([
+			'support',
+			'reviewer',
+			'fraud',
+			'fulfillment',
+			'log',
+			'team',
+			'admin'
+		]);
+		expect(grantableRoles(['support', 'reviewer', 'team'])).toEqual([
+			'support',
+			'reviewer',
+			'team'
+		]);
+		expect(grantableRoles(['support', 'reviewer', 'log'])).toEqual([]);
+	});
+
+	it('never lets team hand out admin, even next to other roles', () => {
+		const next = nextRoles(LEAD_ACTOR, ['support'], ['support', 'admin']);
+		expect(next).toEqual({ ok: false, error: 'only admins can hand out admin' });
+		expect(nextRoles(LEAD_ACTOR, [], ['fulfillment'])).toEqual({
+			ok: false,
+			error: 'you can only hand out roles you have, not fulfillment'
+		});
+	});
+
+	it('keeps roles team cant hand out as they were', () => {
+		expect(nextRoles(LEAD_ACTOR, ['support', 'fulfillment'], ['reviewer'])).toEqual({
+			ok: true,
+			roles: ['reviewer', 'fulfillment']
+		});
+		expect(nextRoles(ADMIN_ACTOR, ['support', 'fulfillment'], ['reviewer'])).toEqual({
+			ok: true,
+			roles: ['reviewer']
+		});
+	});
+
+	it('only lets team change people who arent admins and arent themselves', () => {
+		expect(cantEditReason(LEAD_ACTOR, SAM, ['support'])).toBeNull();
+		expect(cantEditReason(LEAD_ACTOR, ADMIN, ['admin'])).toBe(
+			'only admins can change an admins roles'
+		);
+		expect(cantEditReason(LEAD_ACTOR, LEAD, LEAD_ACTOR.roles)).toBe(
+			'ask an admin to change your own roles'
+		);
+		expect(cantEditReason(ADMIN_ACTOR, ADMIN, ['admin'])).toBeNull();
+	});
+
+	it('only lets team remove people whose roles they could all hand out', () => {
+		expect(cantRemoveReason(LEAD_ACTOR, SAM, ['support', 'reviewer'])).toBeNull();
+		expect(cantRemoveReason(LEAD_ACTOR, ALEX, ['support', 'fulfillment'])).toBe(
+			'they have roles you cant hand out, ask an admin'
+		);
+		expect(cantRemoveReason(LEAD_ACTOR, ADMIN, ['admin'])).toBe('only admins can remove an admin');
+		expect(cantRemoveReason(ADMIN_ACTOR, ADMIN, ['admin'])).toBe('you cant remove yourself');
+		expect(cantRemoveReason(ADMIN_ACTOR, ALEX, ['admin'])).toBeNull();
 	});
 });
 
@@ -255,9 +340,10 @@ describe('/admin/team', () => {
 		]);
 	});
 
-	it('is a 404 for anyone who isnt an admin, logged out included', async () => {
+	it('is a 404 for anyone without team or admin, logged out included', async () => {
 		db.team.set('UREVIEW001', ['reviewer']);
-		for (const slackId of ['UREVIEW001', 'UNOBODY001', null]) {
+		db.team.set('ULOGGER001', ['log', 'fraud']);
+		for (const slackId of ['UREVIEW001', 'ULOGGER001', 'UNOBODY001', null]) {
 			expect(isHttpError(await thrown(() => load(event(slackId))), 404)).toBe(true);
 			const add = post('add', { slackId: NEW, roles: ['admin'] }, slackId as string);
 			expect(isHttpError(await thrown(() => actions.add(add)), 404)).toBe(true);
@@ -271,9 +357,24 @@ describe('/admin/team', () => {
 		const data = await load(event(ADMIN));
 		expect(data).toEqual({
 			me: ADMIN,
+			grantable: ['support', 'reviewer', 'fraud', 'fulfillment', 'log', 'team', 'admin'],
 			members: [
-				{ slackId: SAM, name: 'sam lee', avatar: null, roles: ['support'] },
-				{ slackId: ADMIN, name: null, avatar: null, roles: ['support', 'admin'] }
+				{
+					slackId: SAM,
+					name: 'sam lee',
+					avatar: null,
+					roles: ['support'],
+					locked: null,
+					removable: true
+				},
+				{
+					slackId: ADMIN,
+					name: null,
+					avatar: null,
+					roles: ['support', 'admin'],
+					locked: null,
+					removable: false
+				}
 			]
 		});
 		expect(Object.keys(db.userSelects[0]).sort()).toEqual(['firstName', 'lastName', 'slackId']);
@@ -289,7 +390,9 @@ describe('/admin/team', () => {
 				slackId: ADMIN,
 				name: 'not so jolly duck',
 				avatar: 'https://a.example/d.png',
-				roles: ['support', 'admin']
+				roles: ['support', 'admin'],
+				locked: null,
+				removable: false
 			});
 		} finally {
 			slack.profiles = new Map();
@@ -373,5 +476,117 @@ describe('/admin/team', () => {
 		expect(result.data.errors.slackId).toBe('you cant remove yourself');
 		expect(db.team.has(ADMIN)).toBe(true);
 		expect(db.events).toEqual([]);
+	});
+	it('needs someone to keep at least one role', async () => {
+		const result = (await actions.roles(post('roles', { slackId: SAM }))) as Failure;
+		expect(result.status).toBe(400);
+		expect(result.data.errors.roles).toBe('tick at least one role, or remove them instead');
+		expect(db.team.get(SAM)).toEqual(['support']);
+	});
+});
+
+describe('/admin/team for someone with team but not admin', () => {
+	beforeEach(() => {
+		db = fakeDb({
+			[ADMIN]: ['admin', 'support'],
+			[LEAD]: ['support', 'reviewer', 'team'],
+			[SAM]: ['support'],
+			[ALEX]: ['support', 'fulfillment']
+		});
+	});
+
+	it('shows only the boxes they can tick, and locks admins and their own row', async () => {
+		const data = await load(event(LEAD));
+		expect(data.grantable).toEqual(['support', 'reviewer', 'team']);
+		const rows = Object.fromEntries(data.members.map((m) => [m.slackId, m]));
+		expect(rows[ADMIN]).toMatchObject({
+			locked: 'only admins can change an admins roles',
+			removable: false
+		});
+		expect(rows[LEAD]).toMatchObject({
+			locked: 'ask an admin to change your own roles',
+			removable: false
+		});
+		expect(rows[SAM]).toMatchObject({ locked: null, removable: true });
+		expect(rows[ALEX]).toMatchObject({ locked: null, removable: false });
+	});
+
+	it('adds people with roles they have, never admin or roles they dont have', async () => {
+		const ok = await actions.add(post('add', { slackId: NEW, roles: ['reviewer'] }, LEAD));
+		expect(ok).toEqual({ action: 'add', slackId: NEW });
+		expect(db.team.get(NEW)).toEqual(['reviewer']);
+		expect(db.events).toMatchObject([{ actorId: LEAD, action: 'team.add', targetId: NEW }]);
+
+		for (const [roles, message] of [
+			[['admin'], 'only admins can hand out admin'],
+			[['support', 'fulfillment'], 'you can only hand out roles you have, not fulfillment']
+		] as const) {
+			const other = 'U07ZZZ9999';
+			const refused = (await actions.add(
+				post('add', { slackId: other, roles: [...roles] }, LEAD)
+			)) as Failure;
+			expect(refused.status).toBe(403);
+			expect(refused.data.errors.roles).toBe(message);
+			expect(db.team.has(other)).toBe(false);
+		}
+		expect(db.events).toHaveLength(1);
+	});
+
+	it('cant change admins or themselves, or give anyone admin', async () => {
+		const admin = (await actions.roles(
+			post('roles', { slackId: ADMIN, roles: ['support'] }, LEAD)
+		)) as Failure;
+		expect(admin.status).toBe(403);
+		expect(admin.data.errors.roles).toBe('only admins can change an admins roles');
+
+		const self = (await actions.roles(
+			post('roles', { slackId: LEAD, roles: ['support', 'reviewer', 'team'] }, LEAD)
+		)) as Failure;
+		expect(self.status).toBe(403);
+		expect(self.data.errors.roles).toBe('ask an admin to change your own roles');
+
+		const promote = (await actions.roles(
+			post('roles', { slackId: SAM, roles: ['support', 'admin'] }, LEAD)
+		)) as Failure;
+		expect(promote.status).toBe(400);
+		expect(promote.data.errors.roles).toBe('only admins can hand out admin');
+
+		expect(db.team.get(ADMIN)).toEqual(['admin', 'support']);
+		expect(db.team.get(SAM)).toEqual(['support']);
+		expect(db.events).toEqual([]);
+	});
+
+	it('changes the roles they can hand out and keeps the rest', async () => {
+		const result = await actions.roles(
+			post('roles', { slackId: ALEX, roles: ['support', 'reviewer'] }, LEAD)
+		);
+		expect(result).toEqual({ action: 'roles', slackId: ALEX });
+		expect(db.team.get(ALEX)).toEqual(['support', 'reviewer', 'fulfillment']);
+		expect(db.events).toMatchObject([
+			{
+				actorId: LEAD,
+				details: {
+					before: ['support', 'fulfillment'],
+					after: ['support', 'reviewer', 'fulfillment']
+				}
+			}
+		]);
+	});
+
+	it('removes people whose roles they could all hand out, nobody else', async () => {
+		expect(await actions.remove(post('remove', { slackId: SAM }, LEAD))).toEqual({
+			action: 'remove',
+			slackId: SAM
+		});
+		for (const [slackId, message] of [
+			[ADMIN, 'only admins can remove an admin'],
+			[ALEX, 'they have roles you cant hand out, ask an admin']
+		] as const) {
+			const refused = (await actions.remove(post('remove', { slackId }, LEAD))) as Failure;
+			expect(refused.status).toBe(403);
+			expect(refused.data.errors.slackId).toBe(message);
+			expect(db.team.has(slackId)).toBe(true);
+		}
+		expect(db.events).toHaveLength(1);
 	});
 });

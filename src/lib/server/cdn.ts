@@ -9,7 +9,9 @@ const BASE_URL = 'https://cdn.hackclub.com';
 const TIMEOUT_MS = 30_000;
 
 /** the cdn takes 10 mb per file from unverified accounts, so 8 leaves room */
-export const MAX_SCREENSHOT_BYTES = 8 * 1024 * 1024;
+import { MAX_SCREENSHOT_BYTES } from '../ships.ts';
+
+export { MAX_SCREENSHOT_BYTES };
 
 export type ScreenshotUpload =
 	| { ok: true; id: string; url: string }

@@ -1,7 +1,14 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import type { Attachment } from 'svelte/attachments';
 	import Field from '#lib/components/Field.svelte';
-	import PaperButton from '#lib/components/PaperButton.svelte';
+	import Alert from '#ui/Alert.svelte';
+	import Avatar from '#ui/Avatar.svelte';
+	import Badge from '#ui/Badge.svelte';
+	import Button from '#ui/Button.svelte';
+	import Card from '#ui/Card.svelte';
+	import Checkbox from '#ui/Checkbox.svelte';
+	import '#ui/tokens.css';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -10,9 +17,56 @@
 	const ROLES = [
 		{ value: 'support', hint: 'helps in #unenshittify-help and does the quick check' },
 		{ value: 'reviewer', hint: 'quick check and real reviews' },
+		{ value: 'fraud', hint: 'quick check, and hides fraud or test projects' },
 		{ value: 'fulfillment', hint: 'sends parts money and shop orders, can see addresses' },
-		{ value: 'admin', hint: 'everything, changes roles' }
+		{ value: 'log', hint: 'sees everything staff did' },
+		{ value: 'team', hint: 'adds people and changes roles, but only hands out roles they have' },
+		{ value: 'admin', hint: 'everything, and the only ones who can hand out admin' }
 	] as const;
+
+	// the boxes this person can tick. admins get all of them
+	const canGrant = (role: string) => (data.grantable as readonly string[]).includes(role);
+	const addRoles = $derived(ROLES.filter((role) => canGrant(role.value)));
+
+	// the kit checkbox has no name, so it cant send itself. every ticked box that isnt greyed out
+	// sends a hidden roles field instead, the same fields plain checkboxes sent.
+	// a box shows what the server has until someone ticks it. like a plain checkbox, the tick stays
+	// until the server says something new about that box. by slack id for a row, 'add' for the add form
+	let ticks = $state<Record<string, Record<string, { on: boolean; saved: boolean }>>>({});
+
+	function ticked(key: string, role: string, roles: readonly string[]): boolean {
+		const mine = ticks[key]?.[role];
+		const saved = roles.includes(role);
+		return mine && mine.saved === saved ? mine.on : saved;
+	}
+
+	function tick(key: string, role: string, roles: readonly string[], on: boolean) {
+		ticks[key] = { ...ticks[key], [role]: { on, saved: roles.includes(role) } };
+	}
+
+	// after each answer, drop the ticks the server made old, and the rows of people who left
+	function forgetOldTicks() {
+		const now = new Map<string, readonly string[]>([['add', addValues.roles]]);
+		for (const member of data.members) now.set(member.slackId, member.roles);
+		for (const [key, mine] of Object.entries(ticks)) {
+			const roles = now.get(key);
+			if (!roles) {
+				delete ticks[key];
+				continue;
+			}
+			for (const role in mine) {
+				if (mine[role].saved !== roles.includes(role)) delete mine[role];
+			}
+		}
+	}
+
+	// the kit checkbox cant take aria-describedby yet, so this points a row box at its line in the
+	// key, the same way the kit tooltip points at what it wraps
+	const describedBy =
+		(id: string): Attachment<HTMLElement> =>
+		(node) => {
+			node.querySelector('input[type="checkbox"]')?.setAttribute('aria-describedby', id);
+		};
 
 	// which form is sending, like 'roles U0123ABCDE', so only its button waits
 	let sending = $state('');
@@ -23,6 +77,7 @@
 			return async ({ update }) => {
 				// rows keep their ticks if something needs fixing. the add form empties once it worked
 				await update({ reset });
+				forgetOldTicks();
 				sending = '';
 			};
 		};
@@ -30,6 +85,15 @@
 
 	const added = $derived(form?.action === 'add' && !form.errors ? form.slackId : null);
 	const removed = $derived(form?.action === 'remove' && !form.errors ? form.slackId : null);
+	// their name, kept from before they left the list, so the note doesnt show a slack id
+	let removedName = $state('');
+	function removeAs(key: string, name: string): SubmitFunction {
+		const send = sendAs(key);
+		return (input) => {
+			removedName = name;
+			return send(input);
+		};
+	}
 	const addValues = $derived(
 		form?.action === 'add' && form.values ? form.values : { slackId: '', roles: [] as string[] }
 	);
@@ -41,143 +105,185 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<div class="part">
-	<p class="back"><a href="/admin">admin</a></p>
-	<h1>team</h1>
-	<p class="lede">who has which role. a change counts from their next page load.</p>
-	<dl class="key">
-		{#each ROLES as role (role.value)}
-			<dt>{role.value}</dt>
-			<dd id="role-{role.value}">{role.hint}</dd>
-		{/each}
-	</dl>
-</div>
-
-<hr class="perf" />
-<section class="part">
-	<h2>the team <span class="count">{data.members.length}</span></h2>
-	{#if removed}
-		<p class="done" role="status">removed {removed}</p>
-	{/if}
-	<ul class="members">
-		{#each data.members as member (member.slackId)}
-			{@const you = member.slackId === data.me}
-			{@const label = member.name ?? member.slackId}
-			{@const rolesKey = `roles ${member.slackId}`}
-			{@const removeKey = `remove ${member.slackId}`}
-			{@const mine = form?.action !== 'add' && form?.slackId === member.slackId ? form : null}
-			{@const problem = mine?.errors?.roles ?? mine?.errors?.slackId}
-			<li>
-				<div class="who">
-					{#if member.avatar}
-						<img class="avatar" src={member.avatar} alt="" width="32" height="32" />
-					{/if}
-					<p>
-						<span class="name">{label}</span>
-						{#if member.name}<span class="id">{member.slackId}</span>{/if}
-						{#if you}<span class="tag">you</span>{/if}
-					</p>
-					{#if !you}
-						<form method="POST" action="?/remove" use:enhance={sendAs(removeKey)}>
-							<input type="hidden" name="slackId" value={member.slackId} />
-							<PaperButton quiet disabled={sending === removeKey}>
-								{sending === removeKey ? 'removing...' : 'remove'}
-								<span class="sr-only">{label}</span>
-							</PaperButton>
-						</form>
-					{/if}
-				</div>
-				<form class="roles" method="POST" action="?/roles" use:enhance={sendAs(rolesKey)}>
-					<input type="hidden" name="slackId" value={member.slackId} />
-					<fieldset aria-label="roles for {label}">
-						{#each ROLES as role (role.value)}
-							<label class="check">
-								<input
-									type="checkbox"
-									name="roles"
-									value={role.value}
-									checked={member.roles.includes(role.value)}
-									aria-describedby="role-{role.value}"
-								/>
-								<span>{role.value}</span>
-							</label>
-						{/each}
-					</fieldset>
-					<PaperButton disabled={sending === rolesKey}>
-						{sending === rolesKey ? 'saving...' : 'save'}
-						<span class="sr-only">roles for {label}</span>
-					</PaperButton>
-				</form>
-				{#if problem}
-					<p class="error" role="alert">{problem}</p>
-				{:else if mine?.action === 'roles'}
-					<p class="done" role="status">saved</p>
-				{/if}
-			</li>
-		{/each}
-	</ul>
-</section>
-
-<hr class="perf" />
-<form class="part add" method="POST" action="?/add" use:enhance={sendAs('add', true)}>
-	<h2>add someone</h2>
-	<Field
-		name="slackId"
-		label="their slack id"
-		hint="on their slack profile: the three dots, then copy member id"
-		placeholder="U0123ABCDE"
-		value={addValues.slackId}
-		error={addErrors.slackId}
-		required
-		maxlength={40}
-		autocomplete="off"
-	/>
-	<fieldset aria-describedby={addErrors.roles ? 'add-roles-error' : undefined}>
-		<legend>their roles</legend>
-		{#each ROLES as role (role.value)}
-			<label class="check">
-				<input
-					type="checkbox"
-					name="roles"
-					value={role.value}
-					checked={addValues.roles.includes(role.value)}
-				/>
-				<span class="role">{role.value}</span>
-				<span class="hint">{role.hint}</span>
-			</label>
-		{/each}
-		{#if addErrors.roles}
-			<p class="error" id="add-roles-error">{addErrors.roles}</p>
-		{/if}
-	</fieldset>
-	<div class="actions">
-		<PaperButton disabled={sending === 'add'}>
-			{sending === 'add' ? 'adding...' : 'add'}
-		</PaperButton>
-		{#if added}
-			<p class="done" role="status">added {added}</p>
-		{/if}
+<div class="ui-theme">
+	<div class="part">
+		<p class="back"><a href="/admin">admin</a></p>
+		<h1>team</h1>
+		<p class="lede">who has which role. a change counts from their next page load.</p>
+		<!-- what each role can do, once up here, so the rows below stay small -->
+		<div class="key">
+			<Card paper seed={523} padding="md" wobble="always">
+				<dl>
+					{#each ROLES as role (role.value)}
+						<dt><Badge size="sm">{role.value}</Badge></dt>
+						<dd id="role-{role.value}">{role.hint}</dd>
+					{/each}
+				</dl>
+			</Card>
+		</div>
 	</div>
-</form>
+
+	<hr class="perf" />
+	<section class="part">
+		<h2>the team <Badge>{data.members.length}</Badge></h2>
+		{#if removed}
+			<div class="note">
+				<Alert variant="success">removed {removedName || removed} from the team</Alert>
+			</div>
+		{/if}
+		<ul class="members">
+			{#each data.members as member (member.slackId)}
+				{@const you = member.slackId === data.me}
+				{@const label = member.name ?? member.slackId}
+				{@const rolesKey = `roles ${member.slackId}`}
+				{@const removeKey = `remove ${member.slackId}`}
+				{@const mine = form?.action !== 'add' && form?.slackId === member.slackId ? form : null}
+				{@const problem = mine?.errors?.roles ?? mine?.errors?.slackId}
+				<li>
+					<Card padding="md">
+						<div class="member">
+							<div class="who">
+								<!-- their slack picture, or their initials. the name right next to it says who -->
+								<span class="face" aria-hidden="true">
+									<Avatar
+										src={member.avatar ?? undefined}
+										name={label}
+										icon={member.name ? undefined : 'user'}
+										size="sm"
+									/>
+								</span>
+								<p>
+									<span class="name">{label}</span>
+									{#if member.name}<span class="id">{member.slackId}</span>{/if}
+									{#if you}<Badge size="sm" variant="accent">you</Badge>{/if}
+								</p>
+								{#if member.removable}
+									<!-- two steps, like deleting a project: open it, then say yes -->
+									<details class="remove">
+										<summary>remove <span class="sr-only">{label}</span></summary>
+										<form method="POST" action="?/remove" use:enhance={removeAs(removeKey, label)}>
+											<input type="hidden" name="slackId" value={member.slackId} />
+											<Button
+												type="submit"
+												variant="danger"
+												size="sm"
+												wobble="interact"
+												disabled={sending === removeKey}
+											>
+												{sending === removeKey ? 'removing...' : `yes, remove ${label}`}
+											</Button>
+										</form>
+									</details>
+								{/if}
+							</div>
+							<form class="roles" method="POST" action="?/roles" use:enhance={sendAs(rolesKey)}>
+								<input type="hidden" name="slackId" value={member.slackId} />
+								<fieldset aria-label="roles for {label}">
+									{#each ROLES as role (role.value)}
+										{@const off = Boolean(member.locked) || !canGrant(role.value)}
+										{@const on = ticked(member.slackId, role.value, member.roles)}
+										<div class="box" {@attach describedBy(`role-${role.value}`)}>
+											<Checkbox
+												label={role.value}
+												disabled={off}
+												bind:checked={
+													() => on, (now) => tick(member.slackId, role.value, member.roles, now)
+												}
+											/>
+											<!-- a greyed out box never sends, like a disabled checkbox. the server keeps those roles -->
+											{#if on && !off}<input type="hidden" name="roles" value={role.value} />{/if}
+										</div>
+									{/each}
+									{#if !member.locked}
+										<!-- the last cell of the grid, so save stays on a line with the boxes -->
+										<div class="save">
+											<Button
+												type="submit"
+												variant="primary"
+												wobble="interact"
+												disabled={sending === rolesKey}
+											>
+												{sending === rolesKey ? 'saving...' : 'save'}
+												<span class="sr-only">roles for {label}</span>
+											</Button>
+										</div>
+									{/if}
+								</fieldset>
+							</form>
+							{#if member.locked}
+								<!-- why someone cant change this row, instead of a save button -->
+								<p class="locked">{member.locked}</p>
+							{/if}
+							{#if problem}
+								<div class="note"><Alert variant="danger">{problem}</Alert></div>
+							{:else if mine?.action === 'roles'}
+								<div class="note"><Alert variant="success">saved</Alert></div>
+							{/if}
+						</div>
+					</Card>
+				</li>
+			{/each}
+		</ul>
+	</section>
+
+	<hr class="perf" />
+	<form class="part add" method="POST" action="?/add" use:enhance={sendAs('add', true)}>
+		<h2>add someone</h2>
+		<Field
+			name="slackId"
+			label="their slack id"
+			hint="on their slack profile: the three dots, then copy member id"
+			placeholder="U0123ABCDE"
+			value={addValues.slackId}
+			error={addErrors.slackId}
+			required
+			maxlength={40}
+			autocomplete="off"
+		/>
+		<fieldset aria-describedby={addErrors.roles ? 'add-roles-error' : undefined}>
+			<legend>their roles</legend>
+			{#each addRoles as role (role.value)}
+				{@const on = ticked('add', role.value, addValues.roles)}
+				<Checkbox
+					label={role.value}
+					description={role.hint}
+					bind:checked={() => on, (now) => tick('add', role.value, addValues.roles, now)}
+				/>
+				{#if on}<input type="hidden" name="roles" value={role.value} />{/if}
+			{/each}
+			{#if addErrors.roles}
+				<div class="note" id="add-roles-error">
+					<Alert variant="danger">{addErrors.roles}</Alert>
+				</div>
+			{/if}
+		</fieldset>
+		<div class="actions">
+			<Button type="submit" variant="primary" wobble="interact" disabled={sending === 'add'}>
+				{sending === 'add' ? 'adding...' : 'add'}
+			</Button>
+			{#if added}
+				<div class="note"><Alert variant="success">added {added}</Alert></div>
+			{/if}
+		</div>
+	</form>
+</div>
 
 <style>
 	.back {
 		margin-bottom: 8px;
 	}
 
-	/* what each role can do, once up here, so the rows below stay small */
 	.key {
-		display: grid;
-		gap: 2px;
 		margin-top: 32px;
 	}
 
-	.key dt {
-		font-family: var(--font-heading);
+	.key dl {
+		display: grid;
+		gap: 4px;
 	}
 
 	.key dd {
-		color: var(--color-eyes);
+		color: var(--ui-muted);
 		margin-bottom: 10px;
 	}
 
@@ -188,26 +294,32 @@
 		font-size: 2rem;
 	}
 
-	.count {
-		font-size: 1rem;
-		background: var(--color-perf);
-		padding: 0 8px;
+	/* a short notice, as wide as what it says */
+	.note {
+		width: fit-content;
+		max-width: 100%;
+	}
+
+	h2 + .note {
+		margin-top: 16px;
 	}
 
 	.members {
-		list-style: none;
-		padding: 0;
-		margin-top: 8px;
-	}
-
-	.members li {
 		display: grid;
-		gap: 12px;
-		padding: 20px 0;
+		gap: 16px;
+		margin-top: 16px;
+		padding: 0;
+		list-style: none;
 	}
 
-	.members li + li {
-		border-top: 2px solid var(--color-perf);
+	/* each row lays itself out by its own width, so it fits the narrow sheet and the wide one */
+	.members li {
+		container-type: inline-size;
+	}
+
+	.member {
+		display: grid;
+		gap: 14px;
 	}
 
 	.who {
@@ -228,39 +340,44 @@
 		min-width: 0;
 	}
 
+	/* its own column, so a long name wraps next to the picture instead of under it */
+	.face {
+		display: flex;
+		flex: none;
+	}
+
 	.name {
-		font-family: var(--font-heading);
+		font-family: var(--ui-font-heading);
 		font-size: 1.25rem;
 		overflow-wrap: anywhere;
 	}
 
 	.id {
-		color: var(--color-eyes);
+		color: var(--ui-muted);
 	}
 
-	/* their slack picture, in the same ink outline as everything else. its own column, so a long
-	   name wraps next to it instead of under it */
-	.avatar {
-		flex: none;
-		width: 32px;
-		height: 32px;
-		border: 2px solid var(--color-ink);
-		border-radius: 8px;
-		background: var(--color-perf);
+	/* on the right, also when a long name pushes it onto its own line */
+	.remove {
+		display: grid;
+		justify-items: end;
+		margin-left: auto;
 	}
 
-	.tag {
-		font-family: var(--font-heading);
-		background: var(--color-blush);
-		padding: 0 6px;
+	.remove summary {
+		cursor: pointer;
+		list-style: none;
+		font-family: var(--ui-font-heading);
+		color: var(--ui-muted);
+		text-decoration: underline 2px;
+		text-underline-offset: 3px;
 	}
 
-	.roles {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px 24px;
+	.remove summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.remove[open] summary {
+		margin-bottom: 8px;
 	}
 
 	fieldset {
@@ -270,25 +387,23 @@
 		min-width: 0;
 	}
 
+	/* the boxes in a grid, so every role sits in the same spot on every row. save takes the last
+	   cell, so it stays on a line with the boxes instead of dropping under them */
 	.roles fieldset {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px 20px;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-items: center;
+		gap: 10px 12px;
 	}
 
-	.check {
-		display: flex;
-		align-items: baseline;
-		gap: 8px;
-		cursor: pointer;
+	.save {
+		grid-column: -2 / -1;
+		justify-self: end;
 	}
 
-	.check input {
-		width: 20px;
-		height: 20px;
-		accent-color: var(--color-ink);
-		translate: 0 3px;
-		flex: none;
+	/* why someone cant change this row, instead of a save button */
+	.locked {
+		color: var(--ui-muted);
 	}
 
 	.add {
@@ -302,25 +417,8 @@
 	}
 
 	legend {
-		font-family: var(--font-heading);
+		font-family: var(--ui-font-heading);
 		margin-bottom: 8px;
-	}
-
-	/* the box, then the role, with what it can do under it */
-	.add .check {
-		display: grid;
-		grid-template-columns: 20px 1fr;
-		gap: 0 12px;
-	}
-
-	.role {
-		font-family: var(--font-heading);
-	}
-
-	.hint {
-		grid-column: 2;
-		font-size: 0.875rem;
-		color: var(--color-eyes);
 	}
 
 	.actions {
@@ -330,24 +428,28 @@
 		gap: 16px;
 	}
 
-	.error,
-	.done {
-		width: fit-content;
-		padding: 0 6px;
-		background: var(--color-blush);
+	@container (min-width: 17rem) {
+		.roles fieldset {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
 	}
 
-	.error {
-		color: var(--color-eyes);
+	@container (min-width: 26rem) {
+		.roles fieldset {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
 	}
 
-	h2 + .done {
-		margin-top: 16px;
+	@container (min-width: 33rem) {
+		.roles fieldset {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+		}
 	}
 
 	@media (min-width: 640px) {
-		.key {
+		.key dl {
 			grid-template-columns: max-content 1fr;
+			align-items: baseline;
 			gap: 6px 24px;
 		}
 

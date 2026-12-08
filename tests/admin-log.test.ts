@@ -115,10 +115,17 @@ describe('/admin/log', () => {
 		slack.asked = [];
 	});
 
-	it('is a 404 for anyone who isnt an admin', async () => {
-		db = fakeDb([row(1)], ['reviewer']);
-		const err = await open().catch((e: unknown) => e);
-		expect(isHttpError(err, 404)).toBe(true);
+	it('is a 404 for anyone without log or admin', async () => {
+		for (const roles of [['reviewer'], ['team', 'fraud']]) {
+			db = fakeDb([row(1)], roles);
+			const err = await open().catch((e: unknown) => e);
+			expect(isHttpError(err, 404), roles.join()).toBe(true);
+		}
+	});
+
+	it('opens for someone with just the log role', async () => {
+		db = fakeDb([row(1)], ['log']);
+		expect((await open()).events).toHaveLength(1);
 	});
 
 	it('says who did what to which thing, with first names and project links', async () => {
@@ -151,7 +158,7 @@ describe('/admin/log', () => {
 		expect(data.events[2]).toMatchObject({
 			target: 'team member USAM000001',
 			project: null,
-			details: '{"before":["support"],"after":["support","reviewer"]}'
+			details: '+reviewer'
 		});
 		expect(data.events[3].details).toBeNull();
 	});
@@ -170,7 +177,8 @@ describe('/admin/log', () => {
 			'not so jolly duck',
 			'not so jolly duck'
 		]);
-		expect(slack.asked).toEqual([[ADMIN]]);
+		// and the team member whose roles changed, for their name
+		expect(slack.asked).toEqual([[ADMIN, 'USAM000001']]);
 	});
 
 	it('only loads names, never addresses or birthdays', async () => {

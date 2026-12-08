@@ -32,8 +32,18 @@ function compactDetails(details: unknown): string | null {
 
 const unique = <T>(values: T[]) => [...new Set(values)];
 
+/** a role change as +added −removed, like "+reviewer −admin". null if its not one */
+function roleChange(details: unknown): string | null {
+	if (!details || typeof details !== 'object') return null;
+	const { before, after } = details as { before?: unknown; after?: unknown };
+	if (!Array.isArray(before) || !Array.isArray(after)) return null;
+	const added = after.filter((role) => !before.includes(role)).map((role) => `+${String(role)}`);
+	const removed = before.filter((role) => !after.includes(role)).map((role) => `−${String(role)}`);
+	return [...added, ...removed].join(' ') || null;
+}
+
 export const load: PageServerLoad = async ({ locals, url }) => {
-	await requireStaff(locals, 'admin');
+	await requireStaff(locals, 'log');
 	const before = cursorFrom(url.searchParams.get('before'));
 	const prisma = getPrisma();
 
@@ -88,8 +98,16 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const bySlackId = new Map(people.map((person) => [person.slackId, person.firstName]));
 	// everyone by their slack name, makers too, so one person reads the same in every row.
 	// staff who never logged in to the site get theirs as well
+	// and whose roles changed, so those rows say a name too
+	const memberIds = events
+		.filter((event) => event.targetType === 'team_member')
+		.map((event) => event.targetId);
 	const profiles = await slackProfiles(
-		unique([...slackIds, ...people.flatMap((person) => (person.slackId ? [person.slackId] : []))])
+		unique([
+			...slackIds,
+			...people.flatMap((person) => (person.slackId ? [person.slackId] : [])),
+			...memberIds
+		])
 	);
 	const projectNames = new Map(projects.map((project) => [project.id, project.name]));
 
@@ -116,7 +134,9 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			target:
 				event.targetType === 'project' && event.projectId !== null
 					? null
-					: `${event.targetType.replaceAll('_', ' ')} ${event.targetId}`,
+					: event.targetType === 'team_member'
+						? `team member ${profiles.get(event.targetId)?.name || bySlackId.get(event.targetId) || event.targetId}`
+						: `${event.targetType.replaceAll('_', ' ')} ${event.targetId}`,
 			project:
 				event.projectId === null
 					? null
@@ -124,7 +144,9 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 							id: event.projectId,
 							text: `project ${projectNames.get(event.projectId) ?? event.projectId}`
 						},
-			details: compactDetails(event.details)
+			details:
+				(event.action.startsWith('team.') ? roleChange(event.details) : null) ??
+				compactDetails(event.details)
 		})),
 		paged: before !== null,
 		older: rows.length > PER_PAGE ? events[events.length - 1].id : null

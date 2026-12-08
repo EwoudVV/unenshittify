@@ -1,5 +1,9 @@
 <script lang="ts">
 	import { isLate, waitedText } from '#lib/review.ts';
+	import Alert from '#ui/Alert.svelte';
+	import Badge from '#ui/Badge.svelte';
+	import EmptyState from '#ui/EmptyState.svelte';
+	import '#ui/tokens.css';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -9,7 +13,8 @@
 		approved: 'approved. wipey is telling them.',
 		approved_with_hours_cut: 'approved with hours cut. wipey is telling them.',
 		sent_back: 'sent back. wipey is telling them what to fix.',
-		rejected: 'rejected. wipey is telling them.'
+		rejected: 'rejected. wipey is telling them.',
+		released: 'you let go of it. anyone can open it now.'
 	};
 
 	const percent = (value: number | null) => (value === null ? '-' : `${Math.round(value * 100)}%`);
@@ -34,82 +39,95 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<div class="part">
-	<h1>review</h1>
-	<p class="lede">oldest first. every ship should get a review within 3 days.</p>
-	{#if data.done && doneText[data.done]}
-		<p class="done" role="status">{doneText[data.done]}</p>
-	{/if}
+<div class="ui-theme">
+	<div class="part">
+		<h1>review</h1>
+		<p class="lede">oldest first. every ship should get a review within 3 days.</p>
+		<p class="claims">
+			opening a ship claims it, so two people dont review the same one. its yours while the page is
+			open and for 5 minutes after you leave, or until you let go of it.
+		</p>
+		{#if data.done && doneText[data.done]}
+			<div class="notice"><Alert variant="success">{doneText[data.done]}</Alert></div>
+		{/if}
 
-	<dl class="stats">
-		<div>
-			<dt>waiting</dt>
-			<dd>{data.stats.waiting}</dd>
-		</div>
-		<div>
-			<dt>oldest</dt>
-			<dd class:late={data.stats.oldest && isLate(data.stats.oldest)}>
-				{data.stats.oldest ? waitedText(data.stats.oldest) : '-'}
-			</dd>
-		</div>
-		<div>
-			<dt>approved</dt>
-			<dd>{percent(data.stats.approvalRate)}</dd>
-		</div>
-		<div>
-			<dt>average review</dt>
-			<dd>{averageText(data.stats.averageHours)}</dd>
-		</div>
-	</dl>
-	<p class="small">
-		approved and average are over the last 30 days ({data.stats.reviewed} reviews).
-	</p>
+		<dl class="stats">
+			<div>
+				<dt>waiting</dt>
+				<dd>{data.stats.waiting}</dd>
+			</div>
+			<div>
+				<dt>oldest</dt>
+				<dd class:late={data.stats.oldest && isLate(data.stats.oldest)}>
+					{data.stats.oldest ? waitedText(data.stats.oldest) : '-'}
+				</dd>
+			</div>
+			<div>
+				<dt>approved</dt>
+				<dd>{percent(data.stats.approvalRate)}</dd>
+			</div>
+			<div>
+				<dt>average review</dt>
+				<dd>{averageText(data.stats.averageHours)}</dd>
+			</div>
+		</dl>
+		<p class="small">
+			approved and average are over the last 30 days ({data.stats.reviewed} reviews).
+		</p>
+	</div>
+
+	{#snippet queue(rows: Row[], empty: string)}
+		{#if rows.length === 0}
+			<EmptyState icon="inbox" title={empty} description="" />
+		{:else}
+			<ol class="queue">
+				{#each rows as row (row.id)}
+					<li class:hidden={row.hidden}>
+						<a class="name" href="/review/{row.id}">{row.project}</a>
+						<span class="meta">
+							{label(row)} by {row.maker || 'someone'}
+							{#if row.hidden}<span class="tag">
+									<Badge variant="outline" size="sm">hidden</Badge>
+								</span>{/if}
+						</span>
+						<span class="wait">
+							<Badge variant={isLate(row.createdAt) ? 'danger' : 'neutral'} size="sm">
+								{waitedText(row.createdAt)}
+							</Badge>
+						</span>
+						{#if row.claimedBy}
+							<span class="claimed">
+								<Badge variant="accent" size="sm" dot>{row.claimedBy} has it open</Badge>
+							</span>
+						{/if}
+					</li>
+				{/each}
+			</ol>
+		{/if}
+	{/snippet}
+
+	<hr class="perf" />
+	<section class="part">
+		<h2>quick check <Badge size="sm">{data.quickCheck.length}</Badge></h2>
+		<p class="hint">
+			readme, public repo with a license, the demo opens, real screenshots, hours linked.
+		</p>
+		{@render queue(data.quickCheck, 'nothing waiting for a quick check')}
+	</section>
+
+	<hr class="perf" />
+	<section class="part">
+		<h2>ready for review <Badge size="sm">{data.ready.length}</Badge></h2>
+		{#if !data.canReview}
+			<p class="hint">only reviewers can open these. you can do the quick check above.</p>
+		{/if}
+		{@render queue(data.ready, 'nothing ready for review')}
+	</section>
 </div>
 
-{#snippet queue(rows: Row[], empty: string)}
-	{#if rows.length === 0}
-		<p class="empty">{empty}</p>
-	{:else}
-		<ol class="queue">
-			{#each rows as row (row.id)}
-				<li class:hidden={row.hidden}>
-					<a class="name" href="/review/{row.id}">{row.project}</a>
-					<span class="meta">
-						{label(row)} by {row.maker || 'someone'}
-						{#if row.hidden}<span class="tag">hidden</span>{/if}
-					</span>
-					<span class="wait" class:late={isLate(row.createdAt)}>{waitedText(row.createdAt)}</span>
-					{#if row.claimedBy}<span class="claimed">{row.claimedBy} has it open</span>{/if}
-				</li>
-			{/each}
-		</ol>
-	{/if}
-{/snippet}
-
-<hr class="perf" />
-<section class="part">
-	<h2>quick check <span class="count">{data.quickCheck.length}</span></h2>
-	<p class="hint">
-		readme, public repo with a license, the demo opens, real screenshots, hours linked.
-	</p>
-	{@render queue(data.quickCheck, 'nothing waiting for a quick check.')}
-</section>
-
-<hr class="perf" />
-<section class="part">
-	<h2>ready for review <span class="count">{data.ready.length}</span></h2>
-	{#if !data.canReview}
-		<p class="hint">only reviewers can open these. you can do the quick check above.</p>
-	{/if}
-	{@render queue(data.ready, 'nothing ready for review.')}
-</section>
-
 <style>
-	.done {
+	.notice {
 		margin-top: 16px;
-		background: var(--color-blush);
-		padding: 2px 8px;
-		display: inline-block;
 	}
 
 	.stats {
@@ -124,18 +142,27 @@
 	}
 
 	.stats dt {
-		color: var(--color-eyes);
+		color: var(--ui-muted);
 	}
 
 	.stats dd {
-		font-family: var(--font-heading);
+		font-family: var(--ui-font-heading);
 		font-size: 1.5rem;
 		line-height: 1.2;
 	}
 
+	/* past 3 days: the promise in the docs is broken, so it shows */
+	.stats dd.late {
+		justify-self: start;
+		background: var(--ui-danger);
+		color: var(--ui-ink-inverse);
+		border-radius: var(--ui-radius-sm);
+		padding: 0 6px;
+	}
+
 	.small,
 	.hint {
-		color: var(--color-eyes);
+		color: var(--ui-muted);
 		font-size: 0.875rem;
 	}
 
@@ -150,19 +177,8 @@
 		font-size: 2rem;
 	}
 
-	.count {
-		font-size: 1rem;
-		background: var(--color-perf);
-		padding: 0 8px;
-	}
-
 	.hint {
 		margin: 8px 0 20px;
-	}
-
-	.empty {
-		color: var(--color-eyes);
-		margin-top: 16px;
 	}
 
 	.queue {
@@ -175,7 +191,7 @@
 	.queue li {
 		display: grid;
 		grid-template-columns: 1fr auto;
-		gap: 2px 12px;
+		gap: 4px 12px;
 		align-items: baseline;
 	}
 
@@ -184,40 +200,33 @@
 	}
 
 	.name {
-		font-family: var(--font-heading);
+		font-family: var(--ui-font-heading);
 		font-size: 1.25rem;
 		overflow-wrap: anywhere;
 	}
 
 	.meta {
 		grid-column: 1;
-		color: var(--color-eyes);
+		color: var(--ui-muted);
 	}
 
 	.tag {
-		background: var(--color-perf);
-		padding: 0 6px;
 		margin-left: 6px;
 	}
 
 	.wait {
 		grid-column: 2;
 		grid-row: 1;
-		font-family: var(--font-heading);
-		white-space: nowrap;
 	}
 
-	/* past 3 days: the promise in the docs is broken, so it shows */
-	.late {
-		background: var(--color-ink);
-		color: var(--color-paper);
-		padding: 0 6px;
+	.claims {
+		color: var(--ui-muted);
+		margin-top: 12px;
 	}
 
 	.claimed {
 		grid-column: 1 / -1;
-		font-size: 0.875rem;
-		color: var(--color-eyes);
+		justify-self: start;
 	}
 
 	@media (min-width: 640px) {

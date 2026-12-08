@@ -14,6 +14,16 @@ export function shipStatusLabel(status: string | null): string {
 	return status in SHIP_STATUS ? SHIP_STATUS[status as ShipStatusName].label : status;
 }
 
+/** the kit badge color for a ship status: waiting is pink, approved green, rejected red */
+export function shipStatusBadge(
+	status: string | null
+): 'accent' | 'success' | 'danger' | 'neutral' {
+	if (status === 'pending') return 'accent';
+	if (status === 'approved' || status === 'approved_with_hours_cut') return 'success';
+	if (status === 'rejected') return 'danger';
+	return 'neutral';
+}
+
 /** rolls and hours with at most one decimal, like 62.5 */
 export function formatAmount(value: number): string {
 	return new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(value);
@@ -58,3 +68,6 @@ export type DemoType = keyof typeof DEMO_TYPES;
 
 /** most screenshots one ship can have */
 export const MAX_SCREENSHOTS = 6;
+
+/** each screenshot has to be under this. the ship form checks it before sending, the server again */
+export const MAX_SCREENSHOT_BYTES = 8 * 1024 * 1024;

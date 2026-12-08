@@ -113,6 +113,11 @@ export async function touchClaim(shipId: number, userId: number): Promise<boolea
 	return updated > 0;
 }
 
+/** they let go of it from the review page, so someone else can open it straight away */
+export async function releaseClaim(shipId: number, userId: number): Promise<void> {
+	await getPrisma().reviewClaim.deleteMany({ where: { shipId, userId } });
+}
+
 type Tx = Prisma.TransactionClient;
 
 interface LockedShip {

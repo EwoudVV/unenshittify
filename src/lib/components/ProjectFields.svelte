@@ -3,6 +3,8 @@
 	software or hardware are needed to start: the rest is needed before it can ship
 -->
 <script lang="ts">
+	import Badge from '#ui/Badge.svelte';
+	import Separator from '#ui/Separator.svelte';
 	import Choices from './Choices.svelte';
 	import Field from './Field.svelte';
 
@@ -28,7 +30,10 @@
 
 {#if kindLocked}
 	<input type="hidden" name="kind" value={text('kind')} />
-	<p class="locked">its {text('kind')}. that cant change once its shipped.</p>
+	<p class="locked">
+		its <Badge variant="outline" size="sm">{text('kind')}</Badge>. that cant change once its
+		shipped.
+	</p>
 {:else}
 	<Choices
 		name="kind"
@@ -42,10 +47,14 @@
 	/>
 {/if}
 
-<p class="later">the rest can wait. you need it before you ship.</p>
+<div class="later">
+	<Separator decorative />
+	<p>the rest can wait. you need it before you ship.</p>
+</div>
 
 <Field
 	name="replacesWhat"
+	later="needed to ship"
 	label="what does it replace?"
 	hint="the thing that got worse, like youtube or an hp printer"
 	value={text('replacesWhat')}
@@ -55,6 +64,7 @@
 
 <Field
 	name="whatGotWorse"
+	later="needed to ship"
 	label="what got worse?"
 	hint="what they changed, on purpose, that made it worse"
 	value={text('whatGotWorse')}
@@ -66,6 +76,7 @@
 
 <Field
 	name="gotWorseLink"
+	later="needed to ship"
 	label="a link about it"
 	hint="an article or changelog that shows it happened"
 	type="url"
@@ -78,6 +89,7 @@
 
 <Field
 	name="repoUrl"
+	later="needed to ship"
 	label="your repo"
 	hint="it has to be public, with an open source license, by the time you ship"
 	type="url"
@@ -102,6 +114,7 @@
 
 <Field
 	name="description"
+	later="needed to ship"
 	label="what does it do?"
 	hint="a sentence or two"
 	value={text('description')}
@@ -113,13 +126,16 @@
 
 <style>
 	.locked,
-	.later {
-		color: var(--color-eyes);
+	.later p {
+		color: var(--ui-muted, #6b4718);
 	}
 
 	.later {
-		font-family: var(--font-heading);
-		border-top: 2px dashed var(--color-perf);
-		padding-top: 20px;
+		display: grid;
+		gap: 16px;
+	}
+
+	.later p {
+		font-family: var(--ui-font-heading, var(--font-heading));
 	}
 </style>

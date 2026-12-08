@@ -1,10 +1,13 @@
 <!--
 	one question in a form: the label, an optional hint, the box, and what's wrong with it.
-	the box is the rsvp email box: a hand-drawn outline that goes white while you type.
+	the box is the kit's Input or Textarea. it boils while you type in it, like the rsvp email box.
+	the label is drawn here, not by the kit, so the optional note can sit in it as a badge.
 -->
 <script lang="ts">
 	import type { HTMLInputAttributes } from 'svelte/elements';
-	import Wobble from './Wobble.svelte';
+	import Badge from '#ui/Badge.svelte';
+	import Input from '#ui/Input.svelte';
+	import Textarea from '#ui/Textarea.svelte';
 
 	interface Props {
 		name: string;
@@ -16,6 +19,8 @@
 		multiline?: boolean;
 		rows?: number;
 		required?: boolean;
+		/** what a box thats not required says next to its label. a project field can be empty now but needed to ship */
+		later?: string;
 		maxlength?: number;
 		placeholder?: string;
 		autocomplete?: HTMLInputAttributes['autocomplete'];
@@ -34,6 +39,7 @@
 		multiline = false,
 		rows = 3,
 		required = false,
+		later = 'optional',
 		maxlength,
 		placeholder,
 		autocomplete,
@@ -43,51 +49,56 @@
 	}: Props = $props();
 
 	const id = $derived(`field-${name}`);
-	const describedBy = $derived(
-		[hint ? `${id}-hint` : '', error ? `${id}-error` : ''].filter(Boolean).join(' ') || undefined
-	);
+	// the kit points at its own error. the hint stays up top, so it gets pointed at too
+	const hintId = $derived(hint ? `${id}-hint` : undefined);
+	// the kit's Input leaves 'date' out of its types, but hands any type to the real input
+	const inputType = $derived(type as 'text' | 'url' | 'number');
+
+	let focused = $state(false);
 </script>
 
 <div class="field-row">
 	<label for={id}>
-		{label}{#if !required}<span class="optional">(optional)</span>{/if}
+		{label}
+		{#if !required}<Badge size="sm">{later}</Badge>{/if}
 	</label>
 	{#if hint}
-		<p class="hint" id="{id}-hint">{hint}</p>
+		<p class="hint" id={hintId}>{hint}</p>
 	{/if}
-	<span class="box">
-		<Wobble radius={12} />
-		{#if multiline}
-			<textarea
-				{id}
-				{name}
-				{rows}
-				{required}
-				{maxlength}
-				{placeholder}
-				{value}
-				aria-invalid={error ? true : undefined}
-				aria-describedby={describedBy}></textarea>
-		{:else}
-			<input
-				{id}
-				{name}
-				{type}
-				{value}
-				{required}
-				{maxlength}
-				{placeholder}
-				{autocomplete}
-				{inputmode}
-				{step}
-				{min}
-				aria-invalid={error ? true : undefined}
-				aria-describedby={describedBy}
-			/>
-		{/if}
-	</span>
-	{#if error}
-		<p class="error" id="{id}-error">{error}</p>
+	{#if multiline}
+		<Textarea
+			{id}
+			{name}
+			{rows}
+			{required}
+			{maxlength}
+			{placeholder}
+			{value}
+			{error}
+			aria-describedby={hintId}
+			wobble={focused ? 'always' : 'off'}
+			onfocus={() => (focused = true)}
+			onblur={() => (focused = false)}
+		/>
+	{:else}
+		<Input
+			{id}
+			{name}
+			type={inputType}
+			{value}
+			{required}
+			{maxlength}
+			{placeholder}
+			{autocomplete}
+			{inputmode}
+			{step}
+			{min}
+			{error}
+			aria-describedby={hintId}
+			wobble={focused ? 'always' : 'off'}
+			onfocus={() => (focused = true)}
+			onblur={() => (focused = false)}
+		/>
 	{/if}
 </div>
 
@@ -97,69 +108,18 @@
 		gap: 6px;
 	}
 
+	/* pixel fonts stay sharp at 16px and have no real bold, so no smaller sizes or fake bold */
 	label {
-		font-family: var(--font-heading);
-	}
-
-	/* a margin, not a space: the formatter drops spaces at the start of a tag */
-	.optional {
-		margin-left: 0.5ch;
-		font-family: var(--font-body);
-		color: var(--color-eyes);
-	}
-
-	.hint {
-		font-size: 0.875rem;
-		color: var(--color-eyes);
-	}
-
-	.box {
-		position: relative;
-		isolation: isolate;
-		display: block;
-		--fill: var(--color-perf);
-	}
-
-	.box:focus-within {
-		--fill: #fff;
-	}
-
-	input,
-	textarea {
-		display: block;
-		width: 100%;
-		border: 0;
-		background: none;
-		/* 16px or more, or phones zoom in when you tap the box */
+		justify-self: start;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 8px;
 		font-size: 1rem;
 	}
 
-	input {
-		height: 48px;
-		padding: 0 16px;
-	}
-
-	textarea {
-		padding: 12px 16px;
-		resize: vertical;
-		min-height: 48px;
-	}
-
-	input::placeholder,
-	textarea::placeholder {
-		color: var(--color-eyes);
-		opacity: 1;
-	}
-
-	input:focus-visible,
-	textarea:focus-visible {
-		outline-offset: 6px;
-	}
-
-	.error {
-		color: var(--color-eyes);
-		background: var(--color-blush);
-		justify-self: start;
-		padding: 0 6px;
+	.hint {
+		font-size: 1rem;
+		color: var(--ui-muted, #6b4718);
 	}
 </style>

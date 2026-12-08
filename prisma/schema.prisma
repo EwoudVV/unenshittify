@@ -22,6 +22,9 @@ enum Role {
   reviewer
   fulfillment
   admin
+  fraud
+  log
+  team
 }
 
 model Rsvp {

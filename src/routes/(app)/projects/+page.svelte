@@ -1,14 +1,17 @@
 <script lang="ts">
-	import PaperButton from '#lib/components/PaperButton.svelte';
+	import { goto } from '$app/navigation';
 	import Struck from '#lib/components/Struck.svelte';
-	import { SHIP_STATUS, shipStatusLabel, type ShipStatusName } from '#lib/ships.ts';
+	import { shipStatusLabel, shipStatusBadge } from '#lib/ships.ts';
+	import Alert from '#ui/Alert.svelte';
+	import Badge from '#ui/Badge.svelte';
+	import Button from '#ui/Button.svelte';
+	import EmptyState from '#ui/EmptyState.svelte';
+	import '#ui/tokens.css';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	function stampOf(status: string | null): string {
-		return status && status in SHIP_STATUS ? SHIP_STATUS[status as ShipStatusName].stamp : 'none';
-	}
+	// how the last ship went, as a badge color
 </script>
 
 <svelte:head>
@@ -16,60 +19,92 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<div class="part">
-	<h1>your projects</h1>
-	{#if 'deleted' in data && data.deleted}
-		<p class="deleted" role="status">deleted.</p>
-	{/if}
-	{#if !data.projects}
-		<p class="lede">log in to add your projects and ship them.</p>
-		<div class="actions">
-			{#if data.loginOpen}
-				<PaperButton href="/auth/login?next=/projects" reload>log in with hack club</PaperButton>
-			{:else}
-				<p class="note">logging in isnt open yet.</p>
-			{/if}
-		</div>
-	{:else if data.projects.length === 0}
-		<p class="lede">nothing here yet. add the first thing youre unenshittifying.</p>
-		<div class="actions"><PaperButton href="/projects/new">add a project</PaperButton></div>
-	{:else}
-		<p class="lede">add a project, then ship it when its ready.</p>
-		<div class="actions"><PaperButton href="/projects/new">add a project</PaperButton></div>
-	{/if}
-</div>
-
-{#each data.projects ?? [] as project, i (project.id)}
-	<hr class="perf" />
-	<section class="part project">
-		<h2><a href="/projects/{project.id}">{project.name}</a></h2>
-		<p class="tags">
-			<span class="tag">{project.kind}</span>
-			<span class="stamp {stampOf(project.latestStatus)}">
-				{shipStatusLabel(project.latestStatus)}
-			</span>
-		</p>
-		{#if project.replacesWhat}
-			<p class="replaces">replaces <Struck text={project.replacesWhat} seed={i} /></p>
+<div class="ui-theme">
+	<div class="part">
+		<h1>your projects</h1>
+		{#if 'deleted' in data && data.deleted}
+			<div class="notice"><Alert variant="success">deleted.</Alert></div>
 		{/if}
-		<p class="description">{project.description}</p>
-	</section>
-{/each}
+		{#if !data.projects}
+			<p class="lede">log in to add your projects and ship them.</p>
+			<div class="actions">
+				{#if data.loginOpen}
+					<Button
+						variant="primary"
+						wobble="interact"
+						onclick={() => (window.location.href = '/auth/login?next=/projects')}
+					>
+						log in with hack club
+					</Button>
+				{:else}
+					<p class="note">logging in isnt open yet.</p>
+				{/if}
+			</div>
+		{:else if data.projects.length === 0}
+			<div class="actions">
+				<EmptyState
+					icon="folder-plus"
+					title="nothing here yet"
+					description="add the first thing youre unenshittifying."
+				>
+					{#snippet action()}
+						<Button variant="primary" wobble="interact" onclick={() => void goto('/projects/new')}>
+							add a project
+						</Button>
+					{/snippet}
+				</EmptyState>
+			</div>
+		{:else}
+			<p class="lede">add a project, then ship it when its ready.</p>
+			<div class="actions">
+				<Button variant="primary" wobble="interact" onclick={() => void goto('/projects/new')}>
+					add a project
+				</Button>
+			</div>
+		{/if}
+		{#if data.projects && 'verified' in data && !data.verified}
+			<div class="notice">
+				<Alert variant="accent">
+					you can add projects now, but shipping needs hack club to verify your id first.
+					<a href="/account">check your account</a>
+				</Alert>
+			</div>
+		{/if}
+	</div>
+
+	{#each data.projects ?? [] as project, i (project.id)}
+		<hr class="perf" />
+		<section class="part project">
+			<h2><a href="/projects/{project.id}">{project.name}</a></h2>
+			<p class="tags">
+				<Badge variant="outline" size="sm">{project.kind}</Badge>
+				<Badge variant={shipStatusBadge(project.latestStatus)} size="sm">
+					{shipStatusLabel(project.latestStatus)}
+				</Badge>
+			</p>
+			{#if project.replacesWhat}
+				<p class="replaces">replaces <Struck text={project.replacesWhat} seed={i} /></p>
+			{/if}
+			<p class="description">{project.description}</p>
+		</section>
+	{/each}
+</div>
 
 <style>
 	.actions {
 		margin-top: 32px;
 	}
 
-	.deleted {
-		display: inline-block;
-		background: var(--color-blush);
-		padding: 0 6px;
-		margin-top: 12px;
+	.notice {
+		margin-top: 16px;
+	}
+
+	.actions + .notice {
+		margin-top: 24px;
 	}
 
 	.note {
-		color: var(--color-eyes);
+		color: var(--ui-muted);
 	}
 
 	h2 {
@@ -93,39 +128,6 @@
 		align-items: center;
 		gap: 8px;
 		margin: 12px 0;
-	}
-
-	.tag {
-		font-family: var(--font-heading);
-		background: var(--color-perf);
-		padding: 0 6px;
-	}
-
-	/* a rubber stamp, a bit crooked, colored by how the last ship went */
-	.stamp {
-		font-family: var(--font-heading);
-		border: 2px solid var(--color-ink);
-		padding: 0 6px;
-		rotate: -2deg;
-	}
-
-	.stamp.approved {
-		background: var(--color-blush);
-	}
-
-	.stamp.changes {
-		border-style: dashed;
-	}
-
-	.stamp.rejected {
-		background: var(--color-ink);
-		color: var(--color-paper);
-	}
-
-	.stamp.none,
-	.stamp.neutral {
-		border-color: var(--color-eyes);
-		color: var(--color-eyes);
 	}
 
 	.replaces {

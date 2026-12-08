@@ -17,13 +17,14 @@ they should link hackatime too (hackatime oauth) so we can get hours per project
 - /projects/[id]: the project, its ships, review notes and the ship button
 - /review: the review queue
 - /review/[ship]: reviewing one ship
+- /shop: the items, your rolls and ordering
+- /shop/orders: your orders and where theyre at
+- /fulfillment: alexs order queue and the items editor
 - /admin/projects/[id]: the staff page for a project. status, tier, internal notes, every review so far, the readme, and a toggle to hide it so test or fraud projects dont count in the stats
 - /admin/team: who has which role
 - /admin/log: everything staff did
 
 staff pages check your role first (see who can do what below). if you dont have it you just get a 404, not a no access page
-
-the shop comes later, alex and i will figure that one out
 
 ## projects
 
@@ -66,13 +67,27 @@ if someone disagrees with a review someone else looks at it and thats final, a "
 
 ## hardware
 
-when the design review gets approved the design hours turn into rolls, and they get parts money for whichever is smaller, their rolls or their bom total. alex sends it as an hcb grant and the rest stays as rolls. if they get the money and never finish nothing happens. the final ship works like any other ship
+when the design review gets approved the design hours turn into rolls like any other ship. then they can turn rolls into parts money in the shop (see shop). if they get the money and never finish nothing happens. the final ship works like any other ship
 
 ## rolls
 
 pls keep a ledger (who, how much, why, which ship) and not just one number per person, so we can always see where rolls came from. the shop spends from it later
 
 save the amount when the ship gets approved and dont recalculate old rows if the rates change. only admin can add or take away rolls by hand and it needs a reason. when the shop takes rolls lock their balance first so two orders at the same time cant spend the same rolls twice
+
+## shop
+
+alex runs it (fulfillment). the items and prices come from his shopkeeper tab in bts. 1 roll is about $1. the tables are already in the db from pr 6 (shop_items, shop_item_prices, shop_snapshots, shop_orders)
+
+- an item has a name, description, picture and a price per region (us, eu, uk, in, ca, au, everywhere else). no price for a region means it cant be bought there. their region comes from their address country
+- alex turns items on and off himself, thats how the week 1 / week 2 / week 3 drops work. every change makes a new snapshot so old orders keep the price they paid
+- grants (laptop, fairphone, pc, domain, ai credits) are $10 each and stackable, so they pick how many. that also covers addons like a ram upgrade
+- physical stuff needs an address. start from the one they gave when they shipped and let them change it for the order. only fulfillment and admin see it
+- only ysws eligible people can order, and only with rolls they have
+
+ordering: lock their balance, take the rolls with a shop_order row in the ledger, then save the order as pending. they can cancel it themselves while its pending. alex gets a queue oldest first, sends it and marks it fulfilled with a tracking link or a note. if he cancels or rejects it the rolls go back as a shop_refund row with the reason. wipey dms them when their order changes
+
+parts money: a hardware project with an approved design review can turn rolls into parts money, 1 roll = $1, up to the approved bom total minus the parts money they already got for that project. its a shop item like the rest, but the order also saves which project its for (add project_id to shop_orders). alex sends it as an hcb grant
 
 ## sending stuff to hq
 
@@ -94,8 +109,13 @@ roles are in team_members and someone can have more than one:
 
 - support: helps in #unenshittify-help and can do the quick check
 - reviewer: the quick check and real reviews
-- fulfillment: alex. sends parts money and later the shop orders
-- admin: me. everything, and the only one who can change roles
+- fraud: the quick check, and hiding fraud or test projects
+- fulfillment: alex. sends parts money and the shop orders
+- log: sees everything staff did
+- team: adds people and changes roles, but only hands out roles they have themselves. cant hand out admin, cant change an admins roles and cant change their own
+- admin: everything, and the only ones who can hand out admin
+
+so someone can get one thing (like the log or fraud) without full admin
 
 addresses and birthdays only show for fulfillment and admin, reviewers dont need them
 

@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { goto } from '$app/navigation';
 	import ProjectFields from '#lib/components/ProjectFields.svelte';
-	import PaperButton from '#lib/components/PaperButton.svelte';
+	import Alert from '#ui/Alert.svelte';
+	import Button from '#ui/Button.svelte';
+	import '#ui/tokens.css';
 	import type { PageProps } from './$types';
 
 	let { form }: PageProps = $props();
@@ -16,44 +19,46 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<div class="part">
-	<h1>add a project</h1>
-	<p class="lede">start with a name. you can fill in the rest whenever, and ship once its ready.</p>
-</div>
-
-<form
-	method="POST"
-	class="part"
-	use:enhance={() => {
-		sending = true;
-		return async ({ update }) => {
-			await update({ reset: false });
-			sending = false;
-		};
-	}}
->
-	{#if Object.keys(errors).length > 0}
-		<p class="problem" role="alert">a few things need fixing, theyre marked below.</p>
-	{/if}
-
-	<ProjectFields {values} {errors} />
-
-	<div class="actions">
-		<PaperButton disabled={sending}>{sending ? 'adding...' : 'add project'}</PaperButton>
-		<PaperButton href="/projects" quiet>cancel</PaperButton>
+<div class="ui-theme">
+	<div class="part">
+		<h1>add a project</h1>
+		<p class="lede">
+			start with a name. you can fill in the rest whenever, and ship once its ready.
+		</p>
 	</div>
-</form>
+
+	<form
+		method="POST"
+		class="part"
+		use:enhance={() => {
+			sending = true;
+			return async ({ update }) => {
+				await update({ reset: false });
+				sending = false;
+			};
+		}}
+	>
+		{#if Object.keys(errors).length > 0}
+			<Alert variant="danger">a few things need fixing, theyre marked below.</Alert>
+		{/if}
+
+		<ProjectFields {values} {errors} />
+
+		<div class="actions">
+			<Button type="submit" variant="primary" wobble="interact" loading={sending}>
+				{sending ? 'adding...' : 'add project'}
+			</Button>
+			<Button variant="outline" wobble="interact" onclick={() => void goto('/projects')}>
+				cancel
+			</Button>
+		</div>
+	</form>
+</div>
 
 <style>
 	form {
 		display: grid;
 		gap: 28px;
-	}
-
-	.problem {
-		background: var(--color-blush);
-		justify-self: start;
-		padding: 2px 8px;
 	}
 
 	.actions {
