@@ -53,7 +53,7 @@ Each project has a single `projects` row (`software` or `hardware`). Every submi
 
 - **`projects`:**
   - Identity & ownership: `id`, `userId`
-  - Core metadata: `name`, `description`, `kind` (`ProjectKind`: `software` | `hardware`), `tier` (`ProjectTier?`: `tier1` | `tier2` | `tier3` | `tier4`, nullable until picked by the reviewer when shipped; no separate `build` tier), `coverImageUrl` _(nullable)_, `version` _(starts at `1`)_, `repoUrl`, `hackatimeProject` _(nullable, the hackatime project software hours are read from; software needs one to ship)_, `trackedSeconds` _(seconds tracked in it, refreshed when the projects page opens)_, `replacesWhat`, `whatGotWorse`, `gotWorseLink`, `isHidden`, `internalNotes`, `deletedAt`, `createdAt`, `updatedAt`
+  - Core metadata: `name`, `description`, `kind` (`ProjectKind`: `software` | `hardware`), `tier` (`ProjectTier?`: `tier1` | `tier2` | `tier3` | `tier4`, nullable until picked by the reviewer when shipped; no separate `build` tier), `coverImageUrl` _(nullable)_, `version` _(starts at `1`)_, `repoUrl`, `hackatimeProject` _(nullable, the hackatime project software hours are read from; software needs one to ship)_, `trackedSeconds` _(seconds tracked in it, refreshed in the background when the projects page opens, at most every 10 minutes)_, `trackedAt` _(when it was last refreshed)_, `replacesWhat`, `whatGotWorse`, `gotWorseLink`, `isHidden`, `internalNotes`, `deletedAt`, `createdAt`, `updatedAt`
 - **`ships`:**
   - Links to project: `id`, `projectId`
   - Stage & status: `shipType` (`ShipType?`: `design` | `build` for hardware ships, `null` for software projects), `status` (`ShipStatus`: `pending` | `approved` | `approved_with_hours_cut` | `sent_back` | `rejected`)

@@ -108,20 +108,32 @@ export async function listProjects(userId: number) {
 	});
 }
 
+/** how stale a project's tracked time can get before the projects page refreshes it */
+export const TRACKED_SECONDS_TTL_MS = 10 * 60 * 1000;
+
 /**
  * refreshes tracked_seconds on this person's projects from hackatime, with one lookup for all
- * of their project names. a hackatime problem (private stats, it being down, no linked id)
- * leaves the saved numbers alone. a project hackatime doesnt know any more goes back to 0
+ * of their project names. only projects older than TRACKED_SECONDS_TTL_MS are asked about, so
+ * opening the page over and over doesnt hammer hackatime. a hackatime problem (private stats,
+ * it being down, no linked id) leaves the saved numbers alone. a project hackatime doesnt know
+ * any more goes back to 0
  */
 export async function refreshTrackedSeconds(
 	userId: number,
 	identifier: string | null,
-	opts: { fetchFn?: typeof fetch; baseUrl?: string } = {}
+	opts: { fetchFn?: typeof fetch; baseUrl?: string; now?: Date } = {}
 ): Promise<void> {
 	if (!identifier) return;
+	const now = opts.now ?? new Date();
+	const staleBefore = new Date(now.getTime() - TRACKED_SECONDS_TTL_MS);
 	const prisma = getPrisma();
 	const rows = await prisma.project.findMany({
-		where: { userId, deletedAt: null, hackatimeProject: { not: null } },
+		where: {
+			userId,
+			deletedAt: null,
+			hackatimeProject: { not: null },
+			OR: [{ trackedAt: null }, { trackedAt: { lt: staleBefore } }]
+		},
 		select: { id: true, hackatimeProject: true }
 	});
 	const projects = rows.filter((row): row is { id: number; hackatimeProject: string } =>
@@ -130,7 +142,11 @@ export async function refreshTrackedSeconds(
 	if (projects.length === 0) return;
 
 	const names = [...new Set(projects.map((project) => project.hackatimeProject))];
-	const result = await fetchHackatimeProjects(identifier, { projects: names, ...opts });
+	const result = await fetchHackatimeProjects(identifier, {
+		projects: names,
+		fetchFn: opts.fetchFn,
+		baseUrl: opts.baseUrl
+	});
 	if (!result.ok) return;
 
 	const seconds = new Map(result.projects.map((project) => [project.name, project.seconds]));
@@ -138,10 +154,29 @@ export async function refreshTrackedSeconds(
 		projects.map((project) =>
 			prisma.project.updateMany({
 				where: { id: project.id, userId },
-				data: { trackedSeconds: seconds.get(project.hackatimeProject) ?? 0 }
+				data: { trackedSeconds: seconds.get(project.hackatimeProject) ?? 0, trackedAt: now }
 			})
 		)
 	);
+}
+
+/** refreshes already running, by user id, so a burst of page loads asks hackatime once */
+const refreshing = new Map<number, Promise<void>>();
+
+/**
+ * starts a refresh without making the page wait for hackatime. failures are logged, never
+ * thrown, and a second call while one is running for the same person does nothing
+ */
+export function refreshTrackedSecondsLater(
+	userId: number,
+	identifier: string | null,
+	opts: { fetchFn?: typeof fetch; baseUrl?: string; now?: Date } = {}
+): void {
+	if (!identifier || refreshing.has(userId)) return;
+	const run = refreshTrackedSeconds(userId, identifier, opts)
+		.catch((err) => console.error('tracked time refresh failed:', err))
+		.finally(() => refreshing.delete(userId));
+	refreshing.set(userId, run);
 }
 
 /** a project with its ships, only if this person owns it */

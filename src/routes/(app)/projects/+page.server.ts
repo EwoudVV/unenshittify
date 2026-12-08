@@ -1,6 +1,6 @@
 import { HACKATIME_URL } from '$app/env/private';
 import { getHackatimeConfig, getHcaConfig } from '#lib/server/auth/config.ts';
-import { listProjects, refreshTrackedSeconds } from '#lib/server/projects.ts';
+import { listProjects, refreshTrackedSecondsLater } from '#lib/server/projects.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
@@ -15,8 +15,9 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		};
 	}
 
-	// keep each project's tracked time current while theyre here. hackatime problems leave it alone
-	await refreshTrackedSeconds(locals.user.id, locals.user.hackatimeId ?? locals.user.slackId, {
+	// keeps each project's tracked time current without making the page wait for hackatime.
+	// it only asks about projects older than 10 minutes, and logs its own failures
+	refreshTrackedSecondsLater(locals.user.id, locals.user.hackatimeId ?? locals.user.slackId, {
 		baseUrl: HACKATIME_URL ?? process.env.HACKATIME_URL
 	});
 	const rows = await listProjects(locals.user.id);

@@ -222,6 +222,8 @@ model Project {
   hackatimeProject String?      @map("hackatime_project")
   // seconds tracked in that hackatime project, refreshed when the projects page opens
   trackedSeconds   Int          @default(0) @map("tracked_seconds")
+  // when tracked_seconds was last read from hackatime, so it refreshes at most every few minutes
+  trackedAt        DateTime?    @map("tracked_at")
   replacesWhat     String?      @map("replaces_what")
   whatGotWorse     String?      @map("what_got_worse")
   gotWorseLink     String?      @map("got_worse_link")

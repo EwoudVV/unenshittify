@@ -18,7 +18,9 @@ import {
 	parseForm,
 	projectSchema,
 	refreshTrackedSeconds,
-	repoProblem
+	refreshTrackedSecondsLater,
+	repoProblem,
+	TRACKED_SECONDS_TTL_MS
 } from '../src/lib/server/projects.ts';
 
 function formOf(fields: Record<string, string>): FormData {
@@ -145,11 +147,13 @@ describe('the repo check when shipping', () => {
 });
 
 describe('tracked time on projects', () => {
+	const now = new Date('2026-12-08T12:00:00Z');
+
 	afterEach(() => {
 		vi.clearAllMocks();
 	});
 
-	it('updates every project from one hackatime lookup', async () => {
+	it('updates every project from one hackatime lookup, and marks when', async () => {
 		prisma.project.findMany.mockResolvedValue([
 			{ id: 1, hackatimeProject: 'notes-app' },
 			{ id: 2, hackatimeProject: 'scratch' }
@@ -168,18 +172,37 @@ describe('tracked time on projects', () => {
 			);
 		}) as unknown as typeof fetch;
 
-		await refreshTrackedSeconds(7, 'U0123', { fetchFn });
+		await refreshTrackedSeconds(7, 'U0123', { fetchFn, now });
 
 		expect(prisma.project.updateMany).toHaveBeenCalledWith({
 			where: { id: 1, userId: 7 },
-			data: { trackedSeconds: 7260 }
+			data: { trackedSeconds: 7260, trackedAt: now }
 		});
 		expect(prisma.project.updateMany).toHaveBeenCalledWith({
 			where: { id: 2, userId: 7 },
-			data: { trackedSeconds: 300 }
+			data: { trackedSeconds: 300, trackedAt: now }
 		});
 		// one request for all of their projects
 		expect(fetchFn).toHaveBeenCalledTimes(1);
+	});
+
+	it('only asks about projects older than the cooldown', async () => {
+		prisma.project.findMany.mockResolvedValue([]);
+		const fetchFn = vi.fn() as unknown as typeof fetch;
+		await refreshTrackedSeconds(7, 'U0123', { fetchFn, now });
+
+		expect(prisma.project.findMany).toHaveBeenCalledWith(
+			expect.objectContaining({
+				where: expect.objectContaining({
+					userId: 7,
+					OR: [
+						{ trackedAt: null },
+						{ trackedAt: { lt: new Date(now.getTime() - TRACKED_SECONDS_TTL_MS) } }
+					]
+				})
+			})
+		);
+		expect(fetchFn).not.toHaveBeenCalled();
 	});
 
 	it('does nothing without a hackatime or slack id', async () => {
@@ -191,7 +214,7 @@ describe('tracked time on projects', () => {
 		vi.spyOn(console, 'warn').mockImplementation(() => {});
 		prisma.project.findMany.mockResolvedValue([{ id: 1, hackatimeProject: 'notes-app' }]);
 		const fetchFn = vi.fn(async () => new Response('', { status: 500 })) as unknown as typeof fetch;
-		await refreshTrackedSeconds(7, 'U0123', { fetchFn });
+		await refreshTrackedSeconds(7, 'U0123', { fetchFn, now });
 		expect(prisma.project.updateMany).not.toHaveBeenCalled();
 	});
 
@@ -201,10 +224,27 @@ describe('tracked time on projects', () => {
 		const fetchFn = vi.fn(
 			async () => new Response(JSON.stringify({ projects: [] }))
 		) as unknown as typeof fetch;
-		await refreshTrackedSeconds(7, 'U0123', { fetchFn });
+		await refreshTrackedSeconds(7, 'U0123', { fetchFn, now });
 		expect(prisma.project.updateMany).toHaveBeenCalledWith({
 			where: { id: 1, userId: 7 },
-			data: { trackedSeconds: 0 }
+			data: { trackedSeconds: 0, trackedAt: now }
 		});
+	});
+
+	it('asks hackatime once when a burst of page loads comes in', async () => {
+		let release!: (value: Response) => void;
+		const gate = new Promise<Response>((resolve) => (release = resolve));
+		const fetchFn = vi.fn(() => gate) as unknown as typeof fetch;
+		prisma.project.findMany.mockResolvedValue([{ id: 1, hackatimeProject: 'notes-app' }]);
+		prisma.project.updateMany.mockImplementation(async (args: unknown) => args);
+
+		refreshTrackedSecondsLater(7, 'U0123', { fetchFn, now });
+		refreshTrackedSecondsLater(7, 'U0123', { fetchFn, now });
+		release(
+			new Response(JSON.stringify({ projects: [{ name: 'notes-app', total_seconds: 7200 }] }))
+		);
+		await vi.waitFor(() => expect(prisma.project.updateMany).toHaveBeenCalledTimes(1));
+
+		expect(fetchFn).toHaveBeenCalledTimes(1);
 	});
 });
