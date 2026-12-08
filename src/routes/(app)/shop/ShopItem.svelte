@@ -236,7 +236,7 @@
 					<div class="ships-to">
 						<p><span class="label">ships to</span> {oneLine((name) => start[name])}</p>
 						<Button variant="outline" wobble="interact" onclick={() => (editing = true)}>
-							change the address<span class="sr-only"> for {item.name}</span>
+							change the address <span class="sr-only">for {item.name}</span>
 						</Button>
 					</div>
 					{#each ADDRESS_FIELDS as name (name)}
