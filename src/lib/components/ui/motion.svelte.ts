@@ -15,6 +15,10 @@ export function prefersReducedMotion(): boolean {
 	);
 }
 
+export function motionMs(ms: number): number {
+	return typeof window === 'undefined' || prefersReducedMotion() ? 0 : ms;
+}
+
 /**
  * Smoothly interpolates numeric progress values (such as 0..100 jumps) with cubic
  * ease-in-out while keeping tiny auto-increment ticks flowing continuously.

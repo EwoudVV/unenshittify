@@ -1,12 +1,14 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
+	import { cubicOut } from 'svelte/easing';
+	import { fly } from 'svelte/transition';
 	import Wobble from '#lib/components/Wobble.svelte';
-	import WorkspaceSidebar from '#lib/components/WorkspaceSidebar.svelte';
 	import Badge from '#ui/Badge.svelte';
 	import Button from '#ui/Button.svelte';
 	import Card from '#ui/Card.svelte';
 	import Tabs, { type TabItem } from '#ui/Tabs.svelte';
+	import { motionMs } from '#ui/motion.svelte.ts';
 	import '#ui/tokens.css';
 	import type { PageProps } from './$types';
 
@@ -15,9 +17,8 @@
 	let activeTab = $state('about');
 	let isDesktop = $state(true);
 	let hashReady = $state(false);
-	let panelEl: HTMLElement | undefined = $state();
 	let introEl: HTMLDivElement | undefined = $state();
-	let proseEl: HTMLDivElement | undefined = $state();
+	let panelsEl: HTMLDivElement | undefined = $state();
 
 	const sectionIds = $derived(new Set(data.sections.map((s) => s.id)));
 	const tabItems = $derived<TabItem[]>(
@@ -29,17 +30,6 @@
 	const resolvedTab = $derived(
 		sectionIds.has(activeTab) ? activeTab : (data.sections[0]?.id ?? 'about')
 	);
-	const activeIndex = $derived(
-		Math.max(
-			0,
-			data.sections.findIndex((s) => s.id === resolvedTab)
-		)
-	);
-	const activeSection = $derived(data.sections[activeIndex] ?? data.sections[0]);
-	const prevSection = $derived(activeIndex > 0 ? data.sections[activeIndex - 1] : null);
-	const nextSection = $derived(
-		activeIndex < data.sections.length - 1 ? data.sections[activeIndex + 1] : null
-	);
 
 	function selectSection(id: string, { scroll = true }: { scroll?: boolean } = {}) {
 		if (!sectionIds.has(id)) return;
@@ -47,8 +37,10 @@
 		if (typeof window !== 'undefined' && window.location.hash !== `#${id}`) {
 			history.replaceState(null, '', `#${id}`);
 		}
-		if (scroll && panelEl) {
-			panelEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+		if (scroll && typeof document !== 'undefined') {
+			requestAnimationFrame(() =>
+				document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+			);
 		}
 	}
 
@@ -80,9 +72,9 @@
 			const id = window.location.hash.slice(1);
 			if (id && sectionIds.has(id)) {
 				activeTab = id;
-				if (scroll && panelEl) {
+				if (scroll) {
 					requestAnimationFrame(() =>
-						panelEl?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+						document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 					);
 				}
 			}
@@ -109,7 +101,7 @@
 	});
 
 	$effect(() => attachHashLinks(introEl));
-	$effect(() => attachHashLinks(proseEl));
+	$effect(() => attachHashLinks(panelsEl));
 </script>
 
 <svelte:head>
@@ -121,10 +113,11 @@
 </svelte:head>
 
 <!-- the docs are on the same hanging toilet paper sheet, with a sticky section sidebar -->
-{#if data.signedIn}
-	<WorkspaceSidebar data={data.shell} />
-{/if}
-<div class="docs-stage" class:has-sidebar-gutter={data.signedIn}>
+<div
+	class="docs-stage"
+	class:has-sidebar-gutter={data.signedIn}
+	in:fly={{ y: 8, duration: motionMs(180), easing: cubicOut }}
+>
 	<main class="sheet ui-theme">
 		<Wobble tear={28} jitter={2} radius={6} />
 
@@ -181,59 +174,75 @@
 				</p>
 			</aside>
 
-			{#if activeSection}
-				<section class="docs-panel" id={activeSection.id} bind:this={panelEl}>
-					<Card paper={true} seed={101 + activeSection.num * 97} padding="lg" wobble="always">
-						<div class="sec-head">
-							<div class="sec-title">
-								<span class="num"><Wobble radius={99} />{activeSection.num}</span>
-								<h2>{activeSection.title.toLowerCase()}</h2>
+			<div class="docs-panels" bind:this={panelsEl}>
+				{#each data.sections as section, i (section.id)}
+					{@const isActive = section.id === resolvedTab}
+					{@const prevSection = i > 0 ? data.sections[i - 1] : null}
+					{@const nextSection = i < data.sections.length - 1 ? data.sections[i + 1] : null}
+					<section
+						class="docs-panel"
+						id={section.id}
+						hidden={isActive ? undefined : 'until-found'}
+						{@attach (el) => {
+							const onBeforeMatch = () => {
+								activeTab = section.id;
+							};
+							el.addEventListener('beforematch', onBeforeMatch);
+							return () => el.removeEventListener('beforematch', onBeforeMatch);
+						}}
+					>
+						<Card paper={true} seed={101 + section.num * 97} padding="lg" wobble="always">
+							<div class="sec-head">
+								<div class="sec-title">
+									<span class="num"><Wobble radius={99} />{section.num}</span>
+									<h2>{section.title.toLowerCase()}</h2>
+								</div>
+								<Badge size="sm">{section.num} / {data.sections.length}</Badge>
 							</div>
-							<Badge size="sm">{activeSection.num} / {data.sections.length}</Badge>
-						</div>
 
-						<div class="prose" bind:this={proseEl}>{@html activeSection.html}</div>
+							<div class="prose">{@html section.html}</div>
 
-						<hr class="perf inner-perf" />
+							<hr class="perf inner-perf" />
 
-						<nav class="pager" aria-label="section pagination">
-							<div class="pager-slot">
-								{#if prevSection}
-									<Button
-										variant="outline"
-										size="md"
-										wobble="interact"
-										onclick={() => selectSection(prevSection.id)}
-									>
-										← {prevSection.num}. {prevSection.title.toLowerCase()}
-									</Button>
-								{/if}
-							</div>
-							<div class="pager-slot pager-right">
-								{#if nextSection}
-									<Button
-										variant="primary"
-										size="md"
-										wobble="interact"
-										onclick={() => selectSection(nextSection.id)}
-									>
-										{nextSection.num}. {nextSection.title.toLowerCase()} →
-									</Button>
-								{:else}
-									<Button
-										variant="primary"
-										size="md"
-										wobble="interact"
-										onclick={() => void goto('/#in')}
-									>
-										rsvp / get started →
-									</Button>
-								{/if}
-							</div>
-						</nav>
-					</Card>
-				</section>
-			{/if}
+							<nav class="pager" aria-label="section pagination">
+								<div class="pager-slot">
+									{#if prevSection}
+										<Button
+											variant="outline"
+											size="md"
+											wobble="interact"
+											onclick={() => selectSection(prevSection.id)}
+										>
+											← {prevSection.num}. {prevSection.title.toLowerCase()}
+										</Button>
+									{/if}
+								</div>
+								<div class="pager-slot pager-right">
+									{#if nextSection}
+										<Button
+											variant="primary"
+											size="md"
+											wobble="interact"
+											onclick={() => selectSection(nextSection.id)}
+										>
+											{nextSection.num}. {nextSection.title.toLowerCase()} →
+										</Button>
+									{:else}
+										<Button
+											variant="primary"
+											size="md"
+											wobble="interact"
+											onclick={() => void goto('/#in')}
+										>
+											rsvp / get started →
+										</Button>
+									{/if}
+								</div>
+							</nav>
+						</Card>
+					</section>
+				{/each}
+			</div>
 		</div>
 	</main>
 </div>
@@ -385,6 +394,10 @@
 		font-size: 0.88rem;
 		color: var(--color-eyes);
 		padding: 2px 4px 0;
+	}
+
+	.docs-panels {
+		min-width: 0;
 	}
 
 	.docs-panel {
@@ -590,12 +603,10 @@
 		}
 	}
 
-	@media (min-width: 1080px) {
-		.docs-stage.has-sidebar-gutter {
-			padding-left: 72px;
-			padding-right: 16px;
-			box-sizing: border-box;
-		}
+	.docs-stage.has-sidebar-gutter {
+		padding-left: 72px;
+		padding-right: 16px;
+		box-sizing: border-box;
 	}
 
 	@media (min-width: 1460px) {

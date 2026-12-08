@@ -9,6 +9,7 @@
 	import Tabs, { type TabItem } from '#ui/Tabs.svelte';
 	import { trackPointerDrag } from '#ui/drag.ts';
 	import type { PixelIconName } from '#ui/pixelarticons.ts';
+	import '#ui/tokens.css';
 
 	interface Props {
 		data: WorkspaceShellData;
@@ -137,20 +138,34 @@
 	]);
 
 	// Click-and-drag selection pill within each sidebar section
+	let dockEl = $state<HTMLElement | undefined>(undefined);
 	let navEls = $state<Record<string, HTMLElement | undefined>>({});
 	let itemEls = $state<Record<string, (HTMLAnchorElement | undefined)[]>>({});
 	let restingPills = $state<Record<string, { y: number; h: number }>>({});
 
+	let openSectionId = $state<string | null>(null);
 	let dragSectionId = $state<string | null>(null);
 	let dragPillY = $state(0);
 	let dragPillH = $state(0);
 	let dragTargetIdx = $state(-1);
+	let pendingNavId = $state<string | null>(null);
 	let suppressClick = false;
 
+	$effect(() => {
+		if (!openSectionId || typeof window === 'undefined') return;
+		const onOutsidePointerDown = (e: PointerEvent) => {
+			if (dockEl && e.target instanceof Node && dockEl.contains(e.target)) return;
+			openSectionId = null;
+		};
+		window.addEventListener('pointerdown', onOutsidePointerDown, { capture: true });
+		return () => window.removeEventListener('pointerdown', onOutsidePointerDown, { capture: true });
+	});
+
 	function syncRestingPills() {
+		const currentId = pendingNavId ?? activeId;
 		const next: Record<string, { y: number; h: number }> = {};
 		for (const section of sidebarSections) {
-			const idx = section.items.findIndex((item) => item.id === activeId);
+			const idx = section.items.findIndex((item) => item.id === currentId);
 			const el = idx >= 0 ? itemEls[section.id]?.[idx] : undefined;
 			if (el && el.offsetHeight > 0) {
 				next[section.id] = { y: el.offsetTop, h: el.offsetHeight };
@@ -160,7 +175,11 @@
 	}
 
 	$effect(() => {
+		if (pendingNavId && activeId === pendingNavId) {
+			pendingNavId = null;
+		}
 		void activeId;
+		void pendingNavId;
 		void sidebarSections;
 		if (!dragSectionId) syncRestingPills();
 	});
@@ -237,7 +256,8 @@
 		const rect = navEl.getBoundingClientRect();
 		const downLocalY = startY - (rect.top + navEl.clientTop);
 		const startCenter = itemEl.offsetTop + itemEl.offsetHeight / 2;
-		const grabOffsetY = downLocalY - startCenter;
+		const maxGrabOffset = itemEl.offsetHeight * 0.35;
+		const grabOffsetY = Math.max(-maxGrabOffset, Math.min(maxGrabOffset, downLocalY - startCenter));
 
 		let activeDrag = false;
 		dragTargetIdx = index;
@@ -268,14 +288,17 @@
 			(endEvt) => {
 				const targetIdx = dragTargetIdx;
 				const wasDragging = activeDrag;
-				dragSectionId = null;
-				dragTargetIdx = -1;
 				if (wasDragging && endEvt.type !== 'pointercancel' && targetIdx >= 0) {
 					const target = section.items[targetIdx];
 					if (target && target.id !== activeId) {
-						void goto(target.href);
+						pendingNavId = target.id;
+						void goto(target.href).finally(() => {
+							pendingNavId = null;
+						});
 					}
 				}
+				dragSectionId = null;
+				dragTargetIdx = -1;
 				setTimeout(() => {
 					suppressClick = false;
 				}, 0);
@@ -316,20 +339,36 @@
 
 {#if showDock}
 	<!-- Stack of role-grouped slipped-in torn-paper sidebar sections attached to the left edge -->
-	<aside class="sidebar-sections-dock ui-theme" aria-label="workspace sidebar sections">
+	<aside
+		bind:this={dockEl}
+		class="sidebar-sections-dock ui-theme"
+		aria-label="workspace sidebar sections"
+	>
 		{#each sidebarSections as section (section.id)}
 			{@const isDraggingThis = dragSectionId === section.id}
+			{@const isOpenThis = openSectionId === section.id}
 			{@const restPill = restingPills[section.id]}
 			{@const pillY = isDraggingThis ? dragPillY : restPill?.y}
 			{@const pillH = isDraggingThis ? dragPillH : restPill?.h}
 			{@const hasPill = typeof pillY === 'number' && typeof pillH === 'number' && pillH > 0}
-			<div class="sidebar-section-wrap" class:is-dragging-selection={isDraggingThis}>
-				<div class="sidebar-section-sheet">
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<div
+				class="sidebar-section-wrap"
+				class:is-open={isOpenThis}
+				class:is-dragging-selection={isDraggingThis}
+				onpointerdown={(e) => {
+					if (e.pointerType !== 'mouse') openSectionId = section.id;
+				}}
+				onpointerleave={(e) => {
+					if (e.pointerType === 'mouse' && openSectionId === section.id) openSectionId = null;
+				}}
+			>
+				<div class="sidebar-section-sheet" class:has-role={Boolean(section.roleLabel)}>
 					<Wobble
-						tear={13}
+						tear={9}
 						tearEdges={['top', 'right', 'bottom']}
 						radius={0}
-						jitter={1.85}
+						jitter={1.5}
 						seed={section.seed}
 					/>
 					<canvas
@@ -361,7 +400,9 @@
 						{/if}
 
 						{#each section.items as item, idx (item.id)}
-							{@const active = isDraggingThis ? dragTargetIdx === idx : activeId === item.id}
+							{@const active = isDraggingThis
+								? dragTargetIdx === idx
+								: (pendingNavId ?? activeId) === item.id}
 							<a
 								{@attach (el) => {
 									registerItemEl(section.id, idx, el);
@@ -435,20 +476,10 @@
 
 <style>
 	.compact-tabs-bar {
-		padding: 4px var(--pad, 20px) 14px;
-	}
-
-	.sidebar-sections-dock,
-	.pfp-corner {
 		display: none;
 	}
 
-	@media (min-width: 1080px) {
-		.compact-tabs-bar {
-			display: none;
-		}
-
-		.sidebar-sections-dock {
+	.sidebar-sections-dock {
 			position: fixed;
 			left: -10px;
 			top: 20px;
@@ -465,16 +496,22 @@
 		.sidebar-section-wrap {
 			pointer-events: auto;
 			transform-origin: left center;
-			transform: translateX(calc(-100% + 66px)) rotate(-2.4deg);
+			transform: translateX(calc(-100% + 74px)) rotate(-2.4deg);
 			transition:
 				transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
 				filter 0.28s ease;
 		}
 
-		.sidebar-section-wrap:hover,
 		.sidebar-section-wrap:focus-within,
+		.sidebar-section-wrap.is-open,
 		.sidebar-section-wrap.is-dragging-selection {
 			transform: translateX(2px) rotate(-0.3deg);
+		}
+
+		@media (hover: hover) {
+			.sidebar-section-wrap:hover {
+				transform: translateX(2px) rotate(-0.3deg);
+			}
 		}
 
 		.sidebar-section-sheet {
@@ -482,45 +519,64 @@
 			isolation: isolate;
 			--fill: var(--ui-surface, #ffffff);
 			--line: 3.5px;
-			width: 224px;
-			padding: 14px 18px 14px 22px;
+			width: 232px;
+			padding: 18px 16px 18px 24px;
 			box-sizing: border-box;
 			filter: drop-shadow(4px 5px 0 color-mix(in srgb, var(--color-ink) 15%, transparent));
 			transition: filter 0.24s ease;
 		}
 
-		.sidebar-section-wrap:hover .sidebar-section-sheet,
+		.sidebar-section-sheet.has-role {
+			padding-top: 30px;
+			padding-bottom: 30px;
+		}
+
 		.sidebar-section-wrap:focus-within .sidebar-section-sheet,
+		.sidebar-section-wrap.is-open .sidebar-section-sheet,
 		.sidebar-section-wrap.is-dragging-selection .sidebar-section-sheet {
 			filter: drop-shadow(6px 7px 0 color-mix(in srgb, var(--color-ink) 20%, transparent));
 		}
 
+		@media (hover: hover) {
+			.sidebar-section-wrap:hover .sidebar-section-sheet {
+				filter: drop-shadow(6px 7px 0 color-mix(in srgb, var(--color-ink) 20%, transparent));
+			}
+		}
+
 		.sidebar-section-paper {
 			position: absolute;
-			inset: 0;
-			width: 100%;
-			height: 100%;
+			inset: 6px 8px 6px 0;
+			width: calc(100% - 8px);
+			height: calc(100% - 12px);
 			z-index: 0;
 			opacity: 0.85;
 			pointer-events: none;
 		}
 
 		.sidebar-section-role-head {
-			position: relative;
+			position: absolute;
+			top: 11px;
+			left: 34px;
+			right: 16px;
 			z-index: 1;
 			display: flex;
 			align-items: center;
 			justify-content: flex-start;
-			margin-bottom: 4px;
-			padding-left: 10px;
 			opacity: 0;
+			pointer-events: none;
 			transition: opacity 0.16s ease;
 		}
 
-		.sidebar-section-wrap:hover .sidebar-section-role-head,
 		.sidebar-section-wrap:focus-within .sidebar-section-role-head,
+		.sidebar-section-wrap.is-open .sidebar-section-role-head,
 		.sidebar-section-wrap.is-dragging-selection .sidebar-section-role-head {
 			opacity: 1;
+		}
+
+		@media (hover: hover) {
+			.sidebar-section-wrap:hover .sidebar-section-role-head {
+				opacity: 1;
+			}
 		}
 
 		.sidebar-section-role-tag {
@@ -531,7 +587,7 @@
 			letter-spacing: 0.08em;
 			color: var(--color-eyes);
 			background: var(--color-perf);
-			padding: 1px 6px;
+			padding: 2px 7px;
 			border-radius: 5px;
 		}
 
@@ -570,7 +626,7 @@
 			align-items: center;
 			justify-content: flex-end;
 			gap: 8px;
-			padding: 6px 6px 6px 10px;
+			padding: 7px 6px 7px 10px;
 			border-radius: 8px;
 			border: 2px solid transparent;
 			font-family: var(--font-heading);
@@ -578,11 +634,21 @@
 			color: var(--color-ink);
 			text-decoration: none;
 			touch-action: none;
+			user-select: none;
+			-webkit-user-select: none;
+			-webkit-touch-callout: none;
 			transition: background-color 0.14s ease;
 		}
 
-		.sidebar-section-nav:not(.is-dragging) .sidebar-section-item:hover:not(.is-active) {
-			background: var(--color-perf);
+		.sidebar-section-item:hover,
+		.sidebar-section-nav.is-dragging .sidebar-section-item:hover {
+			background: transparent;
+		}
+
+		@media (hover: hover) {
+			.sidebar-section-nav:not(.is-dragging) .sidebar-section-item:hover:not(.is-active) {
+				background: var(--color-perf);
+			}
 		}
 
 		.sidebar-section-nav:not(.has-pill) .sidebar-section-item.is-active {
@@ -611,13 +677,20 @@
 			transition: opacity 0.16s ease;
 		}
 
-		.sidebar-section-wrap:hover .sidebar-section-label,
-		.sidebar-section-wrap:hover .sidebar-section-badge,
 		.sidebar-section-wrap:focus-within .sidebar-section-label,
 		.sidebar-section-wrap:focus-within .sidebar-section-badge,
+		.sidebar-section-wrap.is-open .sidebar-section-label,
+		.sidebar-section-wrap.is-open .sidebar-section-badge,
 		.sidebar-section-wrap.is-dragging-selection .sidebar-section-label,
 		.sidebar-section-wrap.is-dragging-selection .sidebar-section-badge {
 			opacity: 1;
+		}
+
+		@media (hover: hover) {
+			.sidebar-section-wrap:hover .sidebar-section-label,
+			.sidebar-section-wrap:hover .sidebar-section-badge {
+				opacity: 1;
+			}
 		}
 
 		.sidebar-section-ico {
@@ -642,10 +715,16 @@
 			transition: opacity 0.12s ease;
 		}
 
-		.sidebar-section-wrap:hover .sidebar-section-dot,
 		.sidebar-section-wrap:focus-within .sidebar-section-dot,
+		.sidebar-section-wrap.is-open .sidebar-section-dot,
 		.sidebar-section-wrap.is-dragging-selection .sidebar-section-dot {
 			opacity: 0;
+		}
+
+		@media (hover: hover) {
+			.sidebar-section-wrap:hover .sidebar-section-dot {
+				opacity: 0;
+			}
 		}
 
 		/* Bottom-left circular account/settings PFP button with subtle lift shadow & hover slide-out username */
@@ -718,5 +797,4 @@
 			font-size: 0.9rem;
 			color: var(--color-ink);
 		}
-	}
 </style>

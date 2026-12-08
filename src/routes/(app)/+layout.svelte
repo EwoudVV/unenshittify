@@ -1,14 +1,68 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { untrack } from 'svelte';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { cubicOut } from 'svelte/easing';
+	import { fade, fly } from 'svelte/transition';
 	import Wobble from '#lib/components/Wobble.svelte';
-	import WorkspaceSidebar from '#lib/components/WorkspaceSidebar.svelte';
 	import Badge from '#ui/Badge.svelte';
 	import Button from '#ui/Button.svelte';
+	import { motionMs } from '#ui/motion.svelte.ts';
 	import '#ui/tokens.css';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
+
+	let rollMainEl = $state<HTMLDivElement | undefined>(undefined);
+	let rollHeight = $state<number | null>(null);
+	let rollSettleTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function finishRoll() {
+		if (rollSettleTimer) {
+			clearTimeout(rollSettleTimer);
+			rollSettleTimer = undefined;
+		}
+		rollHeight = null;
+	}
+
+	beforeNavigate(({ from, to }) => {
+		if (!rollMainEl || !to || from?.url.pathname === to.url.pathname) return;
+		if (motionMs(280) <= 0) return;
+		if (rollSettleTimer) clearTimeout(rollSettleTimer);
+		rollHeight = Math.round(rollMainEl.getBoundingClientRect().height);
+		rollSettleTimer = setTimeout(finishRoll, 500);
+	});
+
+	function trackRollPage(el: HTMLElement) {
+		if (untrack(() => rollHeight) === null) return;
+		let cancelled = false;
+		let frameReady = false;
+		const measure = () => {
+			if (cancelled || !frameReady || untrack(() => rollHeight) === null) return;
+			const target = Math.ceil(el.offsetHeight);
+			if (target <= 0) return;
+			const current = untrack(() => rollHeight);
+			if (current === null || Math.abs(target - current) < 2) {
+				finishRoll();
+				return;
+			}
+			rollHeight = target;
+			if (rollSettleTimer) clearTimeout(rollSettleTimer);
+			rollSettleTimer = setTimeout(finishRoll, 340);
+		};
+		const rafId = requestAnimationFrame(() => {
+			frameReady = true;
+			measure();
+		});
+		const ro =
+			typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => measure()) : null;
+		ro?.observe(el);
+		return () => {
+			cancelled = true;
+			cancelAnimationFrame(rafId);
+			ro?.disconnect();
+		};
+	}
 
 	const rollsText = $derived(
 		data.rolls === null
@@ -49,10 +103,6 @@
 </script>
 
 <div class="app-stage ui-theme" class:has-sidebar-gutter={showWorkspaceNav}>
-	{#if showWorkspaceNav}
-		<WorkspaceSidebar {data} />
-	{/if}
-
 	<div class="roll-stage">
 		<!-- same 980px hanging toilet paper roll width as /docs -->
 		<main class="sheet">
@@ -102,14 +152,29 @@
 				</div>
 			</header>
 
-			{#if showWorkspaceNav}
-				<WorkspaceSidebar {data} showDock={false} showCompactBar={true} />
-			{/if}
-
 			<hr class="perf" />
 
-			<div class="roll-main">
-				{@render children()}
+			<div
+				bind:this={rollMainEl}
+				class="roll-main"
+				class:is-rolling={rollHeight !== null}
+				style:height={rollHeight !== null ? `${rollHeight}px` : undefined}
+				ontransitionend={(e) => {
+					if (e.target === rollMainEl && e.propertyName === 'height') {
+						finishRoll();
+					}
+				}}
+			>
+				{#key page.url.pathname}
+					<div
+						class="roll-page"
+						{@attach (el) => trackRollPage(el)}
+						in:fly={{ y: 8, duration: motionMs(180), delay: motionMs(45), easing: cubicOut }}
+						out:fade={{ duration: motionMs(75) }}
+					>
+						{@render children()}
+					</div>
+				{/key}
 			</div>
 		</main>
 	</div>
@@ -235,11 +300,9 @@
 		}
 	}
 
-	@media (min-width: 1080px) {
-		.app-stage.has-sidebar-gutter {
-			padding-left: 72px;
-			padding-right: 16px;
-		}
+	.app-stage.has-sidebar-gutter {
+		padding-left: 72px;
+		padding-right: 16px;
 	}
 
 	@media (min-width: 1460px) {
@@ -250,6 +313,18 @@
 	}
 
 	.roll-main {
+		min-width: 0;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+	}
+
+	.roll-main.is-rolling {
+		overflow: hidden;
+	}
+
+	.roll-page {
+		grid-area: 1 / 1;
 		min-width: 0;
 	}
 
