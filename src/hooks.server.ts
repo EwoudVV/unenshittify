@@ -10,6 +10,7 @@ import {
 	validateSession
 } from '#lib/server/auth/session.ts';
 import { startEmojiSync, stopEmojiSync } from '#lib/server/emojis.ts';
+import { checkKairosKey } from '#lib/server/hours.ts';
 import { startSweeping, stopSweeping } from '#lib/server/invite.ts';
 import { disconnectPrisma, seedInitialTeamMembers } from '#lib/server/prisma.ts';
 import { importLegacyRsvpsIfPresent } from '#lib/server/rsvps.ts';
@@ -73,6 +74,10 @@ export const init: ServerInit = async () => {
 	// not awaited: socket mode keeps retrying while slack is unreachable, and the site
 	// shouldn't wait for that. it catches and logs its own errors
 	void startSlackSocketModeIfConfigured();
+
+	// not awaited either: a slow kairos shouldnt hold up the start. if theres a kairos key and
+	// kairos says no to it, this logs it loudly. it never throws
+	void checkKairosKey();
 };
 
 // runs on every request
