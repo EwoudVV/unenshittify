@@ -378,8 +378,8 @@
 					{#if stage === 'design'}
 						<Field
 							name="bomTotal"
-							label="what the parts in your bom cost, in $"
-							hint="you can turn rolls into parts money up to this (docs section 6)"
+							label="what your bom costs with shipping and tax, in $"
+							hint="you can turn rolls into parts money up to this (docs section 6). customs and import fees arent covered"
 							inputmode="decimal"
 							placeholder="70"
 							value={text('bomTotal')}

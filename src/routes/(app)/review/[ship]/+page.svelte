@@ -254,7 +254,7 @@
 						</a>{/if}
 				</dd>
 				{#if ship.bomTotal !== null}
-					<dt>bom total</dt>
+					<dt>bom total, with shipping and tax</dt>
 					<dd>${formatAmount(ship.bomTotal)}</dd>
 				{/if}
 			{/if}
