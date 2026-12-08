@@ -6,6 +6,7 @@
 	import Badge from '#ui/Badge.svelte';
 	import Select from '#ui/Select.svelte';
 	import Separator from '#ui/Separator.svelte';
+	import { formatDuration } from '#lib/time.ts';
 	import Choices from './Choices.svelte';
 	import Field from './Field.svelte';
 
@@ -31,19 +32,10 @@
 	}: Props = $props();
 	const text = (name: string) => values[name] ?? '';
 
-	/** whole hours and minutes, like 2h 5m or 45m */
-	function duration(seconds: number): string {
-		const minutes = Math.floor(seconds / 60);
-		const hours = Math.floor(minutes / 60);
-		const rest = minutes % 60;
-		if (hours === 0) return `${rest}m`;
-		return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
-	}
-
 	const hackatimeOptions = $derived(
 		hackatimeProjects.map((project) => ({
 			value: project.name,
-			label: `${project.name} · ${duration(project.seconds)}`
+			label: `${project.name} · ${formatDuration(project.seconds)}`
 		}))
 	);
 

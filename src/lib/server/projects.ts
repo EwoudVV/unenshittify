@@ -2,6 +2,7 @@ import { GITHUB_TOKEN } from '$app/env/private';
 import { z } from 'zod';
 import { logEvent } from './audit.ts';
 import { checkRepo } from './github.ts';
+import { fetchHackatimeProjects } from './hackatime.ts';
 import { getPrisma } from './prisma.ts';
 
 function isHttpUrl(value: string): boolean {
@@ -105,6 +106,42 @@ export async function listProjects(userId: number) {
 			_count: { select: { ships: true } }
 		}
 	});
+}
+
+/**
+ * refreshes tracked_seconds on this person's projects from hackatime, with one lookup for all
+ * of their project names. a hackatime problem (private stats, it being down, no linked id)
+ * leaves the saved numbers alone. a project hackatime doesnt know any more goes back to 0
+ */
+export async function refreshTrackedSeconds(
+	userId: number,
+	identifier: string | null,
+	opts: { fetchFn?: typeof fetch; baseUrl?: string } = {}
+): Promise<void> {
+	if (!identifier) return;
+	const prisma = getPrisma();
+	const rows = await prisma.project.findMany({
+		where: { userId, deletedAt: null, hackatimeProject: { not: null } },
+		select: { id: true, hackatimeProject: true }
+	});
+	const projects = rows.filter((row): row is { id: number; hackatimeProject: string } =>
+		Boolean(row.hackatimeProject)
+	);
+	if (projects.length === 0) return;
+
+	const names = [...new Set(projects.map((project) => project.hackatimeProject))];
+	const result = await fetchHackatimeProjects(identifier, { projects: names, ...opts });
+	if (!result.ok) return;
+
+	const seconds = new Map(result.projects.map((project) => [project.name, project.seconds]));
+	await prisma.$transaction(
+		projects.map((project) =>
+			prisma.project.updateMany({
+				where: { id: project.id, userId },
+				data: { trackedSeconds: seconds.get(project.hackatimeProject) ?? 0 }
+			})
+		)
+	);
 }
 
 /** a project with its ships, only if this person owns it */

@@ -5,13 +5,19 @@ vi.mock('$app/env/private', () => ({
 	INITIAL_STAFF_IDS: '',
 	GITHUB_TOKEN: undefined
 }));
-vi.mock('../src/lib/server/prisma.ts', () => ({ getPrisma: () => ({}) }));
+const prisma = {
+	project: { findMany: vi.fn(), updateMany: vi.fn() },
+	$transaction: vi.fn(async (ops: unknown[]) => Promise.all(ops))
+};
+
+vi.mock('../src/lib/server/prisma.ts', () => ({ getPrisma: () => prisma }));
 
 import {
 	addLicenseUrl,
 	missingForShip,
 	parseForm,
 	projectSchema,
+	refreshTrackedSeconds,
 	repoProblem
 } from '../src/lib/server/projects.ts';
 
@@ -135,5 +141,70 @@ describe('the repo check when shipping', () => {
 		expect(addLicenseUrl('Example/notes-app', 'ünï code')).toBe(
 			'https://github.com/Example/notes-app/new/%C3%BCn%C3%AF%20code?filename=LICENSE'
 		);
+	});
+});
+
+describe('tracked time on projects', () => {
+	afterEach(() => {
+		vi.clearAllMocks();
+	});
+
+	it('updates every project from one hackatime lookup', async () => {
+		prisma.project.findMany.mockResolvedValue([
+			{ id: 1, hackatimeProject: 'notes-app' },
+			{ id: 2, hackatimeProject: 'scratch' }
+		]);
+		prisma.project.updateMany.mockImplementation(async (args: unknown) => args);
+		const fetchFn = vi.fn(async (input: string | URL | Request) => {
+			const url = new URL(String(input));
+			expect(url.searchParams.get('projects')).toBe('notes-app,scratch');
+			return new Response(
+				JSON.stringify({
+					projects: [
+						{ name: 'notes-app', total_seconds: 7260 },
+						{ name: 'scratch', total_seconds: 300 }
+					]
+				})
+			);
+		}) as unknown as typeof fetch;
+
+		await refreshTrackedSeconds(7, 'U0123', { fetchFn });
+
+		expect(prisma.project.updateMany).toHaveBeenCalledWith({
+			where: { id: 1, userId: 7 },
+			data: { trackedSeconds: 7260 }
+		});
+		expect(prisma.project.updateMany).toHaveBeenCalledWith({
+			where: { id: 2, userId: 7 },
+			data: { trackedSeconds: 300 }
+		});
+		// one request for all of their projects
+		expect(fetchFn).toHaveBeenCalledTimes(1);
+	});
+
+	it('does nothing without a hackatime or slack id', async () => {
+		await refreshTrackedSeconds(7, null);
+		expect(prisma.project.findMany).not.toHaveBeenCalled();
+	});
+
+	it('leaves the saved numbers alone when hackatime is down', async () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		prisma.project.findMany.mockResolvedValue([{ id: 1, hackatimeProject: 'notes-app' }]);
+		const fetchFn = vi.fn(async () => new Response('', { status: 500 })) as unknown as typeof fetch;
+		await refreshTrackedSeconds(7, 'U0123', { fetchFn });
+		expect(prisma.project.updateMany).not.toHaveBeenCalled();
+	});
+
+	it('sets a project hackatime no longer knows back to 0', async () => {
+		prisma.project.findMany.mockResolvedValue([{ id: 1, hackatimeProject: 'old-name' }]);
+		prisma.project.updateMany.mockImplementation(async (args: unknown) => args);
+		const fetchFn = vi.fn(
+			async () => new Response(JSON.stringify({ projects: [] }))
+		) as unknown as typeof fetch;
+		await refreshTrackedSeconds(7, 'U0123', { fetchFn });
+		expect(prisma.project.updateMany).toHaveBeenCalledWith({
+			where: { id: 1, userId: 7 },
+			data: { trackedSeconds: 0 }
+		});
 	});
 });

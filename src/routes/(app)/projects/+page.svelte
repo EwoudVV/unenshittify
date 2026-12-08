@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import Struck from '#lib/components/Struck.svelte';
 	import { shipStatusLabel, shipStatusBadge } from '#lib/ships.ts';
+	import { formatDuration } from '#lib/time.ts';
 	import Alert from '#ui/Alert.svelte';
 	import Badge from '#ui/Badge.svelte';
 	import Button from '#ui/Button.svelte';
@@ -124,6 +125,11 @@
 			<h2><a href="/projects/{project.id}">{project.name}</a></h2>
 			<p class="tags">
 				<Badge variant="outline" size="sm">{project.kind}</Badge>
+				{#if project.hackatimeProject}
+					<Badge variant="outline" size="sm">
+						{formatDuration(project.trackedSeconds)} tracked
+					</Badge>
+				{/if}
 				<Badge variant={shipStatusBadge(project.latestStatus)} size="sm">
 					{shipStatusLabel(project.latestStatus)}
 				</Badge>
