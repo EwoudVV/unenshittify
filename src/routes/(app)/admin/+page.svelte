@@ -8,7 +8,10 @@
 	// only the pages this persons roles open
 	const pages = $derived([
 		...(data.team ? [{ href: '/admin/team', name: 'team', what: 'who has which role' }] : []),
-		...(data.log ? [{ href: '/admin/log', name: 'log', what: 'everything staff did' }] : [])
+		...(data.log ? [{ href: '/admin/log', name: 'log', what: 'everything staff did' }] : []),
+		...(data.fulfillment
+			? [{ href: '/fulfillment', name: 'fulfillment', what: 'the shop orders and items' }]
+			: [])
 	]);
 </script>
 
