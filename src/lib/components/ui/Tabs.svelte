@@ -121,13 +121,23 @@
 
 		pendingValue = item.value;
 		let activeDrag = false;
+		let cancelled = false;
 
 		trackPointerDrag(
 			(mv) => {
-				if (
-					!activeDrag &&
-					(Math.abs(mv.clientX - startX) >= 3 || Math.abs(mv.clientY - startY) >= 3)
-				) {
+				if (!activeDrag && !cancelled) {
+					const dx = Math.abs(mv.clientX - startX);
+					const dy = Math.abs(mv.clientY - startY);
+					// only a gesture along the tablist's own axis is a drag: a cross-axis move is a
+					// page scroll (touch-action: none keeps the browser from scrolling on the list,
+					// so this guard is what leaves the gesture alone instead of selecting a tab)
+					const along = orientation === 'vertical' ? dy : dx;
+					const across = orientation === 'vertical' ? dx : dy;
+					if (along < 3) return;
+					if (along <= across) {
+						cancelled = true;
+						return;
+					}
 					activeDrag = true;
 					dragging = true;
 				}
@@ -157,7 +167,13 @@
 				if (activeDrag) {
 					dragging = false;
 				}
-				if (endEvt.type !== 'pointercancel' && commitVal !== null && value !== commitVal) {
+				// a scroll gesture (or cancel) never changes the selection; a plain tap still does
+				const commit =
+					!cancelled &&
+					endEvt.type !== 'pointercancel' &&
+					commitVal !== null &&
+					value !== commitVal;
+				if (commit) {
 					value = commitVal;
 				}
 				syncPill();

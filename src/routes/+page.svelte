@@ -77,7 +77,6 @@
 			id: 'pick',
 			title: '1 · pick something made worse on purpose',
 			description: 'an app, a website, a gadget, or custom firmware.',
-			status: 'done',
 			icon: 'search'
 		},
 		{
@@ -85,7 +84,6 @@
 			title: '2 · build an open source version',
 			description:
 				'people could actually switch to it. hackatime tracks your coding hours, and hardware gets a journal.',
-			status: 'active',
 			icon: 'code'
 		},
 		{
@@ -93,7 +91,6 @@
 			title: '3 · ship it and turn hours into rolls',
 			description:
 				'after a review, your hours turn into rolls, and rolls turn into parts and prizes.',
-			status: 'pending',
 			icon: 'gift'
 		}
 	];

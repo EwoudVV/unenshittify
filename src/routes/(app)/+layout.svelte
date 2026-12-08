@@ -89,18 +89,7 @@
 			: new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(data.rolls)
 	);
 
-	// Intermediate / focused-flow pages where workspace nav stays hidden
-	const intermediateBack = $derived.by<{ href: string; label: string } | null>(() => {
-		const path = page.url.pathname;
-		if (path === '/projects/new') return { href: '/projects', label: 'back to projects' };
-		const projSub = path.match(/^\/projects\/([^/]+)\/(edit|ship)$/);
-		if (projSub) return { href: `/projects/${projSub[1]}`, label: 'back to project' };
-		if (/^\/review\/[^/]+$/.test(path)) return { href: '/review', label: 'back to review' };
-		if (/^\/admin\/projects\/[^/]+$/.test(path)) return { href: '/admin', label: 'back to admin' };
-		return null;
-	});
-
-	const showWorkspaceNav = $derived(data.signedIn && intermediateBack === null);
+	const showWorkspaceNav = $derived(data.signedIn);
 
 	const sectionMeta = $derived.by(() => {
 		const path = page.url.pathname;
@@ -136,22 +125,6 @@
 				<div bind:this={sheetBodyInnerEl} class="sheet-body-inner">
 					<header class="topbar">
 						<div class="topbar-left">
-							{#if intermediateBack}
-								<a class="home" href={intermediateBack.href}>
-									<svg class="arrow" viewBox="0 0 24 12" aria-hidden="true">
-										<path d="M1 6.5C8 5.5 14 7 21 6M16.5 2.5 21 6l-4.5 3.5" />
-									</svg>
-									{intermediateBack.label}
-								</a>
-							{:else}
-								<a class="home" href="/">
-									<svg class="arrow" viewBox="0 0 24 12" aria-hidden="true">
-										<path d="M1 6.5C8 5.5 14 7 21 6M16.5 2.5 21 6l-4.5 3.5" />
-									</svg>
-									unenshittify
-								</a>
-							{/if}
-							<span class="crumb-sep" aria-hidden="true">/</span>
 							<span class="crumb-here">{sectionMeta}</span>
 						</div>
 
@@ -251,43 +224,6 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 10px;
-	}
-
-	.home {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		font-family: var(--font-heading);
-		text-decoration: none;
-	}
-
-	.home:hover {
-		background: none;
-	}
-
-	.arrow {
-		width: 24px;
-		height: 12px;
-		scale: -1 1;
-		transition: translate 0.15s;
-	}
-
-	.home:hover .arrow {
-		translate: -4px 0;
-	}
-
-	.arrow path {
-		fill: none;
-		stroke: var(--color-ink);
-		stroke-width: 2px;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-		vector-effect: non-scaling-stroke;
-	}
-
-	.crumb-sep {
-		color: var(--color-eyes);
-		opacity: 0.6;
 	}
 
 	.crumb-here {

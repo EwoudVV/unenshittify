@@ -48,6 +48,12 @@
 	let hashReady = $state(false);
 	let introEl: HTMLDivElement | undefined = $state();
 	let panelsEl: HTMLDivElement | undefined = $state();
+	let panelsInnerEl: HTMLDivElement | undefined = $state();
+	let rolling = $state(false);
+	let previousTab = $state('about');
+	let rollCancel: (() => void) | undefined;
+	// assumes support on the server, corrected onMount: without it every section is shown at once
+	let supportsUntilFound = $state(true);
 
 	const sectionIds = $derived(new Set(data.sections.map((s) => s.id)));
 	const tabItems = $derived<TabItem[]>(
@@ -59,18 +65,44 @@
 	const resolvedTab = $derived(
 		sectionIds.has(activeTab) ? activeTab : (data.sections[0]?.id ?? 'about')
 	);
+	const allSections = $derived(!supportsUntilFound);
+
+	function setHash(id: string) {
+		if (typeof window === 'undefined' || window.location.hash === `#${id}`) return;
+		// replaceState doesn't fire hashchange, so this can't feed back into the listeners below
+		history.replaceState(null, '', `#${id}`);
+	}
+
+	function scrollToSection(id: string) {
+		if (typeof document === 'undefined') return;
+		requestAnimationFrame(() =>
+			document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+		);
+	}
 
 	function selectSection(id: string, { scroll = true }: { scroll?: boolean } = {}) {
 		if (!sectionIds.has(id)) return;
-		activeTab = id;
-		if (typeof window !== 'undefined' && window.location.hash !== `#${id}`) {
-			history.replaceState(null, '', `#${id}`);
-		}
-		if (scroll && typeof document !== 'undefined') {
-			requestAnimationFrame(() =>
-				document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+		// roll the sheet to the next section's height instead of snapping
+		if (!allSections && panelsEl && panelsInnerEl && previousTab !== id && motionMs(300) > 0) {
+			const fromHeight = Math.round(panelsEl.getBoundingClientRect().height);
+			rolling = true;
+			const cancel = animateElementHeight(
+				panelsEl,
+				panelsInnerEl,
+				fromHeight,
+				() => {
+					rolling = false;
+					if (scroll) scrollToSection(id);
+				},
+				motionMs(300)
 			);
+			rollCancel = cancel;
+		} else if (scroll) {
+			scrollToSection(id);
 		}
+		previousTab = id;
+		activeTab = id;
+		setHash(id);
 	}
 
 	function attachHashLinks(container: HTMLElement | undefined) {
@@ -90,6 +122,9 @@
 	}
 
 	onMount(() => {
+		// hidden="until-found" is only implemented in chromium; elsewhere every section is shown
+		supportsUntilFound = 'onbeforematch' in HTMLElement.prototype;
+
 		const mq = window.matchMedia('(min-width: 840px)');
 		isDesktop = mq.matches;
 		const onMediaChange = (e: MediaQueryListEvent) => {
@@ -101,10 +136,10 @@
 			const id = window.location.hash.slice(1);
 			if (id && sectionIds.has(id)) {
 				activeTab = id;
-				if (scroll) {
-					requestAnimationFrame(() =>
-						document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-					);
+				// an in-page link may already have scrolled natively; only follow it ourselves when
+				// it came from outside the page (or from a hashchange)
+				if (scroll && !supportsUntilFound) {
+					scrollToSection(id);
 				}
 			}
 		};
@@ -115,14 +150,46 @@
 		const onHashChange = () => syncFromHash(true);
 		window.addEventListener('hashchange', onHashChange);
 
+		// in all-sections mode the sidebar is a table of contents: highlight whichever section
+		// currently sits in the band just below the top of the viewport, and keep the hash with it
+		let observer: IntersectionObserver | undefined;
+		if (allSections && panelsEl && typeof IntersectionObserver !== 'undefined') {
+			const visible = new Set<string>();
+			observer = new IntersectionObserver(
+				(entries) => {
+					for (const entry of entries) {
+						const id = entry.target.id;
+						if (entry.isIntersecting) visible.add(id);
+						else visible.delete(id);
+					}
+					const current = data.sections.find((s) => visible.has(s.id));
+					if (current && current.id !== activeTab) {
+						activeTab = current.id;
+						setHash(current.id);
+					}
+				},
+				// a band just under the top edge: short sections always cross it, and the sticky
+				// sidebar on the left never counts because it is excluded by the root margin
+				{ rootMargin: '-20px 0px -60% 0px', threshold: 0 }
+			);
+			for (const section of data.sections) {
+				const el = document.getElementById(section.id);
+				if (el) observer.observe(el);
+			}
+		}
+
 		return () => {
 			mq.removeEventListener('change', onMediaChange);
 			window.removeEventListener('hashchange', onHashChange);
+			rollCancel?.();
+			observer?.disconnect();
 		};
 	});
 
 	$effect(() => {
 		if (!hashReady || typeof window === 'undefined') return;
+		// in all-sections mode the scroll-spy owns the hash, so the active tab doesn't rewrite it
+		if (allSections) return;
 		const expected = `#${activeTab}`;
 		if (window.location.hash !== expected) {
 			history.replaceState(null, '', expected);
@@ -158,20 +225,14 @@
 				in:fade={{ duration: motionMs(200), delay: motionMs(40), easing: cubicOut }}
 			>
 				<div class="topbar">
-					<a class="home" href="/">
-						<svg class="arrow" viewBox="0 0 24 12" aria-hidden="true">
-							<path d="M1 6.5C8 5.5 14 7 21 6M16.5 2.5 21 6l-4.5 3.5" />
-						</svg>
-						unenshittify
-					</a>
-			<nav class="topnav" aria-label="site navigation">
-				{#if data.signedIn}
-					<a href="/projects">projects</a>
-				{/if}
-				<a href="/#in">rsvp</a>
-				<a class="nav-pill" href="/account">{data.signedIn ? 'account' : 'log in'}</a>
-			</nav>
-		</div>
+					<nav class="topnav" aria-label="site navigation">
+						{#if data.signedIn}
+							<a href="/projects">projects</a>
+						{/if}
+						<a href="/#in">rsvp</a>
+						<a class="nav-pill" href="/account">{data.signedIn ? 'account' : 'log in'}</a>
+					</nav>
+				</div>
 
 		<header class="docs-head">
 			<div class="head-copy">
@@ -194,7 +255,7 @@
 
 		<div class="docs-body">
 			<aside class="docs-sidebar" aria-label="sections">
-				<p class="sidebar-label">on this roll</p>
+				<p class="sidebar-label">{allSections ? 'jump to' : 'on this roll'}</p>
 				<Tabs
 					orientation={isDesktop ? 'vertical' : 'horizontal'}
 					size="md"
@@ -202,7 +263,7 @@
 					wobble="always"
 					bind:value={activeTab}
 					items={tabItems}
-					label="documentation sections"
+					label={allSections ? 'table of contents' : 'documentation sections'}
 				/>
 				<p class="sidebar-help">
 					stuck? ask in
@@ -210,7 +271,13 @@
 				</p>
 			</aside>
 
-			<div class="docs-panels" bind:this={panelsEl}>
+			<div
+				class="docs-panels"
+				class:all-sections={allSections}
+				class:is-rolling={rolling}
+				bind:this={panelsEl}
+			>
+				<div class="docs-panels-inner" bind:this={panelsInnerEl}>
 				{#each data.sections as section, i (section.id)}
 					{@const isActive = section.id === resolvedTab}
 					{@const prevSection = i > 0 ? data.sections[i - 1] : null}
@@ -218,7 +285,7 @@
 					<section
 						class="docs-panel"
 						id={section.id}
-						hidden={isActive ? undefined : 'until-found'}
+						hidden={isActive || allSections ? undefined : 'until-found'}
 						{@attach (el) => {
 							const onBeforeMatch = () => {
 								activeTab = section.id;
@@ -236,7 +303,9 @@
 								<Badge size="sm">{section.num} / {data.sections.length}</Badge>
 							</div>
 
-							<div class="prose">{@html section.html}</div>
+							<div class="prose" in:fade={{ duration: motionMs(160), easing: cubicOut }}>
+								{@html section.html}
+							</div>
 
 							<hr class="perf inner-perf" />
 
@@ -278,11 +347,12 @@
 						</Card>
 					</section>
 				{/each}
+				</div>
 			</div>
 		</div>
-			</div>
-		</div>
-	</main>
+	</div>
+	</div>
+</main>
 </div>
 
 <footer>
@@ -316,41 +386,9 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		justify-content: space-between;
+		justify-content: flex-end;
 		gap: 12px;
 		padding: 12px var(--pad) 8px;
-	}
-
-	.home {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		font-family: var(--font-heading);
-		text-decoration: none;
-	}
-
-	.home:hover {
-		background: none;
-	}
-
-	.arrow {
-		width: 24px;
-		height: 12px;
-		scale: -1 1;
-		transition: translate 0.15s;
-	}
-
-	.home:hover .arrow {
-		translate: -4px 0;
-	}
-
-	svg path {
-		fill: none;
-		stroke: var(--color-ink);
-		stroke-width: 2px;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-		vector-effect: non-scaling-stroke;
 	}
 
 	.topnav {
@@ -447,9 +485,30 @@
 		min-width: 0;
 	}
 
+	.docs-panels-inner {
+		min-width: 0;
+	}
+
+	/* while the sheet rolls between sections, the outgoing content must not spill out */
+	.docs-panels.is-rolling {
+		overflow: hidden;
+	}
+
+	.docs-panels.all-sections {
+		display: grid;
+		gap: 28px;
+	}
+
 	.docs-panel {
 		min-width: 0;
+		/* clears the sticky sidebar's 20px top offset, so a section never lands under anything */
 		scroll-margin-top: 20px;
+	}
+
+	/* only when all sections are stacked: a short last section (faq) can't scroll to the top
+	   without tail room, so add it after the stack instead of padding the whole sheet */
+	.docs-panels.all-sections {
+		padding-bottom: 40vh;
 	}
 
 	.sec-head {

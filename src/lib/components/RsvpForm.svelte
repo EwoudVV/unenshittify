@@ -2,7 +2,7 @@
 	the email box and the rsvp button. it works without javascript too:
 	then the browser posts the form and the page comes back with the answer.
 	when signed in via hack club auth (or detected via HCA's /api/external/whoami),
-	collapses to a single "continue as <name>" button.
+	collapses to a single "rsvp as <name>" button (or "continue as <name>" once you've rsvp'd).
 -->
 <script module lang="ts">
 	let cachedWhoamiUrl = '';
@@ -138,7 +138,7 @@
 				<label>leave this empty <input name="leave_empty" tabindex="-1" autocomplete="off" /></label>
 			</div>
 			<Button type="submit" variant="primary" size="lg" wobble="interact" loading={sending}>
-				{sending ? '...' : `continue as ${activeUser.name}`}
+				{sending ? '...' : `rsvp as ${activeUser.name}`}
 			</Button>
 			<p class="note" aria-live="polite">
 				{#if unreachable}
