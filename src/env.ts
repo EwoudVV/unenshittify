@@ -97,6 +97,15 @@ export const variables = defineEnvVars({
 		description: 'client secret of the same hackatime oauth app',
 		schema: optional
 	},
+	KAIROS_API_KEY: {
+		description:
+			'kairos program key (kp_...). with it, hours come from kairos instead of hackatime',
+		schema: optional
+	},
+	KAIROS_URL: {
+		description: 'kairos itself. only change it to test against a fake server',
+		schema: (value) => (optional(value) ?? 'https://kairos.hackclub.com').replace(/\/+$/, '')
+	},
 	SEASON_START: {
 		description:
 			'the day season 1 starts, like 2027-01-10. hours before it dont count. unset shows all hours',

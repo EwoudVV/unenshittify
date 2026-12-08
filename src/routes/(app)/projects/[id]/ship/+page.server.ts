@@ -1,7 +1,12 @@
-import { CDN_API_KEY, CDN_URL, HACKATIME_URL, SEASON_START } from '$app/env/private';
+import { CDN_API_KEY, CDN_URL, SEASON_START } from '$app/env/private';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { uploadScreenshot } from '#lib/server/cdn.ts';
-import { fetchHackatimeProjects, secondsToHours } from '#lib/server/hackatime.ts';
+import {
+	fetchHackatimeProjects,
+	type HackatimeGap,
+	secondsToHours
+} from '#lib/server/hackatime.ts';
+import { currentTracker, type HoursSource } from '#lib/server/hours.ts';
 import {
 	getOwnedProject,
 	missingForShip,
@@ -55,25 +60,36 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const repoCheck = project.repoUrl ? repoProblem(project.repoUrl) : Promise.resolve(null);
 	const since = countFrom(await lastApprovedShipAt(project.id));
 
-	let hackatime: { state: string; projects: { name: string; hours: number }[] } | null = null;
+	// source: kairos or hackatime, whichever the site reads hours from right now. gap: kairos
+	// answered without their hackatime time, and why
+	let hackatime: {
+		source: HoursSource;
+		state: string;
+		projects: { name: string; hours: number }[];
+		gap?: HackatimeGap;
+	} | null = null;
 	if (project.kind === 'software') {
+		const tracker = currentTracker();
 		// the linked hackatime id is exact; the slack id is the fallback for older accounts
 		const identifier = user.hackatimeId ?? user.slackId;
 		if (!identifier) {
-			hackatime = { state: 'no_slack', projects: [] };
+			hackatime = { source: tracker.source, state: 'no_slack', projects: [] };
 		} else {
 			const result = await fetchHackatimeProjects(identifier, {
 				since: since ?? undefined,
-				baseUrl: HACKATIME_URL ?? process.env.HACKATIME_URL
+				baseUrl: tracker.baseUrl,
+				apiKey: tracker.apiKey
 			});
 			hackatime = result.ok
 				? {
+						source: tracker.source,
 						state: 'ok',
 						projects: result.projects
 							.filter((p) => p.seconds > 0)
-							.map((p) => ({ name: p.name, hours: secondsToHours(p.seconds) }))
+							.map((p) => ({ name: p.name, hours: secondsToHours(p.seconds) })),
+						gap: result.hackatimeGap
 					}
-				: { state: result.reason, projects: [] };
+				: { source: tracker.source, state: result.reason, projects: [] };
 		}
 	}
 
@@ -108,10 +124,13 @@ export const actions: Actions = {
 	default: async ({ locals, params, request }) => {
 		const { user, project } = await shippable(locals, params.id);
 		const form = await request.formData();
+		// saved on the ship, so its review reads the same place even if the site switches
+		const hoursSource = project.kind === 'software' ? currentTracker().source : null;
 
 		const parsed = parseShipForm(form, {
 			kind: project.kind,
-			needsPersonal: !(await hasPersonalInfo(user.id))
+			needsPersonal: !(await hasPersonalInfo(user.id)),
+			hoursSource
 		});
 		const files = form
 			.getAll('screenshots')
@@ -154,7 +173,8 @@ export const actions: Actions = {
 				userId: user.id,
 				project: { id: project.id, kind: project.kind, repoUrl: project.repoUrl },
 				input: parsed.data,
-				screenshots
+				screenshots,
+				hoursSource
 			});
 		} catch (err) {
 			if (err instanceof AlreadyWaitingError) redirect(303, `/projects/${project.id}`);

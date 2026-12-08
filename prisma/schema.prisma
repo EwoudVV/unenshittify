@@ -253,6 +253,9 @@ model Ship {
   demoType                       String?      @map("demo_type")
   screenshots                    String[]     @default([])
   hackatimeProjects              String[]     @default([]) @map("hackatime_projects")
+  // where the hours are read from: 'kairos' or 'hackatime'. null for hardware, and for ships
+  // from before it was saved, which read from whatever the site uses now
+  hoursSource                    String?      @map("hours_source")
   usedAi                         Boolean      @default(false) @map("used_ai")
   aiUsageDetails                 String?      @map("ai_usage_details")
   makerNotes                     String?      @map("maker_notes")
