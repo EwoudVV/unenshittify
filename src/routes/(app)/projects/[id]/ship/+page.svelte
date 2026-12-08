@@ -122,6 +122,17 @@
 						'your hack club account isnt linked to slack yet, so we cant find your hackatime. type your project name below.'
 				}
 	);
+
+	// kairos answered, but without their hackatime time. what counts stays the same, this says why
+	const gapHelp: Record<string, string> = {
+		private:
+			'kairos couldnt get your hackatime hours because your hackatime stats are private, so only kairos time shows. turn on public stats in hackatime settings, then reload this page.',
+		unreachable:
+			'kairos couldnt get your hackatime hours because hackatime didnt answer, so only kairos time shows. reload this page in a bit.',
+		no_slack_id:
+			'kairos couldnt get your hackatime hours because the kairos account it found has no slack id, so only kairos time shows.',
+		unknown: 'kairos couldnt get your hackatime hours, so only kairos time shows.'
+	};
 </script>
 
 <svelte:head>
@@ -281,6 +292,9 @@
 						we read your hours from {fromKairos ? 'kairos' : 'hackatime'}, you dont type them.
 						{#if data.since}only hours since {formatDate(data.since)} count.{/if}
 					</p>
+					{#if data.hackatime.state === 'ok' && data.hackatime.gap}
+						<Alert variant="accent">{gapHelp[data.hackatime.gap]}</Alert>
+					{/if}
 					{#if data.hackatime.state === 'ok' && data.hackatime.projects.length > 0}
 						<fieldset
 							class="hackatime"

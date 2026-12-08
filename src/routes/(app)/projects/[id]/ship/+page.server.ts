@@ -1,7 +1,11 @@
 import { CDN_API_KEY, CDN_URL, SEASON_START } from '$app/env/private';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { uploadScreenshot } from '#lib/server/cdn.ts';
-import { fetchHackatimeProjects, secondsToHours } from '#lib/server/hackatime.ts';
+import {
+	fetchHackatimeProjects,
+	type HackatimeGap,
+	secondsToHours
+} from '#lib/server/hackatime.ts';
 import { currentTracker, type HoursSource } from '#lib/server/hours.ts';
 import {
 	getOwnedProject,
@@ -56,11 +60,13 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const repoCheck = project.repoUrl ? repoProblem(project.repoUrl) : Promise.resolve(null);
 	const since = countFrom(await lastApprovedShipAt(project.id));
 
-	// source: kairos or hackatime, whichever the site reads hours from right now
+	// source: kairos or hackatime, whichever the site reads hours from right now. gap: kairos
+	// answered without their hackatime time, and why
 	let hackatime: {
 		source: HoursSource;
 		state: string;
 		projects: { name: string; hours: number }[];
+		gap?: HackatimeGap;
 	} | null = null;
 	if (project.kind === 'software') {
 		const tracker = currentTracker();
@@ -79,7 +85,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 						state: 'ok',
 						projects: result.projects
 							.filter((p) => p.seconds > 0)
-							.map((p) => ({ name: p.name, hours: secondsToHours(p.seconds) }))
+							.map((p) => ({ name: p.name, hours: secondsToHours(p.seconds) })),
+						gap: result.hackatimeGap
 					}
 				: { source: tracker.source, state: result.reason, projects: [] };
 		}

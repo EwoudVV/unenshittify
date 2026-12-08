@@ -114,6 +114,17 @@
 				}
 	);
 
+	// kairos answered, but without their hackatime time. the total below is kairos time only
+	const gapHelp: Record<string, string> = {
+		private:
+			'kairos couldnt get their hackatime hours because their hackatime stats are private, so only kairos time shows. anything they tracked only in hackatime is missing.',
+		unreachable:
+			'kairos couldnt get their hackatime hours because hackatime didnt answer, so only kairos time shows. reload in a bit before you decide.',
+		no_slack_id:
+			'kairos couldnt get their hackatime hours because the kairos account it found has no slack id, so only kairos time shows. check that account is really theirs.',
+		unknown: 'kairos couldnt get their hackatime hours, so only kairos time shows.'
+	};
+
 	// how an earlier ship went, as a badge color
 	// keep the claim while the page is open. it lapses a few minutes after they leave
 	let lostClaim = $state(false);
@@ -270,6 +281,11 @@
 		{#if data.hours}
 			<h3>{tracker}</h3>
 			{#if data.hours.state === 'ok'}
+				{#if data.hours.gap}
+					<div class="gap">
+						<Alert variant="accent">{gapHelp[data.hours.gap]}</Alert>
+					</div>
+				{/if}
 				<Table
 					columns={[
 						{ key: 'name', label: 'project' },
@@ -415,7 +431,8 @@
 						/>
 					{:else}
 						<p class="note">
-							{tracker} says {formatAmount(data.hours.total)} h. hours can only go down from there.
+							{tracker} says {formatAmount(data.hours.total)} h{#if data.hours.gap}, without their
+								hackatime time{/if}. hours can only go down from there.
 						</p>
 					{/if}
 					<!-- bound, so the rolls below update as they type -->
@@ -537,6 +554,11 @@
 
 	.notice {
 		margin-top: 16px;
+	}
+
+	/* kairos answered without their hackatime time: said right above the numbers */
+	.gap {
+		margin-bottom: 12px;
 	}
 
 	dl {

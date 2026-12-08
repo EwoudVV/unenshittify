@@ -2,7 +2,7 @@ import { SEASON_START } from '$app/env/private';
 import type { Prisma, ShipStatus } from '@prisma/client';
 import { isTier, QUICK_CHECKS, rollsFor, type TierNumber } from '../review.ts';
 import { logEvent } from './audit.ts';
-import { fetchHackatimeProjects, secondsToHours } from './hackatime.ts';
+import { fetchHackatimeProjects, type HackatimeGap, secondsToHours } from './hackatime.ts';
 import { type HoursSource, shipHoursSource, trackerFor } from './hours.ts';
 import { getPrisma } from './prisma.ts';
 
@@ -473,6 +473,8 @@ export type ShipHours =
 			total: number;
 			projects: { name: string; hours: number }[];
 			since: Date | null;
+			/** kairos answered without their hackatime time, and why. the total is still counted */
+			gap: HackatimeGap | null;
 	  }
 	| {
 			state: 'not_found' | 'private' | 'unavailable' | 'no_slack' | 'none' | 'no_key';
@@ -509,5 +511,5 @@ export async function hackatimeHoursForShip(
 	if (!result.ok) return { state: result.reason, source };
 	const projects = result.projects.map((p) => ({ name: p.name, hours: secondsToHours(p.seconds) }));
 	const total = secondsToHours(result.projects.reduce((sum, p) => sum + p.seconds, 0));
-	return { state: 'ok', source, total, projects, since };
+	return { state: 'ok', source, total, projects, since, gap: result.hackatimeGap ?? null };
 }

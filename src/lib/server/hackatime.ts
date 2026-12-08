@@ -19,8 +19,15 @@ export interface HackatimeProject {
 	lastHeartbeat: string | null;
 }
 
+/**
+ * why kairos answered without someone's hackatime time: their hackatime stats are private,
+ * hackatime didnt answer kairos, the kairos account it found has no slack id, or a reason we
+ * dont know yet. their kairos time still counts, this only says some time may be missing
+ */
+export type HackatimeGap = 'private' | 'unreachable' | 'no_slack_id' | 'unknown';
+
 export type HackatimeResult =
-	| { ok: true; projects: HackatimeProject[] }
+	| { ok: true; projects: HackatimeProject[]; hackatimeGap?: HackatimeGap }
 	| { ok: false; reason: 'not_found' | 'private' | 'unavailable' };
 
 /** hackatime sends more (languages, total_heartbeats, archived). these are the parts we use */
@@ -33,8 +40,20 @@ const detailsSchema = z.object({
 			first_heartbeat: z.string().nullish(),
 			last_heartbeat: z.string().nullish()
 		})
-	)
+	),
+	// only kairos sends this, saying if it could add their hackatime time. a broken one is ignored
+	kairos: z
+		.object({ hackatime: z.string().optional() })
+		.optional()
+		.catch(() => undefined)
 });
+
+/** kairos says ok when it added their hackatime time, and not_found when they have none */
+function hackatimeGap(status: string | undefined): HackatimeGap | undefined {
+	if (status === undefined || status === 'ok' || status === 'not_found') return undefined;
+	if (status === 'private' || status === 'unreachable' || status === 'no_slack_id') return status;
+	return 'unknown';
+}
 
 /**
  * time per project for one person. identifier can be a slack id (U...), a hack club auth id
@@ -87,6 +106,7 @@ export async function fetchHackatimeProjects(
 			console.warn('hackatime sent unexpected json');
 			return { ok: false, reason: 'unavailable' };
 		}
+		const gap = hackatimeGap(parsed.data.kairos?.hackatime);
 		return {
 			ok: true,
 			projects: parsed.data.projects.map((project) => ({
@@ -95,7 +115,8 @@ export async function fetchHackatimeProjects(
 				repoUrl: project.repo_url ?? null,
 				firstHeartbeat: project.first_heartbeat ?? null,
 				lastHeartbeat: project.last_heartbeat ?? null
-			}))
+			})),
+			...(gap ? { hackatimeGap: gap } : {})
 		};
 	} catch (err) {
 		// offline, timed out, or a bad date in since / until
