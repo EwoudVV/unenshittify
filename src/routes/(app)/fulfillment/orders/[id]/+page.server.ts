@@ -1,6 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { requireStaff } from '#lib/server/access.ts';
-import { describeOrder, idFrom, shopkeeper } from '#lib/server/fulfillment.ts';
+import { idFrom, shopkeeper } from '#lib/server/fulfillment.ts';
 import { dmOrderUpdate } from '#lib/server/notify.ts';
 import {
 	fulfillOrder,
@@ -12,7 +12,7 @@ import {
 	saveOrderNote,
 	ShopProblem
 } from '#lib/server/shop.ts';
-import { SHOP_PROBLEMS } from '#lib/shop.ts';
+import { orderLabel, SHOP_PROBLEMS } from '#lib/shop.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** the staff note on an order. makers never see it */
@@ -31,7 +31,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		order: {
 			id: order.id,
 			status: order.status,
-			what: describeOrder(order.shopItem.name, order.shopItem.kind, order.quantity),
+			what: orderLabel(order.shopItem.name, order.quantity, order.shopItem.kind),
 			quantity: order.quantity,
 			rolls: order.totalRolls,
 			region: order.region,

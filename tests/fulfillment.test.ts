@@ -294,8 +294,8 @@ describe('/fulfillment', () => {
 			decided: string | null;
 		};
 		expect(data.waiting.map((order) => order.what)).toEqual([
-			'domain grant × 3',
-			'parts money: $45'
+			'domain grant x3',
+			'parts money ($45)'
 		]);
 		expect(data.waiting[1]).toMatchObject({
 			id: 2,

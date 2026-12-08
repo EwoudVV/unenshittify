@@ -1,5 +1,5 @@
+import { orderLabel } from '#lib/shop.ts';
 import { requireStaff } from '#lib/server/access.ts';
-import { describeOrder } from '#lib/server/fulfillment.ts';
 import { loadFulfillmentQueue } from '#lib/server/shop.ts';
 import type { PageServerLoad } from './$types';
 
@@ -15,7 +15,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		status: order.status,
 		requestedAt: order.requestedAt.toISOString(),
 		who: `${order.user.firstName} ${order.user.lastName}`.trim(),
-		what: describeOrder(order.shopItem.name, order.shopItem.kind, order.quantity),
+		what: orderLabel(order.shopItem.name, order.quantity, order.shopItem.kind),
 		rolls: order.totalRolls,
 		region: order.region,
 		project: order.project

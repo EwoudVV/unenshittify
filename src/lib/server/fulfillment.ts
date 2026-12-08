@@ -1,6 +1,6 @@
 import { CDN_API_KEY, CDN_URL } from '$app/env/private';
 import { error } from '@sveltejs/kit';
-import { SHOP_REGIONS, type ItemKind } from '../shop.ts';
+import { SHOP_REGIONS } from '../shop.ts';
 import { requireStaff } from './access.ts';
 import { uploadScreenshot } from './cdn.ts';
 import { type ItemFields, parseItemForm, type Staff } from './shop.ts';
@@ -23,12 +23,6 @@ export function idFrom(raw: FormDataEntryValue | string | null): number {
 	const id = typeof raw === 'string' && /^\d{1,9}$/.test(raw) ? Number(raw) : 0;
 	if (id <= 0) error(404, 'Not found');
 	return id;
-}
-
-/** "sticker pack", "domain grant × 3", "parts money: $45" (parts money counts dollars) */
-export function describeOrder(itemName: string, kind: ItemKind, quantity: number): string {
-	if (kind === 'parts') return `${itemName}: $${quantity}`;
-	return quantity > 1 ? `${itemName} × ${quantity}` : itemName;
 }
 
 const cdnKey = () => CDN_API_KEY ?? process.env.CDN_API_KEY;
