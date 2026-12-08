@@ -38,7 +38,15 @@ function loadShip(id: number) {
 			quickCheckedBy: { select: { firstName: true } },
 			project: {
 				include: {
-					user: { select: { id: true, firstName: true, lastName: true, slackId: true } },
+					user: {
+						select: {
+							id: true,
+							firstName: true,
+							lastName: true,
+							slackId: true,
+							hackatimeId: true
+						}
+					},
 					ships: {
 						orderBy: { createdAt: 'desc' },
 						include: {
@@ -68,7 +76,10 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 
 	const hours =
 		ship.project.kind === 'software'
-			? await hackatimeHoursForShip(ship, ship.project.user.slackId)
+			? await hackatimeHoursForShip(
+					ship,
+					ship.project.user.hackatimeId ?? ship.project.user.slackId
+				)
 			: null;
 
 	const number = ship.project.ships.length - ship.project.ships.findIndex((s) => s.id === ship.id);
@@ -218,7 +229,12 @@ export const actions: Actions = {
 				projectId: true,
 				createdAt: true,
 				hackatimeProjects: true,
-				project: { select: { kind: true, user: { select: { slackId: true } } } }
+				project: {
+					select: {
+						kind: true,
+						user: { select: { slackId: true, hackatimeId: true } }
+					}
+				}
 			}
 		});
 		if (!ship) error(404, 'Not found');
@@ -226,7 +242,10 @@ export const actions: Actions = {
 		// software hours come from hackatime again right now, so approved hours cant go above them
 		let hackatimeHours: number | null = null;
 		if (ship.project.kind === 'software') {
-			const hours = await hackatimeHoursForShip(ship, ship.project.user.slackId);
+			const hours = await hackatimeHoursForShip(
+				ship,
+				ship.project.user.hackatimeId ?? ship.project.user.slackId
+			);
 			if (hours.state === 'ok') hackatimeHours = hours.total;
 		}
 

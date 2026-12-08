@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchHackatimeProjects, secondsToHours } from '../src/lib/server/hackatime.ts';
+import {
+	buildHackatimeAuthorizeUrl,
+	exchangeHackatimeCode,
+	fetchHackatimeProfile,
+	fetchHackatimeProjects,
+	hackatimeProjectOptions,
+	HACKATIME_OAUTH_SCOPES,
+	secondsToHours,
+	type HackatimeOAuthConfig
+} from '../src/lib/server/hackatime.ts';
 
 /** a pretend hackatime that gives the same answer every time and remembers what it was asked */
 function fakeHackatime(respond: () => Response | Promise<Response>) {
@@ -167,6 +176,130 @@ describe('fetchHackatimeProjects', () => {
 		const timeout = vi.spyOn(AbortSignal, 'timeout');
 		await fetchHackatimeProjects('U0123', { fetchFn: fakeHackatime(json(details)).fetchFn });
 		expect(timeout).toHaveBeenCalledWith(10_000);
+	});
+});
+
+describe('hackatimeProjectOptions', () => {
+	it('lists projects with their time, most time first, skipping ones with none', async () => {
+		const { fetchFn } = fakeHackatime(
+			json({
+				projects: [
+					{ name: 'scratch', total_seconds: 300 },
+					{ name: 'notes-app', total_seconds: 7260 },
+					{ name: 'empty', total_seconds: 0 }
+				]
+			})
+		);
+		expect(await hackatimeProjectOptions('U0123', { fetchFn })).toEqual({
+			state: 'ok',
+			projects: [
+				{ name: 'notes-app', seconds: 7260 },
+				{ name: 'scratch', seconds: 300 }
+			]
+		});
+	});
+
+	it('says not linked without asking, and passes on the reason', async () => {
+		const { fetchFn, calls } = fakeHackatime(json(details));
+		expect(await hackatimeProjectOptions(null, { fetchFn })).toEqual({
+			state: 'not_linked',
+			projects: []
+		});
+		expect(calls).toHaveLength(0);
+
+		const hidden = fakeHackatime(json({ error: 'user has disabled public stats' }, 403));
+		expect(await hackatimeProjectOptions('U0123', { fetchFn: hidden.fetchFn })).toEqual({
+			state: 'private',
+			projects: []
+		});
+	});
+});
+
+describe('hackatime oauth', () => {
+	const config: HackatimeOAuthConfig = {
+		baseUrl: 'https://hackatime.example',
+		clientId: 'client-1',
+		clientSecret: 'shh'
+	};
+	const redirectUri = 'https://site.example/auth/hackatime/callback';
+
+	it('builds the authorize url with the profile scope and state', () => {
+		const url = new URL(buildHackatimeAuthorizeUrl(config, redirectUri, 'st8'));
+		expect(url.origin + url.pathname).toBe('https://hackatime.example/oauth/authorize');
+		expect(url.searchParams.get('response_type')).toBe('code');
+		expect(url.searchParams.get('client_id')).toBe('client-1');
+		expect(url.searchParams.get('redirect_uri')).toBe(redirectUri);
+		expect(url.searchParams.get('scope')).toBe(HACKATIME_OAUTH_SCOPES);
+		expect(url.searchParams.get('state')).toBe('st8');
+		// the secret never goes in a url
+		expect(url.toString()).not.toContain('shh');
+	});
+
+	it('exchanges the code for a token', async () => {
+		const { fetchFn, calls } = fakeHackatime(json({ access_token: 'ht-1' }));
+		expect(await exchangeHackatimeCode(config, 'code-1', redirectUri, fetchFn)).toBe('ht-1');
+
+		const { url, init } = calls[0];
+		expect(url.origin + url.pathname).toBe('https://hackatime.example/oauth/token');
+		expect(init?.method).toBe('POST');
+		expect(new Headers(init?.headers).get('content-type')).toBe(
+			'application/x-www-form-urlencoded'
+		);
+		const body = new URLSearchParams(String(init?.body));
+		expect(body.get('grant_type')).toBe('authorization_code');
+		expect(body.get('code')).toBe('code-1');
+		expect(body.get('redirect_uri')).toBe(redirectUri);
+		expect(body.get('client_id')).toBe('client-1');
+		expect(body.get('client_secret')).toBe('shh');
+	});
+
+	it('fails cleanly on a bad token response', async () => {
+		await expect(
+			exchangeHackatimeCode(
+				config,
+				'code-1',
+				redirectUri,
+				fakeHackatime(json({ error: 'nope' }, 401)).fetchFn
+			)
+		).rejects.toThrow('token exchange failed with 401');
+		await expect(
+			exchangeHackatimeCode(
+				config,
+				'code-1',
+				redirectUri,
+				fakeHackatime(json({ token_type: 'Bearer' })).fetchFn
+			)
+		).rejects.toThrow('token response had no access_token');
+	});
+
+	it('reads who the token belongs to', async () => {
+		const { fetchFn, calls } = fakeHackatime(
+			json({ id: 123, emails: ['kid@example.com'], slack_id: 'U0123', github_username: 'sam' })
+		);
+		expect(await fetchHackatimeProfile(config, 'ht-1', fetchFn)).toEqual({
+			id: '123',
+			slackId: 'U0123',
+			githubUsername: 'sam'
+		});
+		expect(String(calls[0].url)).toBe('https://hackatime.example/api/v1/authenticated/me');
+		expect(new Headers(calls[0].init?.headers).get('authorization')).toBe('Bearer ht-1');
+
+		// missing extras become null, and a string id is the same person
+		const bare = fakeHackatime(json({ id: 'abc' }));
+		expect(await fetchHackatimeProfile(config, 'ht-1', bare.fetchFn)).toEqual({
+			id: 'abc',
+			slackId: null,
+			githubUsername: null
+		});
+	});
+
+	it('fails cleanly when the profile is missing or junk', async () => {
+		await expect(
+			fetchHackatimeProfile(config, 'ht-1', fakeHackatime(json({}, 401)).fetchFn)
+		).rejects.toThrow('profile fetch failed with 401');
+		await expect(
+			fetchHackatimeProfile(config, 'ht-1', fakeHackatime(json({ slack_id: 'U1' })).fetchFn)
+		).rejects.toThrow('profile had no id');
 	});
 });
 

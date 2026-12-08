@@ -53,7 +53,13 @@
 			<Alert variant="danger">a few things need fixing, theyre marked below.</Alert>
 		{/if}
 
-		<ProjectFields {values} {errors} kindLocked={data.kindLocked} />
+		<ProjectFields
+			{values}
+			{errors}
+			kindLocked={data.kindLocked}
+			hackatimeProjects={data.hackatimeProjects}
+			hackatimeState={data.hackatimeState}
+		/>
 
 		<div class="actions">
 			<Button type="submit" variant="primary" wobble="interact" loading={sending}>

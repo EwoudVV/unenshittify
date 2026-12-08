@@ -4,19 +4,64 @@
 -->
 <script lang="ts">
 	import Badge from '#ui/Badge.svelte';
+	import Select from '#ui/Select.svelte';
 	import Separator from '#ui/Separator.svelte';
 	import Choices from './Choices.svelte';
 	import Field from './Field.svelte';
+
+	/** why the hackatime list is empty, when it is. mirrors HackatimeProjectsState on the server */
+	type HackatimeState = 'ok' | 'not_linked' | 'not_found' | 'private' | 'unavailable';
 
 	interface Props {
 		values: Record<string, string | null | undefined>;
 		errors: Record<string, string | undefined>;
 		/** software or hardware cant change once a project has ships */
 		kindLocked?: boolean;
+		/** hackatime projects, with their tracked time, to pick from. only asked for software */
+		hackatimeProjects?: { name: string; seconds: number }[];
+		hackatimeState?: HackatimeState;
 	}
 
-	let { values, errors, kindLocked = false }: Props = $props();
+	let {
+		values,
+		errors,
+		kindLocked = false,
+		hackatimeProjects = [],
+		hackatimeState = 'ok'
+	}: Props = $props();
 	const text = (name: string) => values[name] ?? '';
+
+	/** whole hours and minutes, like 2h 5m or 45m */
+	function duration(seconds: number): string {
+		const minutes = Math.floor(seconds / 60);
+		const hours = Math.floor(minutes / 60);
+		const rest = minutes % 60;
+		if (hours === 0) return `${rest}m`;
+		return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
+	}
+
+	const hackatimeOptions = $derived(
+		hackatimeProjects.map((project) => ({
+			value: project.name,
+			label: `${project.name} · ${duration(project.seconds)}`
+		}))
+	);
+
+	// software asks which hackatime project it is. the picker only shows for software
+	let kind = $state(text('kind'));
+	let hackatimeProject = $state(text('hackatimeProject'));
+
+	const hackatimeProblem = $derived(
+		hackatimeState === 'not_linked'
+			? 'link hackatime on your projects page first, then come back.'
+			: hackatimeState === 'not_found'
+				? 'we cant find your hackatime. log in to hackatime.hackclub.com, then reload.'
+				: hackatimeState === 'private'
+					? 'your hackatime stats are private. turn on public stats in hackatime settings, then reload.'
+					: hackatimeState === 'unavailable'
+						? 'hackatime didnt answer. reload the page to try again.'
+						: 'hackatime has no projects for you yet.'
+	);
 </script>
 
 <Field
@@ -38,13 +83,39 @@
 	<Choices
 		name="kind"
 		legend="software or hardware?"
-		value={text('kind')}
+		bind:value={kind}
 		error={errors.kind}
 		options={[
 			{ value: 'software', label: 'software', hint: 'an app, site, extension, tool or firmware' },
 			{ value: 'hardware', label: 'hardware', hint: 'a device you design and build' }
 		]}
 	/>
+{/if}
+
+{#if kind === 'software'}
+	<div class="hackatime">
+		{#if hackatimeProjects.length > 0}
+			<Select
+				id="field-hackatimeProject"
+				label="which hackatime project is this?"
+				hint="needed to ship: we read your hours from it"
+				placeholder="pick your hackatime project"
+				options={hackatimeOptions}
+				bind:value={hackatimeProject}
+				error={errors.hackatimeProject}
+				wobble="interact"
+			/>
+		{:else}
+			<p class="hackatime-problem">
+				{hackatimeProblem}
+				{#if hackatimeState === 'not_linked'}
+					<a href="/projects">your projects</a>
+				{/if}
+			</p>
+		{/if}
+		<!-- the kit's Select has no name, so a hidden input sends the pick -->
+		<input type="hidden" name="hackatimeProject" value={hackatimeProject} />
+	</div>
 {/if}
 
 <div class="later">
@@ -126,7 +197,8 @@
 
 <style>
 	.locked,
-	.later p {
+	.later p,
+	.hackatime-problem {
 		color: var(--ui-muted, #6b4718);
 	}
 
@@ -136,6 +208,15 @@
 	}
 
 	.later p {
+		font-family: var(--ui-font-heading, var(--font-heading));
+	}
+
+	.hackatime {
+		display: grid;
+		gap: 6px;
+	}
+
+	.hackatime-problem {
 		font-family: var(--ui-font-heading, var(--font-heading));
 	}
 </style>

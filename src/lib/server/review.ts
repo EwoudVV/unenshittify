@@ -468,12 +468,12 @@ export type ShipHours =
 /** what hackatime says for the projects on this ship, between the last approved ship and this one */
 export async function hackatimeHoursForShip(
 	ship: { projectId: number; createdAt: Date; hackatimeProjects: string[] },
-	makerSlackId: string | null
+	makerIdentifier: string | null
 ): Promise<ShipHours> {
 	if (ship.hackatimeProjects.length === 0) return { state: 'none' };
-	if (!makerSlackId) return { state: 'no_slack' };
+	if (!makerIdentifier) return { state: 'no_slack' };
 	const since = await countFrom(ship.projectId, ship.createdAt);
-	const result = await fetchHackatimeProjects(makerSlackId, {
+	const result = await fetchHackatimeProjects(makerIdentifier, {
 		since: since ?? undefined,
 		until: ship.createdAt,
 		projects: ship.hackatimeProjects,

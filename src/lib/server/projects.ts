@@ -39,6 +39,7 @@ const optionalText = (max: number) =>
 export const projectSchema = z.object({
 	name: z.string().trim().min(1, 'give it a name').max(80, 'keep it under 80 characters'),
 	kind: z.enum(['software', 'hardware'], { message: 'pick software or hardware' }),
+	hackatimeProject: optionalText(200),
 	replacesWhat: optionalText(80),
 	whatGotWorse: optionalText(500),
 	gotWorseLink: optionalUrl(500),
@@ -52,6 +53,8 @@ export type ProjectField = keyof ProjectInput;
 
 /** what a project still needs before it can ship, in words for the page */
 export function missingForShip(project: {
+	kind: 'software' | 'hardware';
+	hackatimeProject: string | null;
 	replacesWhat: string | null;
 	whatGotWorse: string | null;
 	gotWorseLink: string | null;
@@ -59,6 +62,9 @@ export function missingForShip(project: {
 	description: string;
 }): string[] {
 	const missing: string[] = [];
+	// software hours come from hackatime, so it has to know which project is theirs
+	if (project.kind === 'software' && !project.hackatimeProject)
+		missing.push('the hackatime project');
 	if (!project.repoUrl) missing.push('the repo');
 	if (!project.replacesWhat) missing.push('what it replaces');
 	if (!project.whatGotWorse || !project.gotWorseLink) missing.push('what got worse, with a link');

@@ -57,7 +57,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 
 	let hackatime: { state: string; projects: { name: string; hours: number }[] } | null = null;
 	if (project.kind === 'software') {
-		const identifier = user.slackId;
+		// the linked hackatime id is exact; the slack id is the fallback for older accounts
+		const identifier = user.hackatimeId ?? user.slackId;
 		if (!identifier) {
 			hackatime = { state: 'no_slack', projects: [] };
 		} else {
@@ -81,7 +82,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			id: project.id,
 			name: project.name,
 			kind: project.kind,
-			demoUrl: project.demoUrl ?? ''
+			demoUrl: project.demoUrl ?? '',
+			hackatimeProject: project.hackatimeProject
 		},
 		isUpdate: project.ships.length > 0,
 		since: since?.toISOString() ?? null,

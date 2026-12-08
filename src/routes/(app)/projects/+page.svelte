@@ -12,7 +12,48 @@
 	let { data }: PageProps = $props();
 
 	// how the last ship went, as a badge color
+
+	// what the callback said after a link attempt, in plain words
+	const hackatimeNotices: Record<
+		string,
+		{ text: string; variant: 'neutral' | 'accent' | 'success' | 'danger' }
+	> = {
+		linked: { text: 'hackatime linked. you can add projects now.', variant: 'success' },
+		cancelled: { text: 'the hackatime link got cancelled.', variant: 'accent' },
+		expired: {
+			text: 'that link took too long or came from an old tab. try again.',
+			variant: 'accent'
+		},
+		taken: {
+			text: 'that hackatime account is already linked to another account here.',
+			variant: 'danger'
+		},
+		failed: {
+			text: 'something went wrong linking hackatime. try again in a bit.',
+			variant: 'danger'
+		},
+		required: { text: 'link hackatime before adding a project.', variant: 'accent' }
+	};
+	const notice = $derived(data.hackatime ? hackatimeNotices[data.hackatime] : undefined);
 </script>
+
+{#snippet projectAction()}
+	{#if data.hackatimeLinked}
+		<Button variant="primary" wobble="interact" onclick={() => void goto('/projects/new')}>
+			add a project
+		</Button>
+	{:else if data.hackatimeLinkOpen}
+		<Button
+			variant="primary"
+			wobble="interact"
+			onclick={() => (window.location.href = '/auth/hackatime?next=/projects')}
+		>
+			link hackatime
+		</Button>
+	{:else}
+		<p class="note">linking hackatime isnt open yet, so adding projects is paused.</p>
+	{/if}
+{/snippet}
 
 <svelte:head>
 	<title>your projects · unenshittify</title>
@@ -24,6 +65,9 @@
 		<h1>your projects</h1>
 		{#if 'deleted' in data && data.deleted}
 			<div class="notice"><Alert variant="success">deleted.</Alert></div>
+		{/if}
+		{#if notice}
+			<div class="notice"><Alert variant={notice.variant}>{notice.text}</Alert></div>
 		{/if}
 		{#if !data.projects}
 			<p class="lede">log in to add your projects and ship them.</p>
@@ -45,21 +89,23 @@
 				<EmptyState
 					icon="folder-plus"
 					title="nothing here yet"
-					description="add the first thing youre unenshittifying."
+					description={data.hackatimeLinked
+						? 'add the first thing youre unenshittifying.'
+						: 'link hackatime first: we read your coding hours from it.'}
 				>
 					{#snippet action()}
-						<Button variant="primary" wobble="interact" onclick={() => void goto('/projects/new')}>
-							add a project
-						</Button>
+						{@render projectAction()}
 					{/snippet}
 				</EmptyState>
 			</div>
 		{:else}
-			<p class="lede">add a project, then ship it when its ready.</p>
+			<p class="lede">
+				{data.hackatimeLinked
+					? 'add a project, then ship it when its ready.'
+					: 'link hackatime first, then add a project.'}
+			</p>
 			<div class="actions">
-				<Button variant="primary" wobble="interact" onclick={() => void goto('/projects/new')}>
-					add a project
-				</Button>
+				{@render projectAction()}
 			</div>
 		{/if}
 		{#if data.projects && 'verified' in data && !data.verified}

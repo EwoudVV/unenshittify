@@ -93,10 +93,10 @@
 	);
 
 	const hoursHelp: Record<string, string> = {
-		not_found: 'hackatime cant find them by their slack id.',
+		not_found: 'hackatime cant find them by their hackatime or slack id.',
 		private: 'their hackatime stats are private.',
 		unavailable: 'hackatime didnt answer.',
-		no_slack: 'their hack club account has no slack id, so hackatime cant be looked up.',
+		no_slack: 'they havent linked hackatime or slack, so hackatime cant be looked up.',
 		none: 'they didnt list any hackatime projects.'
 	};
 

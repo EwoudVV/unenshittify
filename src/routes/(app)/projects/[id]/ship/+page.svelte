@@ -35,7 +35,11 @@
 	// the kit's Checkbox has no name or value, so these go in hidden inputs that send exactly
 	// what the ticked boxes did: usedAi=on, and hackatime=<name> for each ticked project
 	let usedAi = $state(false);
-	let hackatime = $state<string[]>([]);
+	// starts with the hackatime project picked on the project, so its not asked twice
+	// svelte-ignore state_referenced_locally
+	let hackatime = $state<string[]>(
+		data.project.hackatimeProject ? [data.project.hackatimeProject] : []
+	);
 	$effect(() => {
 		// after a failed send, the form comes back with what they picked
 		if (form?.values) {
@@ -104,7 +108,7 @@
 			'your hackatime stats are private. turn on public stats in hackatime settings, then reload this page.',
 		unavailable: 'hackatime didnt answer. type your project name below, reviewers check the hours.',
 		no_slack:
-			'your hack club account isnt linked to slack yet, so we cant find your hackatime. type your project name below.'
+			'we cant find your hackatime yet. link it from your projects page, or type your project name below.'
 	};
 </script>
 

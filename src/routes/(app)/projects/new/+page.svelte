@@ -7,7 +7,7 @@
 	import '#ui/tokens.css';
 	import type { PageProps } from './$types';
 
-	let { form }: PageProps = $props();
+	let { data, form }: PageProps = $props();
 
 	let sending = $state(false);
 	const values = $derived((form?.values ?? {}) as Record<string, string>);
@@ -42,7 +42,12 @@
 			<Alert variant="danger">a few things need fixing, theyre marked below.</Alert>
 		{/if}
 
-		<ProjectFields {values} {errors} />
+		<ProjectFields
+			{values}
+			{errors}
+			hackatimeProjects={data.hackatimeProjects}
+			hackatimeState={data.hackatimeState}
+		/>
 
 		<div class="actions">
 			<Button type="submit" variant="primary" wobble="interact" loading={sending}>

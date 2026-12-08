@@ -1,9 +1,18 @@
-import { getHcaConfig } from '#lib/server/auth/config.ts';
+import { getHackatimeConfig, getHcaConfig } from '#lib/server/auth/config.ts';
 import { listProjects } from '#lib/server/projects.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
-	if (!locals.user) return { projects: null, loginOpen: getHcaConfig() !== null };
+	const hackatimeLinkOpen = getHackatimeConfig() !== null;
+	if (!locals.user) {
+		return {
+			projects: null,
+			loginOpen: getHcaConfig() !== null,
+			hackatimeLinked: false,
+			hackatime: null,
+			hackatimeLinkOpen
+		};
+	}
 
 	const rows = await listProjects(locals.user.id);
 	return {
@@ -19,6 +28,10 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		loginOpen: true,
 		// so they hear about the id check before they fill in a whole project
 		verified: locals.user.yswsEligible,
-		deleted: url.searchParams.has('deleted')
+		deleted: url.searchParams.has('deleted'),
+		// adding projects waits until hackatime is linked: hours come from there
+		hackatimeLinked: Boolean(locals.user.hackatimeId),
+		hackatime: url.searchParams.get('hackatime'),
+		hackatimeLinkOpen
 	};
 };

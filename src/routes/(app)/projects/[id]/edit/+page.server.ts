@@ -1,4 +1,6 @@
+import { HACKATIME_URL } from '$app/env/private';
 import { error, fail, redirect } from '@sveltejs/kit';
+import { hackatimeProjectOptions } from '#lib/server/hackatime.ts';
 import {
 	deleteProject,
 	getOwnedProject,
@@ -20,12 +22,16 @@ async function owned(locals: App.Locals, rawId: string) {
 }
 
 export const load: PageServerLoad = async ({ locals, params }) => {
-	const { project } = await owned(locals, params.id);
+	const { user, project } = await owned(locals, params.id);
+	const hackatime = await hackatimeProjectOptions(user.hackatimeId ?? user.slackId, {
+		baseUrl: HACKATIME_URL ?? process.env.HACKATIME_URL
+	});
 	return {
 		project: { id: project.id, name: project.name },
 		values: {
 			name: project.name,
 			kind: project.kind,
+			hackatimeProject: project.hackatimeProject ?? '',
 			replacesWhat: project.replacesWhat ?? '',
 			whatGotWorse: project.whatGotWorse ?? '',
 			gotWorseLink: project.gotWorseLink ?? '',
@@ -33,6 +39,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			demoUrl: project.demoUrl ?? '',
 			description: project.description
 		},
+		hackatimeProjects: hackatime.projects,
+		hackatimeState: hackatime.state,
 		kindLocked: project.ships.length > 0,
 		// only before its first ship: reviews and rolls point at shipped projects
 		canDelete: project.ships.length === 0

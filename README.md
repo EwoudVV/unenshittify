@@ -32,7 +32,7 @@ each login saves or updates a `users` row from hca and makes a `sessions` row. t
 logged in people add projects at `/projects/new` and ship them at `/projects/[id]/ship`, all from `docs/submissions.md`. the pieces it talks to:
 
 - **github**: a new project's repo has to be public with a license. github repos get checked right away (60 checks an hour without `GITHUB_TOKEN`), other hosts are left for the quick check.
-- **hackatime**: hours come from hackatime's public api, found by the slack id from hack club auth. people with private stats get told to turn them on. hours count from the last approved ship, or from `SEASON_START` if that's later.
+- **hackatime**: people link their hackatime account from `/projects` (`/auth/hackatime` sends them there, `/auth/hackatime/callback` brings them back), and only its user id is saved on their `users` row. adding projects stays locked until it's linked. each software project also picks its hackatime project on the project form, and can't ship without one. hours come from hackatime's public api, found by that id (or the slack id from hack club auth for older accounts). people with private stats get told to turn them on. hours count from the last approved ship, or from `SEASON_START` if that's later.
 - **hack club cdn**: screenshots go to the cdn with `CDN_API_KEY` (a key from a verified account, unverified ones only get 50 mb). only still png, jpg and webp under 8 mb get through, renamed to `screenshot.png` and so on. without the key the ship form says shipping isn't open yet.
 - **birthday and address**: asked once, on someone's first ship, saved on their `users` row and never put in `audit_events`.
 
@@ -69,6 +69,7 @@ secret variables. mark them secret, so nobody can read them back and orchard kee
 - `BACKEND_API_KEY`: see "backend api".
 - `UI_DEV_PASSWORD`: the password for the ui kit at /ui. without it /ui is a 404.
 - `HCA_CLIENT_ID` and `HCA_CLIENT_SECRET`: see "logging in". add `https://unenshittify.hackclub.com/auth/callback` to the hca app first.
+- `HACKATIME_CLIENT_ID` and `HACKATIME_CLIENT_SECRET`: from the oauth app on [hackatime.hackclub.com/oauth/applications](https://hackatime.hackclub.com/oauth/applications). add `https://unenshittify.hackclub.com/auth/hackatime/callback` (and the localhost one) as redirect uris first. without them linking is off, and nobody can add projects.
 
 plain variables:
 

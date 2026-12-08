@@ -19,6 +19,8 @@ export interface SessionUser {
 	slackAvatarUrl: string | null;
 	verificationStatus: string | null;
 	yswsEligible: boolean;
+	/** their hackatime user id, once they linked it. hours are read with it */
+	hackatimeId: string | null;
 }
 
 export function toSessionUser(user: User): SessionUser {
@@ -31,7 +33,8 @@ export function toSessionUser(user: User): SessionUser {
 		slackUsername: user.slackUsername,
 		slackAvatarUrl: user.slackAvatarUrl,
 		verificationStatus: user.verificationStatus,
-		yswsEligible: user.yswsEligible
+		yswsEligible: user.yswsEligible,
+		hackatimeId: user.hackatimeId
 	};
 }
 

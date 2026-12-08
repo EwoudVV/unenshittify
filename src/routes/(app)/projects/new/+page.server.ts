@@ -1,20 +1,32 @@
+import { HACKATIME_URL } from '$app/env/private';
 import { fail, redirect } from '@sveltejs/kit';
+import { hackatimeProjectOptions } from '#lib/server/hackatime.ts';
 import { createProject, parseForm, projectSchema } from '#lib/server/projects.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = ({ locals }) => {
-	if (!locals.user) redirect(303, '/account');
-	return {};
+/** hours come from hackatime, so a project waits until it's linked */
+function linkedUser(user: App.Locals['user']): NonNullable<App.Locals['user']> {
+	if (!user) redirect(303, '/account');
+	if (!user.hackatimeId) redirect(303, '/projects?hackatime=required');
+	return user;
+}
+
+export const load: PageServerLoad = async ({ locals }) => {
+	const user = linkedUser(locals.user);
+	const hackatime = await hackatimeProjectOptions(user.hackatimeId ?? user.slackId, {
+		baseUrl: HACKATIME_URL ?? process.env.HACKATIME_URL
+	});
+	return { hackatimeProjects: hackatime.projects, hackatimeState: hackatime.state };
 };
 
 export const actions: Actions = {
 	default: async ({ request, locals }) => {
-		if (!locals.user) redirect(303, '/account');
+		const user = linkedUser(locals.user);
 
 		const parsed = parseForm(projectSchema, await request.formData());
 		if (!parsed.ok) return fail(400, { values: parsed.values, errors: parsed.errors });
 
-		const project = await createProject(locals.user.id, parsed.data);
+		const project = await createProject(user.id, parsed.data);
 		redirect(303, `/projects/${project.id}`);
 	}
 };

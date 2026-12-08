@@ -29,6 +29,7 @@ describe('starting a project', () => {
 		expect(parsed.data).toEqual({
 			name: 'sims 4 /j',
 			kind: 'software',
+			hackatimeProject: null,
 			replacesWhat: null,
 			whatGotWorse: null,
 			gotWorseLink: null,
@@ -54,6 +55,8 @@ describe('starting a project', () => {
 
 describe('what shipping needs', () => {
 	const done = {
+		kind: 'software' as const,
+		hackatimeProject: 'notes-app',
 		replacesWhat: 'youtube',
 		whatGotWorse: 'ads',
 		gotWorseLink: 'https://example.com/a',
@@ -69,6 +72,11 @@ describe('what shipping needs', () => {
 		expect(missingForShip({ ...done, repoUrl: null, gotWorseLink: null, description: '' })).toEqual(
 			['the repo', 'what got worse, with a link', 'what it does']
 		);
+	});
+
+	it('needs a hackatime project for software, but not for hardware', () => {
+		expect(missingForShip({ ...done, hackatimeProject: null })).toEqual(['the hackatime project']);
+		expect(missingForShip({ ...done, kind: 'hardware', hackatimeProject: null })).toEqual([]);
 	});
 });
 
