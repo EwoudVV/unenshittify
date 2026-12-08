@@ -1,6 +1,6 @@
 import { SLACK_BOT_TOKEN } from '$app/env/private';
 import type { ShipStatus } from '@prisma/client';
-import { formatRolls } from '../shop.ts';
+import { formatRolls, type ItemKind, orderLabel } from '../shop.ts';
 import { getSlackWebClient } from './tickets/runtime.ts';
 
 /** slack reads <, > and & as formatting (mentions like <!channel>), so the text has to escape them */
@@ -61,6 +61,7 @@ export async function dmReviewResult(input: {
 
 export function orderMessage(input: {
 	itemName: string;
+	kind: ItemKind;
 	quantity: number;
 	status: 'fulfilled' | 'rejected' | 'cancelled';
 	/** rolls that went back, for rejected and cancelled orders */
@@ -70,7 +71,8 @@ export function orderMessage(input: {
 	note: string | null;
 	ordersUrl: string;
 }): string {
-	const item = `*${slackEscape(input.itemName)}*${input.quantity > 1 ? ` x${input.quantity}` : ''}`;
+	const label = orderLabel(input.itemName, input.quantity, input.kind);
+	const item = `*${slackEscape(input.itemName)}*${slackEscape(label.slice(input.itemName.length))}`;
 	const back = input.refund === null ? '' : ` your ${formatRolls(input.refund)} are back.`;
 	const lines: Record<typeof input.status, string> = {
 		fulfilled: `your order of ${item} got sent!`,
@@ -98,6 +100,7 @@ export function orderMessage(input: {
 export async function dmOrderUpdate(input: {
 	slackId: string | null;
 	itemName: string;
+	kind: ItemKind;
 	quantity: number;
 	status: 'fulfilled' | 'rejected' | 'cancelled';
 	refund: number | null;

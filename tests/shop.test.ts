@@ -8,6 +8,7 @@ import {
 	formatRolls,
 	itemKind,
 	MAX_GRANT_QUANTITY,
+	orderLabel,
 	orderStatusBadge,
 	partsLeft,
 	quantityOk,
@@ -92,7 +93,8 @@ describe('items and amounts', () => {
 	it('writes rolls the way the pages show them', () => {
 		expect(formatRolls(1)).toBe('1 roll');
 		expect(formatRolls(12)).toBe('12 rolls');
-		expect(formatRolls(12.5)).toBe('12.50 rolls');
+		expect(formatRolls(12.5)).toBe('12.5 rolls');
+		expect(formatRolls(42.456)).toBe('42.46 rolls');
 		expect(formatRolls(0)).toBe('0 rolls');
 	});
 
@@ -228,6 +230,7 @@ describe('the shopkeeper forms', () => {
 describe('wipeys order dms', () => {
 	const base = {
 		itemName: 'Laptop grant',
+		kind: 'grant' as const,
 		quantity: 3,
 		refund: null,
 		reason: null,
@@ -259,5 +262,26 @@ describe('wipeys order dms', () => {
 		});
 		expect(text).toContain('your order of *Laptop grant* got rejected. your 33 rolls are back.');
 		expect(text).toContain('> no &lt;b&gt;');
+	});
+
+	it('writes parts money as dollars, not as a count', () => {
+		const text = orderMessage({
+			...base,
+			itemName: 'parts money',
+			kind: 'parts',
+			quantity: 40,
+			status: 'fulfilled',
+			note: 'sent on hcb'
+		});
+		expect(text).toContain('your order of *parts money* ($40) got sent!');
+		expect(text).not.toContain('x40');
+	});
+});
+
+describe('order labels', () => {
+	it('counts items, but writes parts money in dollars', () => {
+		expect(orderLabel('PineTime', 1, 'physical')).toBe('PineTime');
+		expect(orderLabel('Laptop grant', 3, 'grant')).toBe('Laptop grant x3');
+		expect(orderLabel('parts money', 40, 'parts')).toBe('parts money ($40)');
 	});
 });

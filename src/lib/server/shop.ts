@@ -3,6 +3,7 @@ import {
 	ITEM_KINDS,
 	type ItemKind,
 	itemKind,
+	orderLabel,
 	partsLeft,
 	quantityOk,
 	regionForCountry,
@@ -264,10 +265,6 @@ async function moveRolls(
 	});
 }
 
-function orderLabel(itemName: string, quantity: number): string {
-	return quantity > 1 ? `${itemName} x${quantity}` : itemName;
-}
-
 // what makers see
 
 export interface PartsProject {
@@ -470,7 +467,7 @@ export async function placeOrder(
 			userId: input.userId,
 			amount: total.negated(),
 			type: 'shop_order',
-			reason: `order #${order.id}: ${orderLabel(item.name, input.quantity)}`,
+			reason: `order #${order.id}: ${orderLabel(item.name, input.quantity, kind)}`,
 			orderId: order.id,
 			actorType: 'user',
 			actorId: String(input.userId)
@@ -516,13 +513,13 @@ export async function cancelOwnOrder(userId: number, orderId: number): Promise<v
 		const updated = await tx.shopOrder.update({
 			where: { id: orderId },
 			data: { status: 'cancelled', decisionReason: 'cancelled by you' },
-			select: { quantity: true, projectId: true, shopItem: { select: { name: true } } }
+			select: { quantity: true, projectId: true, shopItem: { select: { name: true, kind: true } } }
 		});
 		await moveRolls(tx, {
 			userId,
 			amount: order.total_rolls,
 			type: 'shop_refund',
-			reason: `order #${orderId} cancelled by them: ${orderLabel(updated.shopItem.name, updated.quantity)}`,
+			reason: `order #${orderId} cancelled by them: ${orderLabel(updated.shopItem.name, updated.quantity, itemKind(updated.shopItem.kind))}`,
 			orderId,
 			actorType: 'user',
 			actorId: String(userId)
@@ -666,6 +663,7 @@ export interface OrderChange {
 	status: 'fulfilled' | 'rejected' | 'cancelled';
 	slackId: string | null;
 	itemName: string;
+	kind: ItemKind;
 	quantity: number;
 	/** rolls that went back, for rejected and cancelled orders */
 	refund: number | null;
@@ -702,7 +700,7 @@ export async function fulfillOrder(
 			select: {
 				quantity: true,
 				projectId: true,
-				shopItem: { select: { name: true } },
+				shopItem: { select: { name: true, kind: true } },
 				user: { select: { slackId: true } }
 			}
 		});
@@ -729,6 +727,7 @@ export async function fulfillOrder(
 			status: 'fulfilled',
 			slackId: order.user.slackId,
 			itemName: order.shopItem.name,
+			kind: itemKind(order.shopItem.kind),
 			quantity: order.quantity,
 			refund: null,
 			reason: null,
@@ -752,7 +751,7 @@ export async function refuseOrder(
 			select: {
 				quantity: true,
 				projectId: true,
-				shopItem: { select: { name: true } },
+				shopItem: { select: { name: true, kind: true } },
 				user: { select: { slackId: true } }
 			}
 		});
@@ -789,6 +788,7 @@ export async function refuseOrder(
 			status: input.status,
 			slackId: order.user.slackId,
 			itemName: order.shopItem.name,
+			kind: itemKind(order.shopItem.kind),
 			quantity: order.quantity,
 			refund: Number(locked.total_rolls),
 			reason: input.reason,

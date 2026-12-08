@@ -217,11 +217,16 @@ export function orderStatusBadge(
 	return 'neutral';
 }
 
-/** "1 roll", "12 rolls", "12.50 rolls" */
+/** "1 roll", "12 rolls", "12.5 rolls", the way the header writes them */
 export function formatRolls(value: number): string {
 	const rounded = Math.round(value * 100) / 100;
-	const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
-	return `${text} ${rounded === 1 ? 'roll' : 'rolls'}`;
+	return `${rounded} ${rounded === 1 ? 'roll' : 'rolls'}`;
+}
+
+/** "pinetime", "laptop grant x3", "parts money ($40)": parts money counts dollars, not items */
+export function orderLabel(itemName: string, quantity: number, kind: ItemKind): string {
+	if (kind === 'parts') return `${itemName} ($${quantity})`;
+	return quantity > 1 ? `${itemName} x${quantity}` : itemName;
 }
 
 /** why an order or a decision didnt go through */
