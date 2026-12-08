@@ -75,6 +75,20 @@ describe('review form', () => {
 		expect(fine.ok && fine.data.claimedHours).toBe(12.5);
 	});
 
+	it('caps a kairos ship at what kairos says, and keeps where the hours came from', () => {
+		const up = parseReviewForm(formOf({ ...approve, approvedHours: '13' }), {
+			hackatimeHours: 12.5,
+			hoursSource: 'kairos'
+		});
+		expect(!up.ok && up.errors.approvedHours).toBe(
+			'hours can only go down from what kairos or the journal says'
+		);
+		const fine = parseReviewForm(formOf(approve), { hackatimeHours: 12.5, hoursSource: 'kairos' });
+		expect(fine.ok && fine.data).toMatchObject({ claimedHours: 12.5, hoursSource: 'kairos' });
+		const hardware = parseReviewForm(formOf(approve), { hackatimeHours: null });
+		expect(hardware.ok && hardware.data.hoursSource).toBeNull();
+	});
+
 	it('needs a note to send back or reject, and drops hours and tier for those', () => {
 		for (const decision of ['send_back', 'reject']) {
 			const bare = parseReviewForm(formOf({ decision }), { hackatimeHours: null });

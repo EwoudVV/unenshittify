@@ -170,6 +170,49 @@ describe('fetchHackatimeProjects', () => {
 	});
 });
 
+describe('reading from kairos', () => {
+	it('sends the key as a bearer token, and nothing without one', async () => {
+		const kairos = fakeHackatime(json(details));
+		await fetchHackatimeProjects('U0123', {
+			fetchFn: kairos.fetchFn,
+			baseUrl: 'https://kairos.test',
+			apiKey: 'kp_test_not_a_real_key'
+		});
+		expect(kairos.calls[0].url.origin).toBe('https://kairos.test');
+		expect(new Headers(kairos.calls[0].init?.headers).get('authorization')).toBe(
+			'Bearer kp_test_not_a_real_key'
+		);
+
+		const hackatime = fakeHackatime(json(details));
+		await fetchHackatimeProjects('U0123', { fetchFn: hackatime.fetchFn });
+		expect(new Headers(hackatime.calls[0].init?.headers).has('authorization')).toBe(false);
+	});
+
+	it('says why kairos left out their hackatime time, without changing the hours', async () => {
+		const gaps: [unknown, string | undefined][] = [
+			[{ hackatime: 'private' }, 'private'],
+			[{ hackatime: 'unreachable' }, 'unreachable'],
+			[{ hackatime: 'no_slack_id' }, 'no_slack_id'],
+			[{ hackatime: 'category_filter' }, 'unknown'],
+			[{ hackatime: 'something new' }, 'unknown'],
+			// added, or they dont use hackatime: nothing is missing
+			[{ hackatime: 'ok' }, undefined],
+			[{ hackatime: 'not_found' }, undefined],
+			// hackatime itself sends no kairos part, and a broken one is ignored
+			[undefined, undefined],
+			['private', undefined]
+		];
+		for (const [kairos, gap] of gaps) {
+			const { fetchFn } = fakeHackatime(json({ ...details, kairos }));
+			const result = await fetchHackatimeProjects('U0123', { fetchFn });
+			expect(result.ok).toBe(true);
+			if (!result.ok) continue;
+			expect(result.hackatimeGap).toBe(gap);
+			expect(result.projects.map((project) => project.seconds)).toEqual([7260, 300]);
+		}
+	});
+});
+
 describe('secondsToHours', () => {
 	it('rounds down to a tenth of an hour', () => {
 		expect(secondsToHours(0)).toBe(0);
