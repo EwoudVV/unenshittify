@@ -6,6 +6,7 @@ vi.mock('../src/lib/server/tickets/runtime.ts', () => ({ getSlackWebClient: () =
 
 import {
 	formatRolls,
+	isPrice,
 	itemKind,
 	MAX_GRANT_QUANTITY,
 	orderLabel,
@@ -196,6 +197,12 @@ describe('the items editor form', () => {
 	it('leaves an item off unless the box is ticked', () => {
 		const result = parseItemForm(formOf({ ...good, isActive: '' }));
 		expect(result.ok && result.data.isActive).toBe(false);
+	});
+
+	it('takes the same prices the fill button offers to copy', () => {
+		for (const price of ['11', '12.5', '12.50', '450']) expect(isPrice(price), price).toBe(true);
+		for (const price of ['12,50', '0', '0.00', '', '-3', '1.234', 'free'])
+			expect(isPrice(price), price).toBe(false);
 	});
 });
 

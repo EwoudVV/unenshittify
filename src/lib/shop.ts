@@ -217,6 +217,11 @@ export function orderStatusBadge(
 	return 'neutral';
 }
 
+/** a price the items editor takes: rolls, up to 2 decimals, more than 0 */
+export function isPrice(text: string): boolean {
+	return /^\d{1,7}(\.\d{1,2})?$/.test(text) && Number(text) > 0;
+}
+
 /** "1 roll", "12 rolls", "12.5 rolls", the way the header writes them */
 export function formatRolls(value: number): string {
 	const rounded = Math.round(value * 100) / 100;

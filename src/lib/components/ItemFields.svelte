@@ -3,9 +3,11 @@
 	the names match parseItemForm in shop.ts, and the picture is a real file input named "picture"
 -->
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import type { ShopRegion } from '@prisma/client';
+	import { onDestroy, tick } from 'svelte';
 	import { MAX_SCREENSHOT_BYTES } from '#lib/ships.ts';
-	import { ITEM_KINDS, KIND_LABELS, REGION_LABELS, SHOP_REGIONS } from '#lib/shop.ts';
+	import { isPrice, ITEM_KINDS, KIND_LABELS, REGION_LABELS, SHOP_REGIONS } from '#lib/shop.ts';
+	import Button from '#ui/Button.svelte';
 	import Checkbox from '#ui/Checkbox.svelte';
 	import Input from '#ui/Input.svelte';
 	import { createWobbleState } from '#ui/wobble.svelte.ts';
@@ -27,6 +29,31 @@
 	// the values, and start over when the server sends the form back
 	let kind = $derived(text('kind'));
 	let isActive = $derived(text('isActive') === 'on');
+
+	// the prices as typed, so the fill button can copy one into the empty regions. they start from
+	// the values, and start over when the server sends the form back
+	let prices = $derived(
+		Object.fromEntries(SHOP_REGIONS.map((region) => [region, text(`price_${region}`)])) as Record<
+			ShopRegion,
+			string
+		>
+	);
+	// the first price typed, in the order the fields show, and the regions still without one
+	const firstPrice = $derived(
+		SHOP_REGIONS.map((region) => prices[region].trim()).find((price) => price !== '') ?? ''
+	);
+	const emptyRegions = $derived(SHOP_REGIONS.filter((region) => prices[region].trim() === ''));
+	/** most items cost the same everywhere, so this copies the first price into every blank region */
+	async function fillEmpty() {
+		const filled = emptyRegions[0];
+		prices = Object.fromEntries(
+			SHOP_REGIONS.map((region) => [region, prices[region].trim() || firstPrice])
+		) as Record<ShopRegion, string>;
+		// the button goes away once nothing is empty, so focus goes to the first field it filled
+		// instead of falling back to the top of the page
+		await tick();
+		document.getElementById(`price-${filled}`)?.focus();
+	}
 
 	// KIND_LABELS reads "physical: bought and shipped by ...", so the part before the colon is the name
 	const kinds = ITEM_KINDS.map((value) => {
@@ -114,12 +141,23 @@
 					inputmode="decimal"
 					suffix="rolls"
 					maxlength={10}
-					value={text(`price_${region}`)}
+					bind:value={() => prices[region], (value) => (prices = { ...prices, [region]: value })}
 					error={errors[`price_${region}`]}
 				/>
 			</div>
 		{/each}
 	</div>
+	<!-- only a price the server takes, so a typo doesnt get copied into every region -->
+	{#if isPrice(firstPrice) && emptyRegions.length > 0}
+		<div class="fill">
+			<Button variant="outline" wobble="interact" onclick={fillEmpty}>
+				fill {emptyRegions.length === 1
+					? 'the empty region'
+					: `the ${emptyRegions.length} empty regions`} with {firstPrice}
+				{firstPrice === '1' ? 'roll' : 'rolls'}
+			</Button>
+		</div>
+	{/if}
 </fieldset>
 
 <fieldset class="picture">
@@ -193,6 +231,10 @@
 	.region {
 		display: grid;
 		gap: 6px;
+	}
+
+	.fill {
+		margin-top: 16px;
 	}
 
 	.picture {

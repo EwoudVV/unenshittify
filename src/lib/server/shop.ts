@@ -1,5 +1,6 @@
 import { type ActorType, Prisma, type ShipStatus, type ShopRegion } from '@prisma/client';
 import {
+	isPrice,
 	ITEM_KINDS,
 	type ItemKind,
 	itemKind,
@@ -136,8 +137,6 @@ export type ItemFormResult =
 	| { ok: true; data: ItemFields }
 	| { ok: false; errors: Record<string, string>; values: Record<string, string> };
 
-const PRICE = /^\d{1,7}(\.\d{1,2})?$/;
-
 /**
  * the items editor: name, description, kind, isActive ("on"), and price_<region> for every
  * region. a blank price means it cant be bought there. the picture is handled by the page
@@ -161,7 +160,7 @@ export function parseItemForm(form: FormData): ItemFormResult {
 		values[`price_${region}`] = raw;
 		if (!raw) {
 			prices[region] = null;
-		} else if (!PRICE.test(raw) || Number(raw) <= 0) {
+		} else if (!isPrice(raw)) {
 			errors[`price_${region}`] = 'a price is a number of rolls, like 12 or 12.50';
 		} else {
 			prices[region] = Number(raw);
