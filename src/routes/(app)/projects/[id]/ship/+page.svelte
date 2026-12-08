@@ -66,6 +66,8 @@
 
 	const rule = $derived(demoType in DEMO_TYPES ? DEMO_TYPES[demoType as DemoType].rule : '');
 	const isSoftware = $derived(data.project.kind === 'software');
+	// with kairos the list holds kairos and hackatime projects, so the words cant say hackatime
+	const fromKairos = $derived(data.hackatime?.source === 'kairos');
 
 	// little previews of the picked screenshots, before anything is sent. too many or too big
 	// gets caught here, so nobody waits for a slow upload just to hear it was over 8 mb
@@ -97,15 +99,29 @@
 	// the image picker wobbles when pressed, like the kit's buttons
 	const pickWobble = createWobbleState(() => 'interact');
 
-	const hackatimeHelp: Record<string, string> = {
-		not_found:
-			'we cant find your hackatime. log in to hackatime.hackclub.com with slack, then come back.',
-		private:
-			'your hackatime stats are private. turn on public stats in hackatime settings, then reload this page.',
-		unavailable: 'hackatime didnt answer. type your project name below, reviewers check the hours.',
-		no_slack:
-			'your hack club account isnt linked to slack yet, so we cant find your hackatime. type your project name below.'
-	};
+	const hackatimeHelp: Record<string, string> = $derived(
+		fromKairos
+			? {
+					not_found:
+						'we cant find you in kairos or hackatime. log in to hackatime.hackclub.com with slack, then come back.',
+					private:
+						'your hackatime stats are private. turn on public stats in hackatime settings, then reload this page.',
+					unavailable:
+						'kairos didnt answer. type your project name below, reviewers check the hours.',
+					no_slack:
+						'your hack club account isnt linked to slack yet, so we cant find your hours. type your project name below.'
+				}
+			: {
+					not_found:
+						'we cant find your hackatime. log in to hackatime.hackclub.com with slack, then come back.',
+					private:
+						'your hackatime stats are private. turn on public stats in hackatime settings, then reload this page.',
+					unavailable:
+						'hackatime didnt answer. type your project name below, reviewers check the hours.',
+					no_slack:
+						'your hack club account isnt linked to slack yet, so we cant find your hackatime. type your project name below.'
+				}
+	);
 </script>
 
 <svelte:head>
@@ -262,7 +278,7 @@
 				<h2><span class="num"><Wobble radius={99} />3</span>hours</h2>
 				{#if isSoftware && data.hackatime}
 					<p class="hint">
-						we read your hours from hackatime, you dont type them.
+						we read your hours from {fromKairos ? 'kairos' : 'hackatime'}, you dont type them.
 						{#if data.since}only hours since {formatDate(data.since)} count.{/if}
 					</p>
 					{#if data.hackatime.state === 'ok' && data.hackatime.projects.length > 0}
@@ -270,14 +286,22 @@
 							class="hackatime"
 							aria-describedby={errors.hackatime ? 'hackatime-error' : undefined}
 						>
-							<legend>which hackatime projects are this?</legend>
+							<legend>
+								{fromKairos ? 'which projects are this?' : 'which hackatime projects are this?'}
+							</legend>
+							{#if fromKairos}
+								<p class="hint">
+									if kairos and hackatime list the same project under two names, like owner/app and
+									app, tick both.
+								</p>
+							{/if}
 							{#if hackatimeProjects.length > 6}
 								<!-- a text box, not type=search, so theres only the kit's clear button -->
 								<Input
 									role="searchbox"
 									enterkeyhint="search"
 									bind:value={projectSearch}
-									aria-label="find a hackatime project"
+									aria-label={fromKairos ? 'find a project' : 'find a hackatime project'}
 									placeholder="find a project"
 									clearable
 									onkeydown={(event: KeyboardEvent) => {
@@ -307,13 +331,15 @@
 					{:else}
 						<Alert>
 							{data.hackatime.state === 'ok'
-								? 'hackatime has no hours for you yet. type your project name below.'
+								? `${fromKairos ? 'kairos' : 'hackatime'} has no hours for you yet. type your project name below.`
 								: hackatimeHelp[data.hackatime.state]}
 						</Alert>
 						<Field
 							name="hackatimeTyped"
-							label="your hackatime project name"
-							hint="if theres more than one, put commas between them"
+							label={fromKairos ? 'your project name' : 'your hackatime project name'}
+							hint={fromKairos
+								? 'as kairos or hackatime calls it. if theres more than one, put commas between them'
+								: 'if theres more than one, put commas between them'}
 							value={text('hackatimeTyped')}
 							error={errors.hackatime}
 							maxlength={500}

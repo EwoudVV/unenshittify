@@ -55,7 +55,8 @@
 		Object.fromEntries(QUICK_CHECKS.map((check) => [check.key, false]))
 	);
 
-	// below what hackatime says means hours got cut, and a cut needs a reason (the server checks too)
+	// below what kairos or hackatime says means hours got cut, and a cut needs a reason (the server
+	// checks too)
 	const cutting = $derived(
 		decision === 'approve' &&
 			data.hours?.state === 'ok' &&
@@ -92,13 +93,26 @@
 			: (demoRule?.label ?? 'software')
 	);
 
-	const hoursHelp: Record<string, string> = {
-		not_found: 'hackatime cant find them by their slack id.',
-		private: 'their hackatime stats are private.',
-		unavailable: 'hackatime didnt answer.',
-		no_slack: 'their hack club account has no slack id, so hackatime cant be looked up.',
-		none: 'they didnt list any hackatime projects.'
-	};
+	// where this ships hours come from. it keeps the one it was shipped with
+	const tracker = $derived(data.hours?.source === 'kairos' ? 'kairos' : 'hackatime');
+
+	const hoursHelp: Record<string, string> = $derived(
+		tracker === 'kairos'
+			? {
+					not_found: 'kairos and hackatime cant find them by their slack id.',
+					private: 'their hackatime stats are private.',
+					unavailable: 'kairos didnt answer.',
+					no_slack: 'their hack club account has no slack id, so kairos cant be looked up.',
+					none: 'they didnt list any projects.'
+				}
+			: {
+					not_found: 'hackatime cant find them by their slack id.',
+					private: 'their hackatime stats are private.',
+					unavailable: 'hackatime didnt answer.',
+					no_slack: 'their hack club account has no slack id, so hackatime cant be looked up.',
+					none: 'they didnt list any hackatime projects.'
+				}
+	);
 
 	// how an earlier ship went, as a badge color
 	// keep the claim while the page is open. it lapses a few minutes after they leave
@@ -254,7 +268,7 @@
 		{/if}
 
 		{#if data.hours}
-			<h3>hackatime</h3>
+			<h3>{tracker}</h3>
 			{#if data.hours.state === 'ok'}
 				<Table
 					columns={[
@@ -270,7 +284,9 @@
 					]}
 					caption="{data.hours.since
 						? `from ${formatDate(data.hours.since)}`
-						: 'from the start'} until this ship. ai time already counts as 1/3."
+						: 'from the start'} until this ship. {tracker === 'kairos'
+						? 'kairos already leaves out time an ai agent runs on its own.'
+						: 'ai time already counts as 1/3.'}"
 					compact
 				/>
 			{:else if data.hours.state === 'no_key'}
@@ -391,7 +407,7 @@
 							name="claimedHours"
 							label={project.kind === 'hardware'
 								? 'what the journal adds up to, in hours'
-								: 'what hackatime says, in hours'}
+								: `what ${tracker} says, in hours`}
 							inputmode="decimal"
 							value={values.claimedHours ?? ''}
 							error={errors.claimedHours}
@@ -399,7 +415,7 @@
 						/>
 					{:else}
 						<p class="note">
-							hackatime says {formatAmount(data.hours.total)} h. hours can only go down from there.
+							{tracker} says {formatAmount(data.hours.total)} h. hours can only go down from there.
 						</p>
 					{/if}
 					<!-- bound, so the rolls below update as they type -->

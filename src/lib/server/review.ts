@@ -255,7 +255,7 @@ export function parseReviewForm(
 		if (approved === null || Number.isNaN(approved) || approved <= 0) {
 			errors.approvedHours = 'add the hours you approve';
 		} else if (claimed !== null && !Number.isNaN(claimed) && approved > claimed + 0.001) {
-			errors.approvedHours = 'hours can only go down from what hackatime or the journal says';
+			errors.approvedHours = `hours can only go down from what ${opts.hoursSource ?? 'hackatime'} or the journal says`;
 		}
 		if (!tier) errors.tier = 'pick a tier';
 		if (values.checkedDuplicates !== 'on') {

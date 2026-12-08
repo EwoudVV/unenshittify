@@ -115,10 +115,13 @@ export const actions: Actions = {
 	default: async ({ locals, params, request }) => {
 		const { user, project } = await shippable(locals, params.id);
 		const form = await request.formData();
+		// saved on the ship, so its review reads the same place even if the site switches
+		const hoursSource = project.kind === 'software' ? currentTracker().source : null;
 
 		const parsed = parseShipForm(form, {
 			kind: project.kind,
-			needsPersonal: !(await hasPersonalInfo(user.id))
+			needsPersonal: !(await hasPersonalInfo(user.id)),
+			hoursSource
 		});
 		const files = form
 			.getAll('screenshots')
@@ -162,8 +165,7 @@ export const actions: Actions = {
 				project: { id: project.id, kind: project.kind, repoUrl: project.repoUrl },
 				input: parsed.data,
 				screenshots,
-				// saved on the ship, so its review reads the same place even if the site switches
-				hoursSource: project.kind === 'software' ? currentTracker().source : null
+				hoursSource
 			});
 		} catch (err) {
 			if (err instanceof AlreadyWaitingError) redirect(303, `/projects/${project.id}`);

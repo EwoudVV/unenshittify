@@ -52,7 +52,13 @@ function isHttpUrl(value: string): boolean {
  */
 export function parseShipForm(
 	form: FormData,
-	opts: { kind: 'software' | 'hardware'; needsPersonal: boolean; now?: Date }
+	opts: {
+		kind: 'software' | 'hardware';
+		needsPersonal: boolean;
+		now?: Date;
+		/** only changes the words: kairos lists more than hackatime projects */
+		hoursSource?: HoursSource | null;
+	}
 ): ShipFormResult {
 	const errors: Record<string, string> = {};
 	const values: Record<string, string | string[]> = {};
@@ -99,7 +105,10 @@ export function parseShipForm(
 			.map((v) => v.trim());
 		hackatimeProjects = [...new Set([...picked, ...typed].filter(Boolean))];
 		if (hackatimeProjects.length === 0)
-			errors.hackatime = 'pick the hackatime project you worked in';
+			errors.hackatime =
+				opts.hoursSource === 'kairos'
+					? 'pick the project you worked in'
+					: 'pick the hackatime project you worked in';
 		else if (hackatimeProjects.length > MAX_HACKATIME_PROJECTS)
 			errors.hackatime = `pick at most ${MAX_HACKATIME_PROJECTS}`;
 		else if (hackatimeProjects.some((name) => name.length > 100))
