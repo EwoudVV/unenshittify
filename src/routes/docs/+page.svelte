@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { fade } from 'svelte/transition';
+	import { version } from '../../../package.json';
 	import Wobble from '#lib/components/Wobble.svelte';
 	import Badge from '#ui/Badge.svelte';
 	import Button from '#ui/Button.svelte';
@@ -49,9 +50,9 @@
 	let introEl: HTMLDivElement | undefined = $state();
 	let panelsEl: HTMLDivElement | undefined = $state();
 	let panelsInnerEl: HTMLDivElement | undefined = $state();
-	let rolling = $state(false);
-	let previousTab = $state('about');
 	let rollCancel: (() => void) | undefined;
+	let shownTab: string | undefined;
+	let pendingScroll: string | null = null;
 	// assumes support on the server, corrected onMount: without it every section is shown at once
 	let supportsUntilFound = $state(true);
 
@@ -80,30 +81,115 @@
 		);
 	}
 
+	// the section that is actually on the sheet. it lags activeTab while the swap animates, so
+	// the old section stays readable while the sheet rolls to the new one's height
+	let displayTab = $state('about');
+	let leavingTab: string | null = $state(null);
+	let animating = $state(false);
+
 	function selectSection(id: string, { scroll = true }: { scroll?: boolean } = {}) {
 		if (!sectionIds.has(id)) return;
-		// roll the sheet to the next section's height instead of snapping
-		if (!allSections && panelsEl && panelsInnerEl && previousTab !== id && motionMs(300) > 0) {
-			const fromHeight = Math.round(panelsEl.getBoundingClientRect().height);
-			rolling = true;
-			const cancel = animateElementHeight(
-				panelsEl,
-				panelsInnerEl,
-				fromHeight,
-				() => {
-					rolling = false;
-					if (scroll) scrollToSection(id);
-				},
-				motionMs(300)
-			);
-			rollCancel = cancel;
-		} else if (scroll) {
-			scrollToSection(id);
-		}
-		previousTab = id;
+		if (scroll) pendingScroll = id;
 		activeTab = id;
 		setHash(id);
 	}
+
+	// roll a container from one explicit height to another with the web animations api: unlike a
+	// css height transition it animates between the given values no matter when layout happens.
+	// returns a cancel function
+	function rollHeight(
+		container: HTMLElement,
+		from: number,
+		to: number,
+		durationMs: number,
+		onDone: () => void
+	): () => void {
+		if (durationMs <= 0 || Math.abs(to - from) < 2) {
+			onDone();
+			return () => {};
+		}
+		const animation = container.animate(
+			[{ height: `${from}px` }, { height: `${to}px` }],
+			{ duration: durationMs, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+		);
+		// hold the final height while the animation runs, so content is clipped to the roll
+		container.style.overflow = 'hidden';
+		const finish = () => {
+			container.style.overflow = '';
+			onDone();
+		};
+		animation.onfinish = finish;
+		animation.oncancel = () => {
+			container.style.overflow = '';
+		};
+		return () => {
+			animation.onfinish = null;
+			animation.cancel();
+		};
+	}
+
+	function swapSection(from: string, to: string, scrollTarget: string | null) {
+		if (!panelsInnerEl || motionMs(300) <= 0) {
+			displayTab = to;
+			if (scrollTarget) scrollToSection(scrollTarget);
+			return;
+		}
+		rollCancel?.();
+		animating = true;
+		const container = panelsInnerEl;
+		const fromHeight = Math.round(container.getBoundingClientRect().height);
+
+		// measure the new section offscreen first, so the target height is known before any
+		// dom swap: that lets the roll start in the same frame, from the exact current height.
+		// only the target section is visible in the clone, or we would measure every section
+		const width = container.getBoundingClientRect().width;
+		const probe = document.createElement('div');
+		probe.style.cssText = `position:absolute;visibility:hidden;left:-9999px;top:0;width:${width}px;`;
+		const clone = container.cloneNode(true) as HTMLElement;
+		clone.style.height = '';
+		for (const el of clone.querySelectorAll<HTMLElement>('section[id]')) {
+			const isTarget = el.id === to;
+			el.classList.remove('is-leaving');
+			if (isTarget) el.removeAttribute('hidden');
+			else el.setAttribute('hidden', '');
+		}
+		// no duplicated ids in the document, even for a moment
+		for (const el of clone.querySelectorAll<HTMLElement>('[id]')) el.removeAttribute('id');
+		probe.appendChild(clone);
+		document.body.appendChild(probe);
+		const toHeight = Math.ceil(clone.getBoundingClientRect().height);
+		probe.remove();
+
+		leavingTab = from;
+		displayTab = to;
+		// start the transition on the very next frame, after the dom has the new section
+		rollCancel = rollHeight(container, fromHeight, toHeight, motionMs(320), () => {
+			leavingTab = null;
+			animating = false;
+			if (scrollTarget) scrollToSection(scrollTarget);
+		});
+	}
+
+	// any change of the shown section (sidebar click or drag, pager, in-page links) starts a swap
+	$effect.pre(() => {
+		const current = resolvedTab;
+		if (shownTab === undefined) {
+			shownTab = current;
+			displayTab = current;
+			return;
+		}
+		if (current === shownTab) return;
+		const from = shownTab;
+		shownTab = current;
+		const scrollTarget = pendingScroll;
+		pendingScroll = null;
+		if (allSections) {
+			displayTab = current;
+			if (scrollTarget) scrollToSection(scrollTarget);
+			return;
+		}
+		swapSection(from, current, scrollTarget);
+	});
 
 	function attachHashLinks(container: HTMLElement | undefined) {
 		if (!container) return;
@@ -274,25 +360,21 @@
 			<div
 				class="docs-panels"
 				class:all-sections={allSections}
-				class:is-rolling={rolling}
+				class:is-rolling={animating}
 				bind:this={panelsEl}
 			>
 				<div class="docs-panels-inner" bind:this={panelsInnerEl}>
 				{#each data.sections as section, i (section.id)}
-					{@const isActive = section.id === resolvedTab}
+					{@const isActive = section.id === displayTab}
+					{@const isLeaving = section.id === leavingTab}
 					{@const prevSection = i > 0 ? data.sections[i - 1] : null}
 					{@const nextSection = i < data.sections.length - 1 ? data.sections[i + 1] : null}
 					<section
 						class="docs-panel"
+						class:is-active={isActive && !allSections}
+						class:is-leaving={isLeaving}
 						id={section.id}
-						hidden={isActive || allSections ? undefined : 'until-found'}
-						{@attach (el) => {
-							const onBeforeMatch = () => {
-								activeTab = section.id;
-							};
-							el.addEventListener('beforematch', onBeforeMatch);
-							return () => el.removeEventListener('beforematch', onBeforeMatch);
-						}}
+						hidden={isActive || isLeaving || allSections ? undefined : 'until-found'}
 					>
 						<Card paper={true} seed={101 + section.num * 97} padding="lg" wobble="always">
 							<div class="sec-head">
@@ -359,6 +441,7 @@
 	<p><a href="/">back to home</a></p>
 	<p>mascot by httperry. fonts: pirkkala by otto ojala, pixellari by zacchary dempsey-plante.</p>
 	<p>no trackers, no popups, and no cookies unless you log in.</p>
+	<p class="version">v{version}</p>
 </footer>
 
 <style>
@@ -492,6 +575,35 @@
 	/* while the sheet rolls between sections, the outgoing content must not spill out */
 	.docs-panels.is-rolling {
 		overflow: hidden;
+	}
+
+	/* the old section fades out in place on top, while the sheet rolls to the new height */
+	.docs-panels-inner {
+		position: relative;
+	}
+
+	.docs-panel.is-leaving {
+		position: absolute;
+		inset: 0 0 auto 0;
+		z-index: 1;
+		pointer-events: none;
+		opacity: 0;
+		transition: opacity 220ms ease-out;
+	}
+
+	.docs-panel.is-active .prose {
+		animation: docs-fade-in 220ms ease-out;
+	}
+
+	@keyframes docs-fade-in {
+		from {
+			opacity: 0;
+			translate: 0 6px;
+		}
+		to {
+			opacity: 1;
+			translate: 0 0;
+		}
 	}
 
 	.docs-panels.all-sections {
@@ -671,6 +783,11 @@
 	footer p + p::before {
 		content: '\A';
 		white-space: pre;
+	}
+
+	footer .version {
+		opacity: 0.7;
+		font-size: 0.8rem;
 	}
 
 	@media (min-width: 640px) {

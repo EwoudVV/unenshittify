@@ -61,9 +61,9 @@
 		if (activeIndex >= 0 && !isTabDisabled(activeIndex)) return activeIndex;
 		return firstEnabledIndex(items.length, isTabDisabled);
 	});
-	const visualActiveValue = $derived(
-		dragging && pendingValue !== null ? pendingValue : activeValue
-	);
+	// while dragging, the text stays styled for the real selection: the pill previews under the
+	// pointer, but two entries showing selected text at once looks like a bug
+	const visualActiveValue = $derived(activeValue);
 	const hasPanel = $derived(Boolean(children || activeItem?.content));
 	const panelId = `${baseId}-panel`;
 	const activeTabId = $derived(activeIndex >= 0 ? `${baseId}-tab-${activeIndex}` : undefined);
@@ -116,8 +116,16 @@
 		const btnEl = btnEls[index];
 		const rect = listEl?.getBoundingClientRect();
 		const downLocalX = listEl && rect ? startX - (rect.left + listEl.clientLeft) : 0;
-		const startCenter = btnEl ? btnEl.offsetLeft + btnEl.offsetWidth / 2 : downLocalX;
-		const grabCenterOffsetX = downLocalX - startCenter;
+		const downLocalY = listEl && rect ? startY - (rect.top + listEl.clientTop) : 0;
+		// how far from the pill's center the pointer grabbed it, along the tablist's axis
+		const grabCenterOffset =
+			orientation === 'vertical'
+				? btnEl
+					? downLocalY - (btnEl.offsetTop + btnEl.offsetHeight / 2)
+					: 0
+				: btnEl
+					? downLocalX - (btnEl.offsetLeft + btnEl.offsetWidth / 2)
+					: downLocalX;
 
 		pendingValue = item.value;
 		let activeDrag = false;
@@ -147,7 +155,8 @@
 						btnEls,
 						mv.clientX,
 						mv.clientY,
-						grabCenterOffsetX
+						grabCenterOffset,
+						orientation
 					);
 					if (!proj) return;
 					pillX = proj.x;
@@ -155,14 +164,23 @@
 					pillW = proj.w;
 					pillH = proj.h;
 					hasPill = true;
-					const hit = items[proj.nearestIdx];
-					if (hit && !hit.disabled) {
-						pendingValue = hit.value;
-					}
+					// dragging only previews the pill: the section changes once, on release
 				}
 			},
 			(endEvt) => {
-				const commitVal = pendingValue;
+				const proj =
+					activeDrag && listEl
+						? projectSlidingPill(
+								listEl,
+								btnEls,
+								endEvt.clientX,
+								endEvt.clientY,
+								grabCenterOffset,
+								orientation
+							)
+						: null;
+				const hit = proj ? items[proj.nearestIdx] : undefined;
+				const commitVal = hit && !hit.disabled ? hit.value : pendingValue;
 				pendingValue = null;
 				if (activeDrag) {
 					dragging = false;

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { version } from '../../package.json';
 	import RsvpForm from '#lib/components/RsvpForm.svelte';
 	import Wobble from '#lib/components/Wobble.svelte';
 	import Accordion, { type AccordionItem } from '#ui/Accordion.svelte';
@@ -272,6 +273,7 @@
 	<p><a href="/docs">read the docs</a></p>
 	<p>mascot by httperry. fonts: pirkkala by otto ojala, pixellari by zacchary dempsey-plante.</p>
 	<p>no trackers, no popups, and no cookies unless you log in.</p>
+	<p class="version">v{version}</p>
 </footer>
 
 <style>
@@ -539,6 +541,11 @@
 	footer p + p::before {
 		content: '\A';
 		white-space: pre;
+	}
+
+	footer .version {
+		opacity: 0.7;
+		font-size: 0.8rem;
 	}
 
 	@media (min-width: 680px) {
