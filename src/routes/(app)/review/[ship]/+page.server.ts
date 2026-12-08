@@ -1,5 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { requireStaff } from '#lib/server/access.ts';
+import type { HoursSource } from '#lib/server/hours.ts';
 import { dmReviewResult } from '#lib/server/notify.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
 import {
@@ -123,11 +124,13 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 				: hours.state === 'ok'
 					? {
 							state: 'ok' as const,
+							source: hours.source,
 							total: hours.total,
 							projects: hours.projects,
-							since: hours.since?.toISOString() ?? null
+							since: hours.since?.toISOString() ?? null,
+							gap: hours.gap
 						}
-					: { state: hours.state },
+					: { state: hours.state, source: hours.source },
 		own,
 		canAct,
 		canReview: access.review,
@@ -218,19 +221,23 @@ export const actions: Actions = {
 				projectId: true,
 				createdAt: true,
 				hackatimeProjects: true,
+				hoursSource: true,
 				project: { select: { kind: true, user: { select: { slackId: true } } } }
 			}
 		});
 		if (!ship) error(404, 'Not found');
 
-		// software hours come from hackatime again right now, so approved hours cant go above them
+		// software hours come from the ships own source (kairos or hackatime) again right now,
+		// so approved hours cant go above them
 		let hackatimeHours: number | null = null;
+		let hoursSource: HoursSource | null = null;
 		if (ship.project.kind === 'software') {
 			const hours = await hackatimeHoursForShip(ship, ship.project.user.slackId);
+			hoursSource = hours.source;
 			if (hours.state === 'ok') hackatimeHours = hours.total;
 		}
 
-		const parsed = parseReviewForm(await request.formData(), { hackatimeHours });
+		const parsed = parseReviewForm(await request.formData(), { hackatimeHours, hoursSource });
 		if (!parsed.ok)
 			return fail(400, { form: 'review', values: parsed.values, errors: parsed.errors });
 

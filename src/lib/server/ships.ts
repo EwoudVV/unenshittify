@@ -1,5 +1,6 @@
 import { DEMO_TYPES, type DemoType } from '../ships.ts';
 import { logEvent } from './audit.ts';
+import type { HoursSource } from './hours.ts';
 import { getPrisma } from './prisma.ts';
 
 /** birthday and address. hq needs them for the unified db, asked on someone's first ship */
@@ -51,7 +52,13 @@ function isHttpUrl(value: string): boolean {
  */
 export function parseShipForm(
 	form: FormData,
-	opts: { kind: 'software' | 'hardware'; needsPersonal: boolean; now?: Date }
+	opts: {
+		kind: 'software' | 'hardware';
+		needsPersonal: boolean;
+		now?: Date;
+		/** only changes the words: kairos lists more than hackatime projects */
+		hoursSource?: HoursSource | null;
+	}
 ): ShipFormResult {
 	const errors: Record<string, string> = {};
 	const values: Record<string, string | string[]> = {};
@@ -98,7 +105,10 @@ export function parseShipForm(
 			.map((v) => v.trim());
 		hackatimeProjects = [...new Set([...picked, ...typed].filter(Boolean))];
 		if (hackatimeProjects.length === 0)
-			errors.hackatime = 'pick the hackatime project you worked in';
+			errors.hackatime =
+				opts.hoursSource === 'kairos'
+					? 'pick the project you worked in'
+					: 'pick the hackatime project you worked in';
 		else if (hackatimeProjects.length > MAX_HACKATIME_PROJECTS)
 			errors.hackatime = `pick at most ${MAX_HACKATIME_PROJECTS}`;
 		else if (hackatimeProjects.some((name) => name.length > 100))
@@ -212,8 +222,10 @@ export async function createShip(opts: {
 	project: { id: number; kind: 'software' | 'hardware'; repoUrl: string | null };
 	input: ShipInput;
 	screenshots: string[];
+	/** where its hours get read from at review. null for hardware */
+	hoursSource: HoursSource | null;
 }) {
-	const { userId, project, input, screenshots } = opts;
+	const { userId, project, input, screenshots, hoursSource } = opts;
 	return getPrisma().$transaction(async (tx) => {
 		const waiting = await tx.ship.count({ where: { projectId: project.id, status: 'pending' } });
 		if (waiting > 0) throw new AlreadyWaitingError('a ship on this project is still waiting');
@@ -227,6 +239,7 @@ export async function createShip(opts: {
 				demoType: input.demoType,
 				screenshots,
 				hackatimeProjects: input.hackatimeProjects,
+				hoursSource,
 				usedAi: input.usedAi,
 				aiUsageDetails: input.aiUsageDetails,
 				makerNotes: input.makerNotes,
@@ -254,6 +267,7 @@ export async function createShip(opts: {
 					demoType: ship.demoType,
 					screenshots: screenshots.length,
 					hackatimeProjects: input.hackatimeProjects,
+					hoursSource,
 					usedAi: input.usedAi,
 					gavePersonalInfo: Boolean(input.personal)
 				}

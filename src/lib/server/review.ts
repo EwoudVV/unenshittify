@@ -1,8 +1,9 @@
-import { HACKATIME_URL, SEASON_START } from '$app/env/private';
+import { SEASON_START } from '$app/env/private';
 import type { Prisma, ShipStatus } from '@prisma/client';
 import { isTier, QUICK_CHECKS, rollsFor, type TierNumber } from '../review.ts';
 import { logEvent } from './audit.ts';
-import { fetchHackatimeProjects, secondsToHours } from './hackatime.ts';
+import { fetchHackatimeProjects, type HackatimeGap, secondsToHours } from './hackatime.ts';
+import { type HoursSource, shipHoursSource, trackerFor } from './hours.ts';
 import { getPrisma } from './prisma.ts';
 
 /** a claim lapses this many minutes after the page stops pinging it */
@@ -187,8 +188,10 @@ export async function passQuickCheck(shipId: number, staff: Staff): Promise<void
 
 export interface ReviewInput {
 	decision: 'approve' | 'send_back' | 'reject';
-	/** what hackatime or the journal says */
+	/** what kairos, hackatime or the journal says */
 	claimedHours: number | null;
+	/** where software hours were read from. null for hardware */
+	hoursSource: HoursSource | null;
 	approvedHours: number | null;
 	tier: TierNumber | null;
 	noteToMaker: string | null;
@@ -209,12 +212,12 @@ function hours(raw: string): number | null {
 }
 
 /**
- * reads the review form. for software the claimed hours come from hackatime (pass them in),
- * for hardware the reviewer types what the journal adds up to
+ * reads the review form. for software the claimed hours come from kairos or hackatime (pass them
+ * in, with where they came from), for hardware the reviewer types what the journal adds up to
  */
 export function parseReviewForm(
 	form: FormData,
-	opts: { hackatimeHours: number | null }
+	opts: { hackatimeHours: number | null; hoursSource?: HoursSource | null }
 ): ReviewForm {
 	const values: Record<string, string> = {};
 	for (const name of [
@@ -252,7 +255,7 @@ export function parseReviewForm(
 		if (approved === null || Number.isNaN(approved) || approved <= 0) {
 			errors.approvedHours = 'add the hours you approve';
 		} else if (claimed !== null && !Number.isNaN(claimed) && approved > claimed + 0.001) {
-			errors.approvedHours = 'hours can only go down from what hackatime or the journal says';
+			errors.approvedHours = `hours can only go down from what ${opts.hoursSource ?? 'hackatime'} or the journal says`;
 		}
 		if (!tier) errors.tier = 'pick a tier';
 		if (values.checkedDuplicates !== 'on') {
@@ -273,6 +276,7 @@ export function parseReviewForm(
 		data: {
 			decision: decision as ReviewInput['decision'],
 			claimedHours: claimed !== null && !Number.isNaN(claimed) ? claimed : null,
+			hoursSource: opts.hoursSource ?? null,
 			approvedHours: isApprove ? approved : null,
 			tier: isApprove ? tier : null,
 			noteToMaker: values.noteToMaker || null,
@@ -427,6 +431,7 @@ export async function submitReview(
 				details: {
 					status,
 					claimedHours: input.claimedHours,
+					hoursSource: input.hoursSource,
 					approvedHours: input.approvedHours,
 					tier: input.tier,
 					flags,
@@ -462,25 +467,49 @@ async function countFrom(projectId: number, before: Date): Promise<Date | null> 
 }
 
 export type ShipHours =
-	| { state: 'ok'; total: number; projects: { name: string; hours: number }[]; since: Date | null }
-	| { state: 'not_found' | 'private' | 'unavailable' | 'no_slack' | 'none' };
+	| {
+			state: 'ok';
+			source: HoursSource;
+			total: number;
+			projects: { name: string; hours: number }[];
+			since: Date | null;
+			/** kairos answered without their hackatime time, and why. the total is still counted */
+			gap: HackatimeGap | null;
+	  }
+	| {
+			state: 'not_found' | 'private' | 'unavailable' | 'no_slack' | 'none' | 'no_key';
+			source: HoursSource;
+	  };
 
-/** what hackatime says for the projects on this ship, between the last approved ship and this one */
+/**
+ * what the ships own source (kairos or hackatime) says for the projects on this ship, between the
+ * last approved ship and this one. no_key means the ship reads from kairos but the site has no
+ * kairos key right now. it never falls back to hackatime: the project names and counting differ
+ */
 export async function hackatimeHoursForShip(
-	ship: { projectId: number; createdAt: Date; hackatimeProjects: string[] },
+	ship: {
+		projectId: number;
+		createdAt: Date;
+		hackatimeProjects: string[];
+		hoursSource: string | null;
+	},
 	makerSlackId: string | null
 ): Promise<ShipHours> {
-	if (ship.hackatimeProjects.length === 0) return { state: 'none' };
-	if (!makerSlackId) return { state: 'no_slack' };
+	const source = shipHoursSource(ship.hoursSource);
+	if (ship.hackatimeProjects.length === 0) return { state: 'none', source };
+	if (!makerSlackId) return { state: 'no_slack', source };
+	const tracker = trackerFor(source);
+	if (!tracker) return { state: 'no_key', source };
 	const since = await countFrom(ship.projectId, ship.createdAt);
 	const result = await fetchHackatimeProjects(makerSlackId, {
 		since: since ?? undefined,
 		until: ship.createdAt,
 		projects: ship.hackatimeProjects,
-		baseUrl: HACKATIME_URL ?? process.env.HACKATIME_URL
+		baseUrl: tracker.baseUrl,
+		apiKey: tracker.apiKey
 	});
-	if (!result.ok) return { state: result.reason };
+	if (!result.ok) return { state: result.reason, source };
 	const projects = result.projects.map((p) => ({ name: p.name, hours: secondsToHours(p.seconds) }));
 	const total = secondsToHours(result.projects.reduce((sum, p) => sum + p.seconds, 0));
-	return { state: 'ok', total, projects, since };
+	return { state: 'ok', source, total, projects, since, gap: result.hackatimeGap ?? null };
 }

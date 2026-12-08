@@ -78,6 +78,17 @@ describe('ship form, software', () => {
 		expect(parsed.ok).toBe(false);
 		if (parsed.ok) return;
 		expect(Object.keys(parsed.errors).sort()).toEqual(['demoType', 'demoUrl', 'hackatime']);
+		expect(parsed.errors.hackatime).toBe('pick the hackatime project you worked in');
+	});
+
+	it('doesnt say hackatime when kairos lists the projects', () => {
+		const parsed = parseShipForm(formOf({ demoType: 'web', demoUrl: good.demoUrl }), {
+			kind: 'software',
+			needsPersonal: false,
+			now,
+			hoursSource: 'kairos'
+		});
+		expect(!parsed.ok && parsed.errors.hackatime).toBe('pick the project you worked in');
 	});
 
 	it('asks what ai was used for once the box is ticked', () => {

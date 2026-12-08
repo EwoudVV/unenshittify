@@ -55,7 +55,8 @@
 		Object.fromEntries(QUICK_CHECKS.map((check) => [check.key, false]))
 	);
 
-	// below what hackatime says means hours got cut, and a cut needs a reason (the server checks too)
+	// below what kairos or hackatime says means hours got cut, and a cut needs a reason (the server
+	// checks too)
 	const cutting = $derived(
 		decision === 'approve' &&
 			data.hours?.state === 'ok' &&
@@ -92,12 +93,36 @@
 			: (demoRule?.label ?? 'software')
 	);
 
-	const hoursHelp: Record<string, string> = {
-		not_found: 'hackatime cant find them by their slack id.',
-		private: 'their hackatime stats are private.',
-		unavailable: 'hackatime didnt answer.',
-		no_slack: 'their hack club account has no slack id, so hackatime cant be looked up.',
-		none: 'they didnt list any hackatime projects.'
+	// where this ships hours come from. it keeps the one it was shipped with
+	const tracker = $derived(data.hours?.source === 'kairos' ? 'kairos' : 'hackatime');
+
+	const hoursHelp: Record<string, string> = $derived(
+		tracker === 'kairos'
+			? {
+					not_found: 'kairos and hackatime cant find them by their slack id.',
+					private: 'their hackatime stats are private.',
+					unavailable: 'kairos didnt answer.',
+					no_slack: 'their hack club account has no slack id, so kairos cant be looked up.',
+					none: 'they didnt list any projects.'
+				}
+			: {
+					not_found: 'hackatime cant find them by their slack id.',
+					private: 'their hackatime stats are private.',
+					unavailable: 'hackatime didnt answer.',
+					no_slack: 'their hack club account has no slack id, so hackatime cant be looked up.',
+					none: 'they didnt list any hackatime projects.'
+				}
+	);
+
+	// kairos answered, but without their hackatime time. the total below is kairos time only
+	const gapHelp: Record<string, string> = {
+		private:
+			'kairos couldnt get their hackatime hours because their hackatime stats are private, so only kairos time shows. anything they tracked only in hackatime is missing.',
+		unreachable:
+			'kairos couldnt get their hackatime hours because hackatime didnt answer, so only kairos time shows. reload in a bit before you decide.',
+		no_slack_id:
+			'kairos couldnt get their hackatime hours because the kairos account it found has no slack id, so only kairos time shows. check that account is really theirs.',
+		unknown: 'kairos couldnt get their hackatime hours, so only kairos time shows.'
 	};
 
 	// how an earlier ship went, as a badge color
@@ -254,8 +279,13 @@
 		{/if}
 
 		{#if data.hours}
-			<h3>hackatime</h3>
+			<h3>{tracker}</h3>
 			{#if data.hours.state === 'ok'}
+				{#if data.hours.gap}
+					<div class="gap">
+						<Alert variant="accent">{gapHelp[data.hours.gap]}</Alert>
+					</div>
+				{/if}
 				<Table
 					columns={[
 						{ key: 'name', label: 'project' },
@@ -270,9 +300,18 @@
 					]}
 					caption="{data.hours.since
 						? `from ${formatDate(data.hours.since)}`
-						: 'from the start'} until this ship. ai time already counts as 1/3."
+						: 'from the start'} until this ship. {tracker === 'kairos'
+						? 'kairos already leaves out time an ai agent runs on its own.'
+						: 'ai time already counts as 1/3.'}"
 					compact
 				/>
+			{:else if data.hours.state === 'no_key'}
+				<!-- never swapped for hackatime: the project names and the counting differ -->
+				<Alert variant="danger">
+					this ship reads its hours from kairos, but the site has no kairos key right now, so they
+					cant be checked. ask an admin before you decide.
+				</Alert>
+				<p class="note">projects they listed: {ship.hackatimeProjects.join(', ')}</p>
 			{:else}
 				<p class="note">
 					{hoursHelp[data.hours.state]} projects they listed: {ship.hackatimeProjects.join(', ') ||
@@ -384,7 +423,7 @@
 							name="claimedHours"
 							label={project.kind === 'hardware'
 								? 'what the journal adds up to, in hours'
-								: 'what hackatime says, in hours'}
+								: `what ${tracker} says, in hours`}
 							inputmode="decimal"
 							value={values.claimedHours ?? ''}
 							error={errors.claimedHours}
@@ -392,7 +431,8 @@
 						/>
 					{:else}
 						<p class="note">
-							hackatime says {formatAmount(data.hours.total)} h. hours can only go down from there.
+							{tracker} says {formatAmount(data.hours.total)} h{#if data.hours.gap}, without their
+								hackatime time{/if}. hours can only go down from there.
 						</p>
 					{/if}
 					<!-- bound, so the rolls below update as they type -->
@@ -514,6 +554,11 @@
 
 	.notice {
 		margin-top: 16px;
+	}
+
+	/* kairos answered without their hackatime time: said right above the numbers */
+	.gap {
+		margin-bottom: 12px;
 	}
 
 	dl {
