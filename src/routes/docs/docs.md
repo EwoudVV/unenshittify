@@ -67,8 +67,6 @@ You must be **aged between 13 and 18** (the standard for all yswses)
 
 Anything you type (software, firmware, readmes, etc.) **must be tracked in hackatime**
 
-**Using AI to code?** Install [Kairos](https://kairos.hackclub.com). It tracks your focus time while you work with AI, and sets up Hackatime for you.
-
 Everything else, **make one journal entry per work session**, with Lapse ([lapse.hackclub.com](http://lapse.hackclub.com)) being optional.
 
 A journal entry: Date of work done, hours spent, what you did and why, what broke and how you fixed it, with pictures.
