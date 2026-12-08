@@ -230,6 +230,8 @@ model Project {
   ships          Ship[]
   journal        Journal?
   journalEntries JournalEntry[]
+  // parts money orders for this project (hardware)
+  shopOrders     ShopOrder[]
 
   @@index([userId])
   @@index([kind, isHidden])
@@ -390,6 +392,8 @@ model ShopOrder {
   internalNotes    String?         @map("internal_notes")
   decisionReason   String?         @map("decision_reason")
   handledByUserId  Int?            @map("handled_by_user_id")
+  // parts money only: the hardware project the money is for, so the bom cap is per project
+  projectId        Int?            @map("project_id")
   requestedAt      DateTime        @default(now()) @map("requested_at")
   updatedAt        DateTime        @updatedAt @map("updated_at")
 
@@ -397,11 +401,13 @@ model ShopOrder {
   shopItem      ShopItem     @relation(fields: [shopItemId], references: [id])
   shopSnapshot  ShopSnapshot @relation(fields: [shopSnapshotId], references: [id])
   handledByUser User?        @relation("OrderHandler", fields: [handledByUserId], references: [id])
+  project       Project?     @relation(fields: [projectId], references: [id])
 
   @@index([userId, requestedAt(sort: Desc)])
   @@index([status, requestedAt])
   @@index([shopItemId])
   @@index([shopSnapshotId])
+  @@index([projectId])
   @@map("shop_orders")
 }
 

@@ -10,6 +10,7 @@ const NOTHING = {
 	review: false,
 	fraud: false,
 	personalInfo: false,
+	fulfillment: false,
 	log: false,
 	team: false,
 	adminPages: false,
@@ -22,7 +23,12 @@ describe('what each role lets someone do', () => {
 		expect(accessFor(['support'])).toMatchObject({ ...NOTHING, quickCheck: true });
 		expect(accessFor(['reviewer'])).toMatchObject({ ...NOTHING, quickCheck: true, review: true });
 		expect(accessFor(['fraud'])).toMatchObject({ ...NOTHING, quickCheck: true, fraud: true });
-		expect(accessFor(['fulfillment'])).toMatchObject({ ...NOTHING, personalInfo: true });
+		expect(accessFor(['fulfillment'])).toMatchObject({
+			...NOTHING,
+			personalInfo: true,
+			fulfillment: true,
+			adminPages: true
+		});
 		expect(accessFor(['log'])).toMatchObject({ ...NOTHING, log: true, adminPages: true });
 		expect(accessFor(['team'])).toMatchObject({ ...NOTHING, team: true, adminPages: true });
 	});

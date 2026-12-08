@@ -1,5 +1,6 @@
 import { SLACK_BOT_TOKEN } from '$app/env/private';
 import type { ShipStatus } from '@prisma/client';
+import { formatRolls } from '../shop.ts';
 import { getSlackWebClient } from './tickets/runtime.ts';
 
 /** slack reads <, > and & as formatting (mentions like <!channel>), so the text has to escape them */
@@ -55,5 +56,66 @@ export async function dmReviewResult(input: {
 	} catch (err) {
 		const code = (err as { data?: { error?: string } }).data?.error ?? 'error';
 		console.warn(`wipey couldnt dm a review result (${code})`);
+	}
+}
+
+export function orderMessage(input: {
+	itemName: string;
+	quantity: number;
+	status: 'fulfilled' | 'rejected' | 'cancelled';
+	/** rolls that went back, for rejected and cancelled orders */
+	refund: number | null;
+	reason: string | null;
+	trackingUrl: string | null;
+	note: string | null;
+	ordersUrl: string;
+}): string {
+	const item = `*${slackEscape(input.itemName)}*${input.quantity > 1 ? ` x${input.quantity}` : ''}`;
+	const back = input.refund === null ? '' : ` your ${formatRolls(input.refund)} are back.`;
+	const lines: Record<typeof input.status, string> = {
+		fulfilled: `your order of ${item} got sent!`,
+		rejected: `your order of ${item} got rejected.${back}`,
+		cancelled: `your order of ${item} got cancelled.${back}`
+	};
+	const parts = [lines[input.status]];
+	if (input.trackingUrl) parts.push(`tracking: ${slackEscape(input.trackingUrl)}`);
+	const quote = input.status === 'fulfilled' ? input.note : input.reason;
+	if (quote)
+		parts.push(
+			quote
+				.split('\n')
+				.map((line) => `> ${slackEscape(line)}`)
+				.join('\n')
+		);
+	parts.push(input.ordersUrl);
+	return parts.join('\n');
+}
+
+/**
+ * wipey dms someone when their order changes (docs/submissions.md: "wipey dms them when their
+ * order changes"). best effort: a failed dm never undoes the decision
+ */
+export async function dmOrderUpdate(input: {
+	slackId: string | null;
+	itemName: string;
+	quantity: number;
+	status: 'fulfilled' | 'rejected' | 'cancelled';
+	refund: number | null;
+	reason: string | null;
+	trackingUrl: string | null;
+	note: string | null;
+	ordersUrl: string;
+}): Promise<void> {
+	if (!input.slackId || !(SLACK_BOT_TOKEN ?? process.env.SLACK_BOT_TOKEN)) return;
+	try {
+		await getSlackWebClient().chat.postMessage({
+			channel: input.slackId,
+			text: orderMessage(input),
+			unfurl_links: false,
+			unfurl_media: false
+		});
+	} catch (err) {
+		const code = (err as { data?: { error?: string } }).data?.error ?? 'error';
+		console.warn(`wipey couldnt dm an order update (${code})`);
 	}
 }
