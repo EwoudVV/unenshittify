@@ -64,6 +64,15 @@
 							then log in here again
 						{/if}
 					</dd>
+					<dt>hackatime</dt>
+					<dd>
+						{#if data.user.hackatimeLinked}
+							<Badge size="sm" variant="accent">linked</Badge>
+						{:else}
+							not linked yet. your coding hours come from it, so
+							<a href="/projects">link it on your projects page</a> first
+						{/if}
+					</dd>
 					<dt>can you ship?</dt>
 					<dd class:yes={canShip.yes}>
 						{canShip.text}

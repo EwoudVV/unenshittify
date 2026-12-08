@@ -19,6 +19,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
 					lastName: user.lastName,
 					email: user.email,
 					slackLinked: Boolean(user.slackId),
+					hackatimeLinked: Boolean(user.hackatimeId),
 					verificationStatus: user.verificationStatus,
 					yswsEligible: user.yswsEligible
 				}
