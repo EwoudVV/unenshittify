@@ -146,7 +146,7 @@ Design it, get it reviewed, turn your rolls into parts money, build it, and ship
 3. Parts money: turn your rolls into parts:
 
    1. Your design hours **earn rolls at your project’s tier** (see the tiers section).
-   2. Turn **rolls into parts money**: 1 roll = $1. Only turn what your bom needs, the rest stay rolls for the shop. For example, 20 design hours at tier 2 = 100 rolls. With a $70 bom, you get $70 for parts and keep 30 rolls.
+   2. Turn **rolls into parts money**: 1 roll = $1. Only turn what your bom needs, with shipping and tax (customs aren’t covered). The rest stay rolls for the shop. For example, 20 design hours at tier 2 = 100 rolls. With a $70 bom, you get $70 for parts and keep 30 rolls.
    3. Parts money is **paid out on an hcb card**. If you get it and never ship, nothing happens, because it paid for real design hours.
 
 4. Build: **order your parts and build it**. Make a journal entry for every work session (see section 4). Build hours earn rolls too.
