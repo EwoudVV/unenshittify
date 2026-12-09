@@ -111,7 +111,8 @@
 							<p>
 								{formatAmount(ship.approvedHours)} of {formatAmount(
 									ship.claimedHours ?? ship.approvedHours
-								)} h, tier {ship.tier}{#if ship.rolls !== null}, {formatAmount(ship.rolls)} rolls{/if}
+								)} h{ship.hoursSource ? ` from ${ship.hoursSource}` : ''}, tier {ship.tier}{#if ship.rolls !== null},
+									{formatAmount(ship.rolls)} rolls{/if}
 							</p>
 						{/if}
 						{#if ship.noteToMaker}<p><span class="label">to them:</span> {ship.noteToMaker}</p>{/if}

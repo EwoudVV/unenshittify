@@ -39,6 +39,11 @@ export const variables = defineEnvVars({
 		description: 'private #unenshittify-tickets channel id where open ticket cards are posted',
 		schema: optional
 	},
+	SLACK_SHIPLOG_CHANNEL_ID: {
+		description:
+			'public channel where wipey posts approved and sent back ships (the shiplog). off when unset',
+		schema: optional
+	},
 	SLACK_STAFF_CHANNEL_ID: {
 		description: 'private team channel. everyone in it counts as support staff for wipey',
 		schema: (value) => optional(value) ?? 'C0CLYDJGRB8'

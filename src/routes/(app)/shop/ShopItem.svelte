@@ -1,0 +1,442 @@
+<!--
+	one thing in the shop: its picture, its price and the form to order it. the form changes with
+	the kind: where it ships for physical things, how many for grants, and which project and how
+	much for parts money. ordering spends rolls, so the kit's dialog asks first
+-->
+<script lang="ts">
+	import { enhance, type SubmitFunction } from '$app/forms';
+	import Choices from '#lib/components/Choices.svelte';
+	import { formatRolls, MAX_GRANT_QUANTITY, regionForCountry, SHOP_PROBLEMS } from '#lib/shop.ts';
+	import Alert from '#ui/Alert.svelte';
+	import Button from '#ui/Button.svelte';
+	import Dialog from '#ui/Dialog.svelte';
+	import Input from '#ui/Input.svelte';
+	import NumberStepper from '#ui/NumberStepper.svelte';
+	import type { ActionData, PageData } from './$types';
+
+	type Shop = NonNullable<PageData['shop']>;
+
+	interface Props {
+		item: Shop['items'][number];
+		shop: Shop;
+		/** what came back when ordering this item didnt go through, else null */
+		failed: NonNullable<ActionData> | null;
+	}
+
+	let { item, shop, failed }: Props = $props();
+
+	const uid = $props.id();
+
+	// only changes when this item gets an answer, so another item failing leaves this form alone
+	const mine = $derived(failed);
+
+	// physical things: where it goes. what they typed if their order didnt go through, else the
+	// address they gave when they shipped. same names as the ship form
+	const ADDRESS_FIELDS = [
+		'addressLine1',
+		'addressLine2',
+		'city',
+		'stateProvince',
+		'zipCode',
+		'country'
+	] as const;
+	type AddressField = (typeof ADDRESS_FIELDS)[number];
+
+	const start = $derived<Record<AddressField, string>>(
+		mine
+			? mine.values
+			: {
+					addressLine1: shop.address?.line1 ?? '',
+					addressLine2: shop.address?.line2 ?? '',
+					city: shop.address?.city ?? '',
+					stateProvince: shop.address?.stateProvince ?? '',
+					zipCode: shop.address?.zipCode ?? '',
+					country: shop.address?.country ?? ''
+				}
+	);
+	const addressErrors = $derived<Record<string, string>>(mine?.addressErrors ?? {});
+	// the fields only open when theres no full address yet, something in it needs fixing, or
+	// they ask to change it. otherwise it says where it goes
+	let editing = $derived(
+		!(start.addressLine1.trim() && start.city.trim() && start.country.trim()) ||
+			Object.keys(addressErrors).length > 0
+	);
+	// a physical thing goes where the address says, so the price follows the country they type
+	let country = $derived(start.country);
+
+	const oneLine = (get: (name: AddressField) => string) =>
+		ADDRESS_FIELDS.map((name) => get(name).trim())
+			.filter(Boolean)
+			.join(', ');
+
+	// parts money: the hardware projects with some of their approved bom left
+	const openProjects = $derived(shop.partsProjects.filter((project) => project.left > 0));
+	let projectId = $derived(mine?.values.projectId || String(openProjects[0]?.id ?? ''));
+	const project = $derived(openProjects.find((p) => String(p.id) === projectId) ?? null);
+
+	// how many grants, or how many dollars of parts money (the rest of the bom to start with)
+	function startQuantity(): number {
+		const typed = Number(mine?.values.quantity) || 0;
+		if (item.kind === 'grant') return Math.min(Math.max(typed || 1, 1), MAX_GRANT_QUANTITY);
+		if (item.kind === 'parts') {
+			const left = project?.left ?? 1;
+			return Math.min(Math.max(typed || left, 1), left);
+		}
+		return 1;
+	}
+	let quantity = $derived(startQuantity());
+
+	const region = $derived(item.kind === 'physical' ? regionForCountry(country) : shop.region);
+	const price = $derived(item.prices[region]);
+	const total = $derived(price === null ? null : price * quantity);
+	const priceText = $derived.by(() => {
+		if (price === null) return 'not sold in your region';
+		if (item.kind === 'grant') return `${formatRolls(price)} each`;
+		if (item.kind === 'parts') return `${formatRolls(price)} per $1`;
+		return formatRolls(price);
+	});
+
+	// why the button is off. compared in cents, so 0.1 + 0.2 doesnt look like too much
+	const blocked = $derived.by(() => {
+		if (total === null) return SHOP_PROBLEMS.not_sold_here;
+		if (Math.round(total * 100) > Math.round(shop.rolls * 100))
+			return `you have ${formatRolls(shop.rolls)}`;
+		if (item.kind === 'parts' && !project) return SHOP_PROBLEMS.no_project;
+		return null;
+	});
+
+	const dollars = (value: number) => `$${Number.isInteger(value) ? value : value.toFixed(2)}`;
+
+	// what the dialog asks about
+	const what = $derived.by(() => {
+		if (item.kind === 'grant') return quantity > 1 ? `${item.name} x${quantity}` : item.name;
+		if (item.kind === 'parts')
+			return `${dollars(quantity)} of parts money for ${project?.name ?? 'your project'}`;
+		return item.name;
+	});
+
+	let formEl: HTMLFormElement | undefined = $state();
+	let confirming = $state(false);
+	let sending = $state(false);
+	// the address the dialog shows, read from the form the moment they press order
+	let shipsTo = $state('');
+	// only true while the dialog's yes sends the form, so that send goes through
+	let confirmed = false;
+
+	const submit: SubmitFunction = ({ cancel, formData }) => {
+		if (!confirmed) {
+			// spending rolls: ask first, the dialog's yes sends it again
+			cancel();
+			shipsTo = item.kind === 'physical' ? oneLine((name) => String(formData.get(name) ?? '')) : '';
+			confirming = true;
+			return;
+		}
+		confirming = false;
+		sending = true;
+		return async ({ update }) => {
+			// a placed order goes on to your orders. if it didnt go through, what they typed stays
+			await update({ reset: false });
+			sending = false;
+		};
+	};
+
+	function confirm() {
+		confirmed = true;
+		formEl?.requestSubmit();
+		confirmed = false;
+	}
+</script>
+
+<section class="part item">
+	<div class="top">
+		{#if item.imageUrl}
+			<img class="picture" src={item.imageUrl} alt="" loading="lazy" />
+		{/if}
+		<div class="about">
+			<h2>{item.name}</h2>
+			<p class="price" class:off={price === null}>{priceText}</p>
+			<p class="description">{item.description}</p>
+		</div>
+	</div>
+
+	<!-- no form for people who cant order. the notice at the top says why -->
+	{#if shop.eligible && item.kind === 'parts' && openProjects.length === 0}
+		<p class="note">
+			{shop.partsProjects.length === 0
+				? 'parts money opens once a hardware projects design review gets approved.'
+				: 'youve got parts money for all of your approved bom. more opens when another design review gets approved.'}
+		</p>
+	{:else if shop.eligible && (item.kind === 'physical' || price !== null)}
+		<form method="POST" action="?/order" class="order" bind:this={formEl} use:enhance={submit}>
+			<input type="hidden" name="itemId" value={item.id} />
+
+			{#if item.kind === 'physical'}
+				<input type="hidden" name="quantity" value="1" />
+				{#if editing}
+					<fieldset class="address">
+						<legend>where should it go?</legend>
+						<p class="hint">
+							for this order only. just the team members who send prizes can see it.
+						</p>
+						<Input
+							class="wide"
+							name="addressLine1"
+							label="street address"
+							autocomplete="address-line1"
+							value={start.addressLine1}
+							error={addressErrors.addressLine1}
+							required
+							maxlength={200}
+						/>
+						<Input
+							class="wide"
+							name="addressLine2"
+							label="apartment, unit or floor"
+							autocomplete="address-line2"
+							value={start.addressLine2}
+							error={addressErrors.addressLine2}
+							maxlength={200}
+						/>
+						<Input
+							name="city"
+							label="city"
+							autocomplete="address-level2"
+							value={start.city}
+							error={addressErrors.city}
+							required
+							maxlength={100}
+						/>
+						<Input
+							name="stateProvince"
+							label="state or province"
+							autocomplete="address-level1"
+							value={start.stateProvince}
+							error={addressErrors.stateProvince}
+							maxlength={100}
+						/>
+						<Input
+							name="zipCode"
+							label="zip or postal code"
+							autocomplete="postal-code"
+							value={start.zipCode}
+							error={addressErrors.zipCode}
+							maxlength={20}
+						/>
+						<Input
+							name="country"
+							label="country"
+							autocomplete="country-name"
+							bind:value={country}
+							error={addressErrors.country}
+							required
+							maxlength={100}
+						/>
+					</fieldset>
+				{:else}
+					<div class="ships-to">
+						<p><span class="label">ships to</span> {oneLine((name) => start[name])}</p>
+						<Button variant="outline" wobble="interact" onclick={() => (editing = true)}>
+							change the address <span class="sr-only">for {item.name}</span>
+						</Button>
+					</div>
+					{#each ADDRESS_FIELDS as name (name)}
+						<input type="hidden" {name} value={start[name]} />
+					{/each}
+				{/if}
+			{:else if item.kind === 'grant'}
+				<NumberStepper
+					label="how many"
+					min={1}
+					max={MAX_GRANT_QUANTITY}
+					bind:value={quantity}
+					wobble="interact"
+				/>
+				<input type="hidden" name="quantity" value={quantity} />
+			{:else}
+				<Choices
+					name="projectId"
+					legend="which project is it for?"
+					bind:value={projectId}
+					options={openProjects.map((p) => ({
+						value: String(p.id),
+						label: p.name,
+						hint: `${dollars(p.left)} of its ${dollars(p.bomTotal)} bom left`
+					}))}
+				/>
+				<NumberStepper
+					label="how much, in $"
+					min={1}
+					max={project?.left ?? 1}
+					bind:value={quantity}
+					wobble="interact"
+				/>
+				<input type="hidden" name="quantity" value={quantity} />
+			{/if}
+
+			{#if mine}
+				<Alert variant="danger">{mine.problem}</Alert>
+			{/if}
+
+			<div class="buy">
+				<Button
+					type="submit"
+					variant="primary"
+					wobble="interact"
+					loading={sending}
+					disabled={blocked !== null}
+					aria-describedby="{uid}-total"
+				>
+					{sending ? 'ordering...' : 'order it'}<span class="sr-only">: {item.name}</span>
+				</Button>
+				<p class="total" id="{uid}-total" aria-live="polite">
+					{#if total !== null}<span class="sum">{formatRolls(total)}</span>{/if}
+					{#if blocked}<span class="blocked">{blocked}</span>{/if}
+				</p>
+			</div>
+		</form>
+
+		<Dialog bind:open={confirming} title="spend {formatRolls(total ?? 0)} on {what}?" torn>
+			<div class="confirm">
+				{#if shipsTo}<p>it ships to {shipsTo}.</p>{/if}
+				<p>you can cancel it while its waiting, and the rolls come back.</p>
+			</div>
+			{#snippet footer()}
+				<Button variant="outline" onclick={() => (confirming = false)}>go back</Button>
+				<Button variant="primary" wobble="interact" onclick={confirm}>
+					yes, spend {formatRolls(total ?? 0)}
+				</Button>
+			{/snippet}
+		</Dialog>
+	{/if}
+</section>
+
+<style>
+	.top {
+		display: grid;
+		gap: 20px;
+	}
+
+	.picture {
+		display: block;
+		width: 100%;
+		max-width: 320px;
+		aspect-ratio: 1;
+		object-fit: cover;
+		border: var(--ui-border-width) solid var(--ui-border);
+		border-radius: var(--ui-radius);
+		background: var(--ui-surface-muted);
+	}
+
+	.about {
+		display: grid;
+		gap: 12px;
+		justify-items: start;
+		min-width: 0;
+	}
+
+	h2 {
+		font-size: 2rem;
+		line-height: 1.25;
+		overflow-wrap: anywhere;
+	}
+
+	/* the price in the pink highlighter, like your rolls up top */
+	.price {
+		font-family: var(--ui-font-heading);
+		background: var(--ui-accent);
+		padding: 0 6px;
+	}
+
+	.price.off {
+		background: none;
+		padding: 0;
+		color: var(--ui-muted);
+	}
+
+	/* keeps the shopkeepers line breaks */
+	.description {
+		white-space: pre-line;
+		overflow-wrap: anywhere;
+	}
+
+	.note,
+	.hint,
+	.blocked {
+		color: var(--ui-muted);
+	}
+
+	.note {
+		margin-top: 24px;
+	}
+
+	.order {
+		display: grid;
+		gap: 24px;
+		margin-top: 32px;
+	}
+
+	.address {
+		display: grid;
+		gap: 16px;
+		border: 0;
+		padding: 0;
+		margin: 0;
+		min-width: 0;
+	}
+
+	legend {
+		font-family: var(--ui-font-heading);
+		margin-bottom: 8px;
+	}
+
+	.ships-to {
+		display: grid;
+		gap: 12px;
+		justify-items: start;
+		overflow-wrap: anywhere;
+	}
+
+	.label {
+		font-family: var(--ui-font-heading);
+		color: var(--ui-muted);
+	}
+
+	.buy {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px 16px;
+	}
+
+	.total {
+		display: grid;
+	}
+
+	.sum {
+		font-family: var(--ui-font-heading);
+	}
+
+	/* the kit's dialog text is a bit smaller, but these pixel fonts are sharpest at 16px */
+	.confirm {
+		display: grid;
+		gap: 8px;
+		font-size: 1rem;
+		overflow-wrap: anywhere;
+	}
+
+	@media (min-width: 640px) {
+		.top:has(.picture) {
+			grid-template-columns: 176px minmax(0, 1fr);
+			align-items: start;
+		}
+
+		.address {
+			grid-template-columns: 1fr 1fr;
+		}
+
+		.address .hint,
+		.address :global(.wide) {
+			grid-column: 1 / -1;
+		}
+	}
+</style>

@@ -23,13 +23,17 @@ async function slack(method: string, params: Record<string, string>) {
 	return (await res.json()) as { ok: boolean; error?: string; user?: { id: string } };
 }
 
+// not on the hack club slack at all (users_not_found), or in hack club's slack org but not in
+// this workspace (org_user_not_in_team). either way they can join later with the same email, so
+// it isnt a failure to warn about every round
+const NOT_HERE_YET = new Set(['users_not_found', 'org_user_not_in_team']);
+
 export async function addToChannel(email: string): Promise<Added> {
 	if (!SLACK_BOT_TOKEN) return { result: 'not_set_up' };
 	try {
 		const found = await slack('users.lookupByEmail', { email });
 		if (!found.ok || !found.user) {
-			// not on the hack club slack (yet). they can join with the same email later
-			if (found.error === 'users_not_found') return { result: 'not_in_slack' };
+			if (found.error && NOT_HERE_YET.has(found.error)) return { result: 'not_in_slack' };
 			return { result: 'failed', error: found.error ?? 'unknown' };
 		}
 		const invite = () =>
@@ -43,6 +47,7 @@ export async function addToChannel(email: string): Promise<Added> {
 		if (invited.ok || invited.error === 'already_in_channel') {
 			return { result: 'added', userId: found.user.id };
 		}
+		if (invited.error && NOT_HERE_YET.has(invited.error)) return { result: 'not_in_slack' };
 		return { result: 'failed', error: invited.error ?? 'unknown' };
 	} catch (err) {
 		return { result: 'failed', error: err instanceof Error ? err.message : String(err) };

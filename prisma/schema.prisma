@@ -237,6 +237,8 @@ model Project {
   ships          Ship[]
   journal        Journal?
   journalEntries JournalEntry[]
+  // parts money orders for this project (hardware)
+  shopOrders     ShopOrder[]
 
   @@index([userId])
   @@index([kind, isHidden])
@@ -256,6 +258,9 @@ model Ship {
   // where the hours are read from: 'kairos' or 'hackatime'. null for hardware, and for ships
   // from before it was saved, which read from whatever the site uses now
   hoursSource                    String?      @map("hours_source")
+  // the public shiplog post about this ship's review, as "channel/ts", so hiding the
+  // project can delete it again. null when nothing was posted
+  shiplogPost                    String?      @map("shiplog_post")
   usedAi                         Boolean      @default(false) @map("used_ai")
   aiUsageDetails                 String?      @map("ai_usage_details")
   makerNotes                     String?      @map("maker_notes")
@@ -397,6 +402,8 @@ model ShopOrder {
   internalNotes    String?         @map("internal_notes")
   decisionReason   String?         @map("decision_reason")
   handledByUserId  Int?            @map("handled_by_user_id")
+  // parts money only: the hardware project the money is for, so the bom cap is per project
+  projectId        Int?            @map("project_id")
   requestedAt      DateTime        @default(now()) @map("requested_at")
   updatedAt        DateTime        @updatedAt @map("updated_at")
 
@@ -404,11 +411,13 @@ model ShopOrder {
   shopItem      ShopItem     @relation(fields: [shopItemId], references: [id])
   shopSnapshot  ShopSnapshot @relation(fields: [shopSnapshotId], references: [id])
   handledByUser User?        @relation("OrderHandler", fields: [handledByUserId], references: [id])
+  project       Project?     @relation(fields: [projectId], references: [id])
 
   @@index([userId, requestedAt(sort: Desc)])
   @@index([status, requestedAt])
   @@index([shopItemId])
   @@index([shopSnapshotId])
+  @@index([projectId])
   @@map("shop_orders")
 }
 

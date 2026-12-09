@@ -18,7 +18,9 @@ export interface StaffAccess {
 	log: boolean;
 	/** team and admins: adding people and changing roles */
 	team: boolean;
-	/** team, log and admins: the /admin page that links to those */
+	/** fulfillment and admins: the shop orders and the items editor */
+	fulfillment: boolean;
+	/** team, log, fulfillment and admins: the /admin page that links to those */
 	adminPages: boolean;
 	/** admins: everything, and the only ones who can hand out admin */
 	admin: boolean;
@@ -37,7 +39,8 @@ export function accessFor(roles: readonly Role[]): StaffAccess {
 		personalInfo: has('fulfillment'),
 		log: has('log'),
 		team: has('team'),
-		adminPages: has('team') || has('log'),
+		fulfillment: has('fulfillment'),
+		adminPages: has('team') || has('log') || has('fulfillment'),
 		admin: isAdmin
 	};
 }

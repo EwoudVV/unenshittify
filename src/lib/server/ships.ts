@@ -123,7 +123,7 @@ export function parseShipForm(
 		if (stage === 'design') {
 			const raw = text('bomTotal', 20).replace(/^\$/, '');
 			const amount = Number(raw);
-			if (!raw) errors.bomTotal = 'add what the parts in your bom cost';
+			if (!raw) errors.bomTotal = 'add what your bom costs with shipping and tax';
 			else if (!Number.isFinite(amount) || amount <= 0 || amount > 5000)
 				errors.bomTotal = 'that has to be a dollar amount, like 70 or 64.50';
 			else bomTotal = Math.round(amount * 100) / 100;

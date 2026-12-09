@@ -3,6 +3,7 @@ import { requireStaff } from '#lib/server/access.ts';
 import type { HoursSource } from '#lib/server/hours.ts';
 import { dmReviewResult } from '#lib/server/notify.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
+import { shareReview } from '#lib/server/shiplog.ts';
 import {
 	claimShip,
 	releaseClaim,
@@ -158,8 +159,21 @@ async function staffFrom(locals: App.Locals, need: 'quickCheck' | 'review'): Pro
 	return { userId: user.id, slackId: user.slackId ?? '' };
 }
 
-/** after a decision: wipey tells them, then back to the queue */
-async function finish(outcome: ReviewOutcome, note: string | null, origin: string): Promise<never> {
+/** after a decision: wipey tells them, the shiplog shows it, then back to the queue */
+async function finish(
+	outcome: ReviewOutcome,
+	note: string | null,
+	origin: string,
+	share: { shipId: number; reviewerSlackId: string; quickCheck: boolean }
+): Promise<never> {
+	// not awaited either. shareReview skips hidden projects and results that dont go in the
+	// public shiplog, and never throws
+	void shareReview({
+		shipId: share.shipId,
+		reviewerSlackId: share.reviewerSlackId || null,
+		note,
+		quickCheck: share.quickCheck
+	});
 	const project = await getPrisma().project.findUnique({
 		where: { id: outcome.projectId },
 		select: { name: true, user: { select: { slackId: true } } }
@@ -214,15 +228,20 @@ export const actions: Actions = {
 				problem: note ? 'keep it under 2000 characters' : 'tell them what to fix'
 			});
 		}
+		const shipId = shipIdFrom(params.ship);
 		let outcome: ReviewOutcome;
 		try {
-			outcome = await sendBackFromQuickCheck(shipIdFrom(params.ship), staff, note);
+			outcome = await sendBackFromQuickCheck(shipId, staff, note);
 		} catch (err) {
 			if (err instanceof ReviewProblem)
 				return fail(409, { form: 'send_back', note, problem: PROBLEMS[err.reason] });
 			throw err;
 		}
-		return finish(outcome, note, url.origin);
+		return finish(outcome, note, url.origin, {
+			shipId,
+			reviewerSlackId: staff.slackId,
+			quickCheck: true
+		});
 	},
 
 	review: async ({ locals, params, request, url }) => {
@@ -271,6 +290,10 @@ export const actions: Actions = {
 			}
 			throw err;
 		}
-		return finish(outcome, parsed.data.noteToMaker, url.origin);
+		return finish(outcome, parsed.data.noteToMaker, url.origin, {
+			shipId,
+			reviewerSlackId: staff.slackId,
+			quickCheck: false
+		});
 	}
 };

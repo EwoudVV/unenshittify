@@ -117,6 +117,9 @@
 				</Alert>
 			</div>
 		{/if}
+		{#if data.projects}
+			<p class="to-shop">spend your rolls in <a href="/shop">the shop</a>.</p>
+		{/if}
 	</div>
 
 	{#each data.projects ?? [] as project, i (project.id)}
@@ -157,6 +160,10 @@
 
 	.note {
 		color: var(--ui-muted);
+	}
+
+	.to-shop {
+		margin-top: 24px;
 	}
 
 	h2 {
