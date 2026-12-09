@@ -3,6 +3,7 @@ import { requireStaff } from '#lib/server/access.ts';
 import { logEvent } from '#lib/server/audit.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
 import { rollsForShips } from '#lib/server/projects.ts';
+import { unshareProject } from '#lib/server/shiplog.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 function projectIdFrom(raw: string): number {
@@ -78,7 +79,7 @@ export const actions: Actions = {
 	hide: async ({ locals, params }) => {
 		const { user } = await requireStaff(locals, 'fraud');
 		const projectId = projectIdFrom(params.id);
-		await getPrisma().$transaction(async (tx) => {
+		const hidden = await getPrisma().$transaction(async (tx) => {
 			const project = await tx.project.findUnique({
 				where: { id: projectId },
 				select: { isHidden: true, userId: true }
@@ -99,7 +100,11 @@ export const actions: Actions = {
 				},
 				tx
 			);
+			return hidden;
 		});
+		// a hidden project (test or fraud) shouldnt stay in the public shiplog. not awaited, slack
+		// can be slow, and unshareProject never throws. unhiding doesnt post it again
+		if (hidden) void unshareProject(projectId);
 		return { toggled: true };
 	}
 };

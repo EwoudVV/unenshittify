@@ -251,6 +251,9 @@ model Ship {
   // where the hours are read from: 'kairos' or 'hackatime'. null for hardware, and for ships
   // from before it was saved, which read from whatever the site uses now
   hoursSource                    String?      @map("hours_source")
+  // the public shiplog post about this ship's review, as "channel/ts", so hiding the
+  // project can delete it again. null when nothing was posted
+  shiplogPost                    String?      @map("shiplog_post")
   usedAi                         Boolean      @default(false) @map("used_ai")
   aiUsageDetails                 String?      @map("ai_usage_details")
   makerNotes                     String?      @map("maker_notes")

@@ -74,6 +74,7 @@ secret variables. mark them secret, so nobody can read them back and orchard kee
 plain variables:
 
 - `SLACK_HELP_CHANNEL_ID`, `SLACK_TICKETS_CHANNEL_ID` and `INITIAL_STAFF_IDS`: the same as on nest.
+- `SLACK_SHIPLOG_CHANNEL_ID`: the public shiplog channel, where wipey posts approved and sent back ships (never rejections or hidden projects). wipey has to be in the channel. leave it unset and nothing gets posted.
 - `DOCS_URL`: `https://unenshittify.hackclub.com` once the domain is live. the default is still the nest address.
 - `ORIGIN`: the address people open, `https://unenshittify.hackclub.com`. sveltekit answers form posts (the rsvp form) from any other address with a 403, so while testing on orchard's own url, set it to that url.
 - `ADDRESS_HEADER=CF-Connecting-IP`, once the domain is live. cloudflare puts each visitor's ip in that header. without it, the rsvp rate limit (8 tries per 10 minutes) counts everyone as one visitor. leave it out on orchard's own url: the header may be missing there, and then the form fails.
