@@ -125,6 +125,76 @@ export async function fetchHackatimeProjects(
 	}
 }
 
+export type AiTimeResult =
+	{ ok: true; aiSeconds: number } | { ok: false; reason: 'not_found' | 'private' | 'unavailable' };
+
+const totalSchema = z.object({ total_seconds: z.number() });
+
+/**
+ * how much of someones time on these projects hackatime tagged as ai coding, between since and
+ * until. hackatimes hours count ai coding in full (its only discount is on the leaderboard), so
+ * this asks its stats api twice, once for all the time and once without ai coding, and takes the
+ * difference. hackatime only: kairos already leaves out time an ai agent runs on its own. never
+ * throws
+ */
+export async function fetchAiSeconds(
+	identifier: string,
+	opts: {
+		projects: string[];
+		since: Date;
+		until: Date;
+		fetchFn?: typeof fetch;
+		baseUrl?: string;
+	}
+): Promise<AiTimeResult> {
+	const { since, until, fetchFn = fetch, baseUrl = BASE_URL } = opts;
+	const id = identifier.trim();
+	if (!id) return { ok: false, reason: 'not_found' };
+	const names = opts.projects.map((name) => name.trim()).filter(Boolean);
+	// hackatime would read an empty list as every project
+	if (names.length === 0) return { ok: true, aiSeconds: 0 };
+
+	const totalFor = async (withoutAi: boolean): Promise<number | AiTimeResult> => {
+		const url = new URL(
+			`${baseUrl.replace(/\/+$/, '')}/api/v1/users/${encodeURIComponent(id)}/stats`
+		);
+		url.searchParams.set('total_seconds', 'true');
+		url.searchParams.set('filter_by_project', names.join(','));
+		// this endpoint calls them start_date and end_date, and takes full times
+		url.searchParams.set('start_date', since.toISOString());
+		url.searchParams.set('end_date', until.toISOString());
+		if (withoutAi) url.searchParams.set('no_ai_coding', 'true');
+
+		const res = await fetchFn(url.toString(), {
+			headers: { accept: 'application/json' },
+			signal: AbortSignal.timeout(TIMEOUT_MS)
+		});
+		if (res.status === 404) return { ok: false, reason: 'not_found' };
+		if (res.status === 403) return { ok: false, reason: 'private' };
+		if (!res.ok) {
+			console.warn('hackatime ai time lookup failed:', res.status);
+			return { ok: false, reason: 'unavailable' };
+		}
+		const parsed = totalSchema.safeParse(await res.json().catch(() => null));
+		if (!parsed.success) {
+			console.warn('hackatime sent unexpected json for ai time');
+			return { ok: false, reason: 'unavailable' };
+		}
+		return parsed.data.total_seconds;
+	};
+
+	try {
+		const [all, withoutAi] = await Promise.all([totalFor(false), totalFor(true)]);
+		if (typeof all !== 'number') return all;
+		if (typeof withoutAi !== 'number') return withoutAi;
+		return { ok: true, aiSeconds: Math.max(0, all - withoutAi) };
+	} catch (err) {
+		// offline or timed out
+		console.warn('hackatime ai time lookup failed:', err instanceof Error ? err.message : err);
+		return { ok: false, reason: 'unavailable' };
+	}
+}
+
 /** hours with one decimal, always rounded down so nobody gets time they didn't log */
 export function secondsToHours(seconds: number): number {
 	if (!Number.isFinite(seconds) || seconds <= 0) return 0;

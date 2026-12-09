@@ -290,6 +290,7 @@
 				{#if isSoftware && data.hackatime}
 					<p class="hint">
 						we read your hours from {fromKairos ? 'kairos' : 'hackatime'}, you dont type them.
+						{#if !fromKairos}ai coding counts for a third of its time.{/if}
 						{#if data.since}only hours since {formatDate(data.since)} count.{/if}
 					</p>
 					{#if data.hackatime.state === 'ok' && data.hackatime.gap}

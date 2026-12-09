@@ -127,6 +127,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 							state: 'ok' as const,
 							source: hours.source,
 							total: hours.total,
+							tracked: hours.tracked,
+							aiHours: hours.aiHours,
 							projects: hours.projects,
 							since: hours.since?.toISOString() ?? null,
 							gap: hours.gap
