@@ -80,6 +80,7 @@ save the amount when the ship gets approved and dont recalculate old rows if the
 alex runs it (fulfillment). the items and prices come from his shopkeeper tab in bts. 1 roll is about $1. the tables are already in the db from pr 6 (shop_items, shop_item_prices, shop_snapshots, shop_orders)
 
 - an item has a name, description, picture and a price per region (us, eu, uk, in, ca, au, everywhere else). no price for a region means it cant be bought there. their region comes from their address country
+- an item can have options: variants they have to pick one of (paperback or hardcover, which size) and add-ons they can tick (a charging dock). each one can add rolls on top of the price, the same in every region, and the order keeps a copy of what they picked so editing the item later doesnt change it. parts money cant have options
 - alex turns items on and off himself, thats how the week 1 / week 2 / week 3 drops work. every change makes a new snapshot so old orders keep the price they paid
 - grants (laptop, fairphone, pc, domain, ai credits) are $10 each and stackable, so they pick how many. that also covers addons like a ram upgrade
 - physical stuff needs an address. start from the one they gave when they shipped and let them change it for the order. only fulfillment and admin see it

@@ -44,8 +44,13 @@ function page(path: string, user: unknown = MAKER) {
 }
 
 function post(path: string, fields: Record<string, string>, user: unknown = MAKER) {
+	return postPairs(path, Object.entries(fields), user);
+}
+
+/** like post, but a name can come more than once, like addon=<id> for every ticked add-on */
+function postPairs(path: string, pairs: [string, string][], user: unknown = MAKER) {
 	const form = new FormData();
-	for (const [key, value] of Object.entries(fields)) form.set(key, value);
+	for (const [key, value] of pairs) form.append(key, value);
 	const request = new Request(`https://site.example${path}`, { method: 'POST', body: form });
 	return { locals: { user }, request, url: new URL(request.url) } as never;
 }
@@ -107,7 +112,48 @@ describe('ordering', () => {
 				stateProvince: null,
 				zipCode: '10115',
 				country: 'Germany'
-			}
+			},
+			variant: null,
+			addons: []
+		});
+	});
+
+	it('sends the variant and every add-on they picked', async () => {
+		db.placeOrder.mockResolvedValue({ orderId: 14, totalRolls: 37 });
+		await thrown(() =>
+			shopActions.order(
+				postPairs('/shop?/order', [
+					['itemId', '6'],
+					['quantity', '1'],
+					...Object.entries(berlin),
+					['variant', 'hardcvr1'],
+					['addon', 'dock0001'],
+					['addon', 'strap001']
+				])
+			)
+		);
+		expect(db.placeOrder).toHaveBeenCalledWith(
+			expect.objectContaining({ itemId: 6, variant: 'hardcvr1', addons: ['dock0001', 'strap001'] })
+		);
+	});
+
+	it('keeps what they picked when an option changed under them', async () => {
+		db.placeOrder.mockRejectedValue(new ShopProblem('option_gone'));
+		const result = await shopActions.order(
+			postPairs('/shop?/order', [
+				['itemId', '6'],
+				['quantity', '1'],
+				['variant', 'hardcvr1'],
+				['addon', 'dock0001'],
+				['addon', 'strap001']
+			])
+		);
+		expect(isActionFailure(result) && result.status).toBe(400);
+		expect(isActionFailure(result) && result.data).toMatchObject({
+			itemId: 6,
+			problem: 'that option changed, reload the shop and pick again',
+			values: { variant: 'hardcvr1' },
+			addons: ['dock0001', 'strap001']
 		});
 	});
 
@@ -151,7 +197,8 @@ describe('ordering', () => {
 			itemId: 3,
 			problem: SHOP_PROBLEMS.no_address,
 			addressErrors: { addressLine1: 'add your street address', city: 'add your city' },
-			values: { quantity: '1', projectId: '', ...berlin, addressLine1: '', city: '' }
+			values: { quantity: '1', projectId: '', variant: '', ...berlin, addressLine1: '', city: '' },
+			addons: []
 		});
 	});
 
@@ -199,6 +246,7 @@ describe('your orders', () => {
 		trackingUrl: 'https://tracking.example/abc',
 		fulfillmentNotes: 'sent with dhl',
 		decisionReason: null,
+		options: [],
 		shopItem: { name: 'sticker pack', imageUrl: 'https://cdn.example/s.png', kind: 'physical' },
 		project: null
 	};
@@ -223,6 +271,7 @@ describe('your orders', () => {
 			{
 				id: 12,
 				status: 'fulfilled',
+				what: 'sticker pack',
 				quantity: 1,
 				totalRolls: 18,
 				requestedAt: '2026-12-08T10:00:00.000Z',
@@ -235,6 +284,37 @@ describe('your orders', () => {
 			}
 		]);
 		expect(JSON.stringify(data)).not.toContain('Teststrasse');
+	});
+
+	it('names each order with the options they picked and how many', async () => {
+		db.loadMyOrders.mockResolvedValue([
+			{
+				...order,
+				options: [
+					{ kind: 'variant', name: 'combo', extraRolls: '120' },
+					{ kind: 'addon', name: 'spare nozzle', extraRolls: '8' }
+				],
+				shopItem: { ...order.shopItem, name: 'a1 mini' }
+			},
+			{
+				...order,
+				id: 13,
+				quantity: 3,
+				shopItem: { ...order.shopItem, name: 'domain grant', kind: 'grant' }
+			},
+			{
+				...order,
+				id: 14,
+				quantity: 40,
+				shopItem: { ...order.shopItem, name: 'parts money', kind: 'parts' }
+			}
+		]);
+		const data = (await ordersLoad(page('/shop/orders'))) as { orders: { what: string }[] };
+		expect(data.orders.map((o) => o.what)).toEqual([
+			'a1 mini (combo) + spare nozzle',
+			'domain grant x3',
+			'parts money ($40)'
+		]);
 	});
 
 	it('only links tracking that is a web address', async () => {

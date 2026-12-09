@@ -1,6 +1,6 @@
 import { CDN_API_KEY, CDN_URL } from '$app/env/private';
 import { error } from '@sveltejs/kit';
-import { SHOP_REGIONS } from '../shop.ts';
+import { OPTION_KINDS, optionField, SHOP_REGIONS } from '../shop.ts';
 import { requireStaff } from './access.ts';
 import { uploadScreenshot } from './cdn.ts';
 import { type ItemFields, parseItemForm, type Staff } from './shop.ts';
@@ -43,6 +43,16 @@ export function itemValues(item: ItemFields): Record<string, string> {
 	for (const region of SHOP_REGIONS) {
 		const price = item.prices[region];
 		values[`price_${region}`] = price === null ? '' : String(price);
+	}
+	// one row per option, numbered within its list. the id goes back in a hidden field
+	for (const kind of OPTION_KINDS) {
+		item.options
+			.filter((option) => option.kind === kind)
+			.forEach((option, index) => {
+				values[optionField(kind, index, 'id')] = option.id;
+				values[optionField(kind, index, 'name')] = option.name;
+				values[optionField(kind, index, 'extra')] = option.extraRolls;
+			});
 	}
 	return values;
 }

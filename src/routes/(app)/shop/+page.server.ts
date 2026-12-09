@@ -14,6 +14,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 const TYPED = [
 	'quantity',
 	'projectId',
+	'variant',
 	'addressLine1',
 	'addressLine2',
 	'city',
@@ -42,7 +43,9 @@ export const actions: Actions = {
 				itemId: order.itemId,
 				problem,
 				addressErrors: order.addressErrors,
-				values: typedValues(form)
+				values: typedValues(form),
+				// they can tick more than one add-on, so those come back as a list
+				addons: order.addons
 			});
 
 		if (order.itemId === null) return failed(SHOP_PROBLEMS.gone);
@@ -55,7 +58,9 @@ export const actions: Actions = {
 				itemId: order.itemId,
 				quantity: order.quantity,
 				projectId: order.projectId,
-				address: order.address
+				address: order.address,
+				variant: order.variant,
+				addons: order.addons
 			});
 		} catch (err) {
 			if (err instanceof ShopProblem) return failed(SHOP_PROBLEMS[err.reason]);

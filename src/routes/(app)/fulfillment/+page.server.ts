@@ -15,7 +15,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		status: order.status,
 		requestedAt: order.requestedAt.toISOString(),
 		who: `${order.user.firstName} ${order.user.lastName}`.trim(),
-		what: orderLabel(order.shopItem.name, order.quantity, order.shopItem.kind),
+		what: orderLabel(order.shopItem.name, order.quantity, order.shopItem.kind, order.options),
 		rolls: order.totalRolls,
 		region: order.region,
 		project: order.project

@@ -16,22 +16,13 @@
 
 	type Order = NonNullable<typeof data.orders>[number];
 
-	// how many: grants count up (one says nothing), parts money is dollars, a physical thing is just the one
-	function amount(order: Order): string | null {
-		if (order.item.kind === 'grant') return order.quantity > 1 ? `x${order.quantity}` : null;
-		if (order.item.kind === 'parts') return `$${order.quantity}`;
-		return null;
-	}
-
+	// how many is in the title already, like "laptop grant x3" or "parts money ($40)"
 	const meta = (order: Order) =>
 		[
-			amount(order),
 			formatRolls(order.totalRolls),
 			`ordered ${formatDate(order.requestedAt)}`,
 			`#${order.id}`
-		]
-			.filter(Boolean)
-			.join(' · ');
+		].join(' · ');
 
 	// the order they pressed cancel on, while the dialog asks if theyre sure
 	let asking = $state.raw<{ id: number; form: HTMLFormElement } | null>(null);
@@ -139,7 +130,7 @@
 									{/if}
 									<div class="about">
 										<div class="title">
-											<h2>{order.item.name}</h2>
+											<h2>{order.what}</h2>
 											<Badge variant={orderStatusBadge(order.status)}>
 												{ORDER_STATUS_LABELS[order.status]}
 											</Badge>
@@ -178,7 +169,7 @@
 													loading={cancelling === order.id}
 												>
 													{cancelling === order.id ? 'cancelling...' : 'cancel order'}
-													<span class="sr-only">for {order.item.name}</span>
+													<span class="sr-only">for {order.what}</span>
 												</Button>
 											</form>
 										{/if}
@@ -198,7 +189,7 @@
 						if (!open) asking = null;
 					}
 				}
-				title={askingOrder ? `cancel ${askingOrder.item.name}?` : 'cancel this order?'}
+				title={askingOrder ? `cancel ${askingOrder.what}?` : 'cancel this order?'}
 				torn
 			>
 				<div class="confirm">

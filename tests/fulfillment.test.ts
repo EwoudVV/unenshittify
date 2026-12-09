@@ -138,12 +138,19 @@ function queueOrder(id: number, fields: Record<string, unknown> = {}) {
 		region: 'eu',
 		requestedAt: new Date('2026-12-06T10:00:00Z'),
 		updatedAt: new Date('2026-12-06T10:00:00Z'),
+		options: [],
 		shopItem: { id: 4, name: 'sticker pack', kind: 'physical' },
 		user: { id: 7, firstName: 'sam', lastName: 'lee', slackId: 'USAM000001' },
 		project: null,
 		...fields
 	};
 }
+
+// what an a1 mini order kept of the options picked
+const comboPicks = [
+	{ kind: 'variant', name: 'combo', extraRolls: '120' },
+	{ kind: 'addon', name: 'spare nozzle', extraRolls: '0' }
+];
 
 function staffOrder(fields: Record<string, unknown> = {}) {
 	return {
@@ -201,6 +208,7 @@ const item = {
 	isActive: true,
 	updatedAt: new Date('2026-12-01T00:00:00Z'),
 	prices,
+	options: [],
 	orders: 3
 };
 
@@ -311,6 +319,20 @@ describe('/fulfillment', () => {
 		const admin = (await queueLoad(page('/fulfillment', {}, ADMIN))) as { projectLinks: boolean };
 		expect(admin.projectLinks).toBe(true);
 	});
+
+	it('says which one they picked and what they added', async () => {
+		shop.loadFulfillmentQueue.mockResolvedValue({
+			waiting: [
+				queueOrder(5, {
+					options: comboPicks,
+					shopItem: { id: 6, name: 'a1 mini', kind: 'physical' }
+				})
+			],
+			done: []
+		});
+		const data = (await queueLoad(page('/fulfillment'))) as { waiting: { what: string }[] };
+		expect(data.waiting[0].what).toBe('a1 mini (combo) + spare nozzle');
+	});
 });
 
 describe('/fulfillment/orders/[id]', () => {
@@ -337,6 +359,20 @@ describe('/fulfillment/orders/[id]', () => {
 		}
 		shop.loadOrderForStaff.mockResolvedValue(null);
 		expect(isHttpError(await thrown(() => orderLoad(page('/', { id: '13' }))), 404)).toBe(true);
+	});
+
+	it('lists the options they picked, with what each one added', async () => {
+		shop.loadOrderForStaff.mockResolvedValue(
+			staffOrder({
+				options: comboPicks,
+				shopItem: { ...staffOrder().shopItem, name: 'a1 mini' }
+			})
+		);
+		const data = (await orderLoad(page('/', { id: '12' }))) as { order: Record<string, unknown> };
+		expect(data.order).toMatchObject({
+			what: 'a1 mini (combo) + spare nozzle',
+			options: comboPicks
+		});
 	});
 
 	it('knows when the order is their own', async () => {
@@ -502,6 +538,7 @@ describe('/fulfillment/items/new', () => {
 			kind: 'physical',
 			isActive: true,
 			prices,
+			options: [],
 			imageUrl: 'https://cdn.example/new.png'
 		});
 	});
@@ -533,6 +570,7 @@ describe('/fulfillment/items/[id]', () => {
 			kind: 'physical',
 			isActive: true,
 			prices,
+			options: [],
 			imageUrl: null
 		});
 	});
@@ -546,6 +584,81 @@ describe('/fulfillment/items/[id]', () => {
 			5,
 			expect.objectContaining({ isActive: false, imageUrl: 'https://cdn.example/new.png' })
 		);
+	});
+
+	it('starts the option rows from the item and keeps their ids when its saved', async () => {
+		shop.loadItemForStaff.mockResolvedValue({
+			...item,
+			options: [
+				{ id: 'paperbk1', kind: 'variant', name: 'paperback', extraRolls: '0' },
+				{ id: 'dock0001', kind: 'addon', name: 'charging dock', extraRolls: '5' },
+				{ id: 'hardcvr1', kind: 'variant', name: 'hardcover', extraRolls: '12.5' }
+			]
+		});
+		const data = (await itemLoad(page('/', { id: '5' }))) as { values: Record<string, string> };
+		const rows = {
+			variant_0_id: 'paperbk1',
+			variant_0_name: 'paperback',
+			variant_0_extra: '0',
+			variant_1_id: 'hardcvr1',
+			variant_1_name: 'hardcover',
+			variant_1_extra: '12.5',
+			addon_0_id: 'dock0001',
+			addon_0_name: 'charging dock',
+			addon_0_extra: '5'
+		};
+		expect(data.values).toEqual({ ...itemForm, price_eu: '12.5', ...rows });
+
+		// the form sends the rows back as they were, with a new variant at the end
+		await redirectOf(() =>
+			itemActions.default(
+				post(
+					'/',
+					{
+						...itemForm,
+						...rows,
+						variant_2_id: '',
+						variant_2_name: 'signed',
+						variant_2_extra: '30'
+					},
+					{ id: '5' }
+				)
+			)
+		);
+		const saved = shop.updateItem.mock.calls[0][2] as { options: { id: string }[] };
+		expect(saved.options.slice(0, 3)).toEqual([
+			{ id: 'paperbk1', kind: 'variant', name: 'paperback', extraRolls: '0' },
+			{ id: 'hardcvr1', kind: 'variant', name: 'hardcover', extraRolls: '12.5' },
+			{
+				id: expect.stringMatching(/^[A-Za-z0-9_-]{8}$/),
+				kind: 'variant',
+				name: 'signed',
+				extraRolls: '30'
+			}
+		]);
+		expect(saved.options[2].id).not.toMatch(/^(paperbk1|hardcvr1|dock0001)$/);
+		expect(saved.options[3]).toEqual({
+			id: 'dock0001',
+			kind: 'addon',
+			name: 'charging dock',
+			extraRolls: '5'
+		});
+	});
+
+	it('sends back option rows that need fixing, and saves nothing', async () => {
+		const result = failure(
+			await itemActions.default(
+				post(
+					'/',
+					{ ...itemForm, variant_0_id: 'paperbk1', variant_0_name: '', variant_0_extra: '3' },
+					{ id: '5' }
+				)
+			)
+		);
+		expect(result.status).toBe(400);
+		expect(result.data.errors).toEqual({ variant_0_name: 'name it, or remove the row' });
+		expect(result.data.values).toMatchObject({ variant_0_id: 'paperbk1', variant_0_extra: '3' });
+		expect(shop.updateItem).not.toHaveBeenCalled();
 	});
 
 	it('is a 404 for an item that doesnt exist, before anything uploads', async () => {

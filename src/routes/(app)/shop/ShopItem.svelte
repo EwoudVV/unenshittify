@@ -1,14 +1,23 @@
 <!--
 	one thing in the shop: its picture, its price and the form to order it. the form changes with
 	the kind: where it ships for physical things, how many for grants, and which project and how
-	much for parts money. ordering spends rolls, so the kit's dialog asks first
+	much for parts money. items with options ask which one and what to add first. ordering spends
+	rolls, so the kit's dialog asks first
 -->
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import Choices from '#lib/components/Choices.svelte';
-	import { formatRolls, MAX_GRANT_QUANTITY, regionForCountry, SHOP_PROBLEMS } from '#lib/shop.ts';
+	import {
+		formatRolls,
+		MAX_GRANT_QUANTITY,
+		orderLabel,
+		orderTotal,
+		regionForCountry,
+		SHOP_PROBLEMS
+	} from '#lib/shop.ts';
 	import Alert from '#ui/Alert.svelte';
 	import Button from '#ui/Button.svelte';
+	import Checkbox from '#ui/Checkbox.svelte';
 	import Dialog from '#ui/Dialog.svelte';
 	import Input from '#ui/Input.svelte';
 	import NumberStepper from '#ui/NumberStepper.svelte';
@@ -86,14 +95,50 @@
 	}
 	let quantity = $derived(startQuantity());
 
+	// the options: exactly one variant (the first to start with) and any add-ons. after an order
+	// that didnt go through they come back the way they were picked
+	const variants = $derived(item.options.filter((option) => option.kind === 'variant'));
+	const addons = $derived(item.options.filter((option) => option.kind === 'addon'));
+	let variant = $derived(
+		variants.find((option) => option.id === mine?.values.variant)?.id ?? variants[0]?.id ?? ''
+	);
+	let ticked = $derived<string[]>(mine?.addons ?? []);
+	function tick(id: string, on: boolean) {
+		ticked = on ? [...ticked, id] : ticked.filter((other) => other !== id);
+	}
+	// what they picked right now, for the total. the server checks it against the item again
+	const picked = $derived(
+		item.options.filter((option) =>
+			option.kind === 'variant' ? option.id === variant : ticked.includes(option.id)
+		)
+	);
+	const extraText = (option: { extraRolls: string }) =>
+		Number(option.extraRolls) > 0 ? `+${formatRolls(Number(option.extraRolls))}` : undefined;
+
+	// with options that cost extra, the price up top is where it starts: the cheapest variant
+	// and no add-ons
+	const cheapest = $derived(
+		variants.reduce<(typeof variants)[number] | null>(
+			(low, option) => (low && Number(low.extraRolls) <= Number(option.extraRolls) ? low : option),
+			null
+		)
+	);
+	const costsMore = $derived(
+		item.options.some(
+			(option) =>
+				Number(option.extraRolls) >
+				(option.kind === 'variant' ? Number(cheapest?.extraRolls ?? 0) : 0)
+		)
+	);
+
 	const region = $derived(item.kind === 'physical' ? regionForCountry(country) : shop.region);
 	const price = $derived(item.prices[region]);
-	const total = $derived(price === null ? null : price * quantity);
+	const total = $derived(price === null ? null : orderTotal(price, picked, quantity));
 	const priceText = $derived.by(() => {
 		if (price === null) return 'not sold in your region';
-		if (item.kind === 'grant') return `${formatRolls(price)} each`;
 		if (item.kind === 'parts') return `${formatRolls(price)} per $1`;
-		return formatRolls(price);
+		const lowest = formatRolls(orderTotal(price, cheapest ? [cheapest] : [], 1));
+		return `${costsMore ? 'from ' : ''}${lowest}${item.kind === 'grant' ? ' each' : ''}`;
 	});
 
 	// why the button is off. compared in cents, so 0.1 + 0.2 doesnt look like too much
@@ -107,12 +152,11 @@
 
 	const dollars = (value: number) => `$${Number.isInteger(value) ? value : value.toFixed(2)}`;
 
-	// what the dialog asks about
+	// what the dialog asks about, with the options they picked
 	const what = $derived.by(() => {
-		if (item.kind === 'grant') return quantity > 1 ? `${item.name} x${quantity}` : item.name;
 		if (item.kind === 'parts')
 			return `${dollars(quantity)} of parts money for ${project?.name ?? 'your project'}`;
-		return item.name;
+		return orderLabel(item.name, quantity, item.kind, picked);
 	});
 
 	let formEl: HTMLFormElement | undefined = $state();
@@ -169,6 +213,36 @@
 	{:else if shop.eligible && (item.kind === 'physical' || price !== null)}
 		<form method="POST" action="?/order" class="order" bind:this={formEl} use:enhance={submit}>
 			<input type="hidden" name="itemId" value={item.id} />
+
+			{#if variants.length > 0}
+				<Choices
+					name="variant"
+					legend="which one?"
+					bind:value={variant}
+					options={variants.map((option) => ({
+						value: option.id,
+						label: option.name,
+						hint: extraText(option)
+					}))}
+				/>
+			{/if}
+			{#if addons.length > 0}
+				<fieldset class="addons">
+					<legend>add anything?</legend>
+					{#each addons as option (option.id)}
+						<Checkbox
+							bind:checked={() => ticked.includes(option.id), (on) => tick(option.id, on)}
+							label={option.name}
+							description={extraText(option)}
+							wobble="interact"
+						/>
+						<!-- the kit's Checkbox has no name or value, so a ticked one sends this -->
+						{#if ticked.includes(option.id)}
+							<input type="hidden" name="addon" value={option.id} />
+						{/if}
+					{/each}
+				</fieldset>
+			{/if}
 
 			{#if item.kind === 'physical'}
 				<input type="hidden" name="quantity" value="1" />
@@ -375,13 +449,20 @@
 		margin-top: 32px;
 	}
 
-	.address {
+	.address,
+	.addons {
 		display: grid;
 		gap: 16px;
 		border: 0;
 		padding: 0;
 		margin: 0;
 		min-width: 0;
+	}
+
+	/* the checkboxes sit closer, like the hackatime list on the ship form */
+	.addons {
+		gap: 10px;
+		overflow-wrap: anywhere;
 	}
 
 	legend {

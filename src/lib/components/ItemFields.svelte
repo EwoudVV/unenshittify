@@ -6,7 +6,17 @@
 	import type { ShopRegion } from '@prisma/client';
 	import { onDestroy, tick } from 'svelte';
 	import { MAX_SCREENSHOT_BYTES } from '#lib/ships.ts';
-	import { isPrice, ITEM_KINDS, KIND_LABELS, REGION_LABELS, SHOP_REGIONS } from '#lib/shop.ts';
+	import {
+		isPrice,
+		ITEM_KINDS,
+		KIND_LABELS,
+		MAX_OPTIONS,
+		OPTION_NAME_MAX,
+		optionField,
+		type OptionKind,
+		REGION_LABELS,
+		SHOP_REGIONS
+	} from '#lib/shop.ts';
 	import Button from '#ui/Button.svelte';
 	import Checkbox from '#ui/Checkbox.svelte';
 	import Input from '#ui/Input.svelte';
@@ -53,6 +63,63 @@
 		// instead of falling back to the top of the page
 		await tick();
 		document.getElementById(`price-${filled}`)?.focus();
+	}
+
+	// the option rows as typed, so rows can be added and removed. like the prices they start from
+	// the values, and start over when the server sends the form back. each row carries its own
+	// errors, so they stay next to the right row when a row above it goes away
+	type OptionRow = {
+		key: string;
+		id: string;
+		name: string;
+		extra: string;
+		nameError?: string;
+		extraError?: string;
+	};
+	function rowsFrom(kind: OptionKind): OptionRow[] {
+		const rows: OptionRow[] = [];
+		const field = (index: number, part: 'id' | 'name' | 'extra') => optionField(kind, index, part);
+		for (let index = 0; values[field(index, 'name')] !== undefined; index++) {
+			rows.push({
+				key: `${kind}-${index}`,
+				id: text(field(index, 'id')),
+				name: text(field(index, 'name')),
+				extra: text(field(index, 'extra')),
+				nameError: errors[field(index, 'name')],
+				extraError: errors[field(index, 'extra')]
+			});
+		}
+		return rows;
+	}
+	let optionRows = $derived({ variant: rowsFrom('variant'), addon: rowsFrom('addon') });
+	const OPTION_LISTS: { kind: OptionKind; legend: string; one: string; add: string }[] = [
+		{ kind: 'variant', legend: 'variants (they pick one)', one: 'variant', add: 'add a variant' },
+		{ kind: 'addon', legend: 'add-ons (they pick any)', one: 'add-on', add: 'add an add-on' }
+	];
+
+	// new rows get keys the rows from the server never have
+	let added = 0;
+	async function addRow(kind: OptionKind) {
+		const key = `${kind}-new-${added++}`;
+		optionRows = {
+			...optionRows,
+			[kind]: [...optionRows[kind], { key, id: '', name: '', extra: '' }]
+		};
+		// straight into the new row's name
+		await tick();
+		document.getElementById(`option-${key}-name`)?.focus();
+	}
+	async function removeRow(kind: OptionKind, key: string) {
+		optionRows = { ...optionRows, [kind]: optionRows[kind].filter((row) => row.key !== key) };
+		// the button they pressed is gone, so focus goes to the add button, not the top of the page
+		await tick();
+		document.getElementById(`option-${kind}-add`)?.focus();
+	}
+	function editRow(kind: OptionKind, key: string, change: Partial<OptionRow>) {
+		optionRows = {
+			...optionRows,
+			[kind]: optionRows[kind].map((row) => (row.key === key ? { ...row, ...change } : row))
+		};
 	}
 
 	// KIND_LABELS reads "physical: bought and shipped by ...", so the part before the colon is the name
@@ -160,6 +227,98 @@
 	{/if}
 </fieldset>
 
+<!-- parts money is a dollar amount, so it has no options. if some get sent anyway the server says
+	so, and then the rows stay up so they can be removed -->
+{#if kind !== 'parts' || errors.options}
+	<fieldset
+		class="options"
+		aria-describedby={errors.options ? 'options-hint options-error' : 'options-hint'}
+	>
+		<legend>options</legend>
+		<p class="hint" id="options-hint">
+			optional. the extra rolls go on top of the price, the same in every region. blank means no
+			extra.
+		</p>
+		{#if errors.options}
+			<p class="error" id="options-error" role="alert">{errors.options}</p>
+		{/if}
+		{#each OPTION_LISTS as list (list.kind)}
+			{@const rows = optionRows[list.kind]}
+			{@const listError = errors[`${list.kind}s`]}
+			<fieldset
+				class="option-list"
+				aria-describedby={listError ? `option-${list.kind}-error` : undefined}
+			>
+				<legend>{list.legend}</legend>
+				{#if listError}
+					<p class="error" id="option-{list.kind}-error" role="alert">{listError}</p>
+				{/if}
+				{#each rows as row, index (row.key)}
+					<div class="option">
+						<!-- the id the server gave it, so an edit keeps it the same option -->
+						<input type="hidden" name={optionField(list.kind, index, 'id')} value={row.id} />
+						<div class="option-field">
+							<label for="option-{row.key}-name">
+								name <span class="sr-only">of {list.one} {index + 1}</span>
+							</label>
+							<Input
+								id="option-{row.key}-name"
+								name={optionField(list.kind, index, 'name')}
+								maxlength={OPTION_NAME_MAX}
+								bind:value={() => row.name, (value) => editRow(list.kind, row.key, { name: value })}
+								error={row.nameError}
+							/>
+						</div>
+						<div class="option-field">
+							<label for="option-{row.key}-extra">
+								extra <span class="sr-only">rolls for {list.one} {index + 1}</span>
+							</label>
+							<!-- top aligned, so an error under the box doesnt push the button down -->
+							<div class="with-remove">
+								<div class="extra">
+									<Input
+										id="option-{row.key}-extra"
+										name={optionField(list.kind, index, 'extra')}
+										inputmode="decimal"
+										suffix="rolls"
+										placeholder="0"
+										maxlength={10}
+										bind:value={
+											() => row.extra, (value) => editRow(list.kind, row.key, { extra: value })
+										}
+										error={row.extraError}
+									/>
+								</div>
+								<Button
+									variant="outline"
+									wobble="interact"
+									onclick={() => removeRow(list.kind, row.key)}
+								>
+									remove <span class="sr-only">{list.one} {index + 1}</span>
+								</Button>
+							</div>
+						</div>
+					</div>
+				{/each}
+				{#if rows.length < MAX_OPTIONS}
+					<div>
+						<Button
+							id="option-{list.kind}-add"
+							variant="outline"
+							wobble="interact"
+							onclick={() => addRow(list.kind)}
+						>
+							{list.add}
+						</Button>
+					</div>
+				{:else}
+					<p class="hint">thats {MAX_OPTIONS}, the most an item can have.</p>
+				{/if}
+			</fieldset>
+		{/each}
+	</fieldset>
+{/if}
+
 <fieldset class="picture">
 	<legend>picture</legend>
 	{#if imageUrl}
@@ -235,6 +394,53 @@
 
 	.fill {
 		margin-top: 16px;
+	}
+
+	/* the two lists sit a bit apart, so it reads which rows belong to which */
+	.options {
+		gap: 20px;
+	}
+
+	.option-list {
+		gap: 16px;
+	}
+
+	/* one row: the name, then the extra with its remove button. side by side when theres room */
+	.option {
+		display: grid;
+		align-items: start;
+		gap: 12px 16px;
+	}
+
+	/* min-width 0 all the way down, so the row fits the card instead of pushing the remove
+	   button past its edge */
+	.option-field {
+		display: grid;
+		gap: 6px;
+		min-width: 0;
+	}
+
+	.with-remove {
+		display: flex;
+		align-items: flex-start;
+		gap: 8px;
+		min-width: 0;
+	}
+
+	.extra {
+		flex: 1;
+		min-width: 0;
+	}
+
+	/* on its own the kits input is as wide as 20 letters, which is wider than this column */
+	.extra :global(input) {
+		width: 100%;
+	}
+
+	@media (min-width: 640px) {
+		.option {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 15rem);
+		}
 	}
 
 	.picture {
