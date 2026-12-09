@@ -100,6 +100,9 @@
 		if (path.startsWith('/projects/')) return 'project';
 		if (path === '/projects') return 'projects';
 		if (path === '/shop') return 'shop';
+		if (path === '/shop/orders') return 'your orders';
+		if (path.startsWith('/fulfillment/items')) return 'shop items';
+		if (path.startsWith('/fulfillment')) return 'fulfillment';
 		if (path === '/account') return data.signedIn ? 'account & settings' : 'log in';
 		if (path.startsWith('/review/')) return 'inspect ship';
 		if (path === '/review') return 'review queue';

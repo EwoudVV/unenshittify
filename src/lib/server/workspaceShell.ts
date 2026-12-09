@@ -109,7 +109,7 @@ export async function loadWorkspaceShell(locals: App.Locals): Promise<WorkspaceS
 		staff: {
 			support: Boolean(access?.quickCheck),
 			review: Boolean(access?.review),
-			fulfillment: Boolean(access?.personalInfo),
+			fulfillment: Boolean(access?.fulfillment),
 			admin: Boolean(access?.admin)
 		}
 	};

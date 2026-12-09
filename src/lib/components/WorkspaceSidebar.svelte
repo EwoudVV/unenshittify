@@ -27,6 +27,9 @@
 		if (path === '/docs' || path.startsWith('/docs/')) return 'docs';
 		if (path === '/account' || path.startsWith('/account/')) return 'account';
 		if (path === '/review' || path.startsWith('/review/')) return 'review';
+		if (path === '/fulfillment/items' || path.startsWith('/fulfillment/items/'))
+			return 'fulfillment-items';
+		if (path === '/fulfillment' || path.startsWith('/fulfillment/')) return 'fulfillment-orders';
 		if (path === '/admin/team') return 'admin-team';
 		if (path === '/admin/log') return 'admin-log';
 		if (path === '/admin' || path.startsWith('/admin/')) return 'admin';
@@ -113,9 +116,15 @@
 						items: [
 							{
 								id: 'fulfillment-orders',
-								label: 'Fulfillment',
-								href: '/shop?view=orders',
+								label: 'Orders',
+								href: '/fulfillment',
 								icon: 'package' as const
+							},
+							{
+								id: 'fulfillment-items',
+								label: 'Shop Items',
+								href: '/fulfillment/items',
+								icon: 'store' as const
 							}
 						]
 					}
