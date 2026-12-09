@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	buildHackatimeAuthorizeUrl,
 	exchangeHackatimeCode,
+	fetchAiSeconds,
 	fetchHackatimeProfile,
 	fetchHackatimeProjects,
 	hackatimeProjectOptions,
@@ -343,6 +344,102 @@ describe('reading from kairos', () => {
 			expect(result.hackatimeGap).toBe(gap);
 			expect(result.projects.map((project) => project.seconds)).toEqual([7260, 300]);
 		}
+	});
+});
+
+describe('fetchAiSeconds', () => {
+	const window = {
+		since: new Date('2026-11-01T00:00:00Z'),
+		until: new Date('2026-12-06T12:00:00Z')
+	};
+
+	/** a pretend stats api: all the time, or without ai coding when asked */
+	function fakeStats(all: number | Response, withoutAi: number | Response) {
+		const calls: URL[] = [];
+		const answer = (value: number | Response) =>
+			value instanceof Response
+				? value.clone()
+				: new Response(JSON.stringify({ total_seconds: value }));
+		const fetchFn = (async (input: string | URL | Request) => {
+			const url = new URL(String(input));
+			calls.push(url);
+			return answer(url.searchParams.get('no_ai_coding') === 'true' ? withoutAi : all);
+		}) as typeof fetch;
+		return { fetchFn, calls };
+	}
+
+	it('asks for the total with and without ai coding, and gives the difference', async () => {
+		const stats = fakeStats(9000, 5400);
+		const result = await fetchAiSeconds('U0123', {
+			projects: ['notes-app', ' scratch '],
+			...window,
+			fetchFn: stats.fetchFn,
+			baseUrl: 'https://hackatime.test/'
+		});
+		expect(result).toEqual({ ok: true, aiSeconds: 3600 });
+		expect(stats.calls).toHaveLength(2);
+		for (const url of stats.calls) {
+			expect(`${url.origin}${url.pathname}`).toBe(
+				'https://hackatime.test/api/v1/users/U0123/stats'
+			);
+			expect(url.searchParams.get('total_seconds')).toBe('true');
+			expect(url.searchParams.get('filter_by_project')).toBe('notes-app,scratch');
+			expect(url.searchParams.get('start_date')).toBe('2026-11-01T00:00:00.000Z');
+			expect(url.searchParams.get('end_date')).toBe('2026-12-06T12:00:00.000Z');
+		}
+		expect(stats.calls.map((url) => url.searchParams.get('no_ai_coding')).sort()).toEqual(
+			['true', null].sort()
+		);
+	});
+
+	it('never says less than no ai coding', async () => {
+		const stats = fakeStats(3000, 3600);
+		expect(
+			await fetchAiSeconds('U0123', { projects: ['notes-app'], ...window, fetchFn: stats.fetchFn })
+		).toEqual({ ok: true, aiSeconds: 0 });
+	});
+
+	it('asks nothing for no projects or nobody', async () => {
+		const stats = fakeStats(1, 1);
+		expect(
+			await fetchAiSeconds('U0123', { projects: [' '], ...window, fetchFn: stats.fetchFn })
+		).toEqual({ ok: true, aiSeconds: 0 });
+		expect(
+			await fetchAiSeconds('  ', { projects: ['notes-app'], ...window, fetchFn: stats.fetchFn })
+		).toEqual({ ok: false, reason: 'not_found' });
+		expect(stats.calls).toHaveLength(0);
+	});
+
+	it('says why when hackatime doesnt give both totals', async () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const ask = (all: number | Response, withoutAi: number | Response) =>
+			fetchAiSeconds('U0123', {
+				projects: ['notes-app'],
+				...window,
+				fetchFn: fakeStats(all, withoutAi).fetchFn
+			});
+		expect(await ask(new Response('', { status: 404 }), 10)).toEqual({
+			ok: false,
+			reason: 'not_found'
+		});
+		expect(await ask(10, new Response('', { status: 403 }))).toEqual({
+			ok: false,
+			reason: 'private'
+		});
+		expect(await ask(new Response('down', { status: 502 }), 10)).toEqual({
+			ok: false,
+			reason: 'unavailable'
+		});
+		expect(await ask(10, new Response('{"total": 5}'))).toEqual({
+			ok: false,
+			reason: 'unavailable'
+		});
+		const offline = (async () => {
+			throw new Error('offline');
+		}) as typeof fetch;
+		expect(
+			await fetchAiSeconds('U0123', { projects: ['notes-app'], ...window, fetchFn: offline })
+		).toEqual({ ok: false, reason: 'unavailable' });
 	});
 });
 

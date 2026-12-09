@@ -29,11 +29,12 @@ const KEY = 'kp_test_not_a_real_key';
 const MAKER = { slackId: 'U0123', hackatimeId: null };
 
 /** a pretend hackatime or kairos that remembers what it was asked */
-function fakeTracker(respond: () => Response | Promise<Response>) {
+function fakeTracker(respond: (url: URL) => Response | Promise<Response>) {
 	const calls: { url: URL; headers: Headers }[] = [];
 	const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
-		calls.push({ url: new URL(String(input)), headers: new Headers(init?.headers) });
-		return respond();
+		const url = new URL(String(input));
+		calls.push({ url, headers: new Headers(init?.headers) });
+		return respond(url);
 	}) as typeof fetch;
 	return { fetchFn, calls };
 }
@@ -44,6 +45,22 @@ const json =
 		new Response(JSON.stringify(body), { status });
 
 const details = { projects: [{ name: 'tubeless', total_seconds: 7200 }] };
+
+/**
+ * hackatime's two apis: projects/details for the hours, and stats for the total with and without
+ * ai coding. by default none of the 2 hours is ai coding
+ */
+const hackatimeApi =
+	(stats: { all: number; withoutAi: number } | Response = { all: 7200, withoutAi: 7200 }) =>
+	(url: URL) => {
+		if (!url.pathname.endsWith('/stats')) return new Response(JSON.stringify(details));
+		if (stats instanceof Response) return stats.clone();
+		const withoutAi = url.searchParams.get('no_ai_coding') === 'true';
+		return new Response(JSON.stringify({ total_seconds: withoutAi ? stats.withoutAi : stats.all }));
+	};
+
+const pathsOf = (calls: { url: URL }[]) =>
+	calls.map((call) => `${call.url.origin}${call.url.pathname.replace('/api/v1/users/U0123', '')}`);
 
 function shipFrom(hoursSource: string | null) {
 	return {
@@ -104,13 +121,16 @@ describe('who each source is asked about', () => {
 
 	it('reads a linked makers ship by hackatime id from hackatime and slack id from kairos', async () => {
 		env.KAIROS_API_KEY = KEY;
-		const tracker = fakeTracker(json(details));
+		const tracker = fakeTracker(hackatimeApi());
 		vi.stubGlobal('fetch', tracker.fetchFn);
 
 		await hackatimeHoursForShip(shipFrom('hackatime'), linked);
 		await hackatimeHoursForShip(shipFrom('kairos'), linked);
+		// the ai coding check asks hackatime about the same linked account as the hours
 		expect(tracker.calls.map((call) => call.url.origin + call.url.pathname)).toEqual([
 			'https://hackatime.test/api/v1/users/4242/projects/details',
+			'https://hackatime.test/api/v1/users/4242/stats',
+			'https://hackatime.test/api/v1/users/4242/stats',
 			'https://kairos.test/api/v1/users/U0123/projects/details'
 		]);
 	});
@@ -129,22 +149,25 @@ describe('who each source is asked about', () => {
 describe('hours for a review', () => {
 	it('reads from where the ship was shipped, even after the site switched', async () => {
 		env.KAIROS_API_KEY = KEY;
-		const tracker = fakeTracker(json(details));
+		const tracker = fakeTracker(hackatimeApi());
 		vi.stubGlobal('fetch', tracker.fetchFn);
 
 		const old = await hackatimeHoursForShip(shipFrom('hackatime'), MAKER);
 		expect(old).toMatchObject({ state: 'ok', source: 'hackatime', total: 2 });
-		expect(tracker.calls[0].url.origin).toBe('https://hackatime.test');
-		expect(tracker.calls[0].headers.has('authorization')).toBe(false);
+		const toHackatime = tracker.calls.filter(
+			(call) => call.url.origin === 'https://hackatime.test'
+		);
+		expect(toHackatime).toHaveLength(3);
+		expect(toHackatime.every((call) => !call.headers.has('authorization'))).toBe(true);
 
 		const fromKairos = await hackatimeHoursForShip(shipFrom('kairos'), MAKER);
 		expect(fromKairos).toMatchObject({ state: 'ok', source: 'kairos', total: 2 });
-		expect(tracker.calls[1].url.origin).toBe('https://kairos.test');
-		expect(tracker.calls[1].headers.get('authorization')).toBe(`Bearer ${KEY}`);
+		expect(tracker.calls[3].url.origin).toBe('https://kairos.test');
+		expect(tracker.calls[3].headers.get('authorization')).toBe(`Bearer ${KEY}`);
 	});
 
 	it('uses what the site uses now for ships from before the source was saved', async () => {
-		const tracker = fakeTracker(json(details));
+		const tracker = fakeTracker(hackatimeApi());
 		vi.stubGlobal('fetch', tracker.fetchFn);
 		expect(await hackatimeHoursForShip(shipFrom(null), MAKER)).toMatchObject({
 			source: 'hackatime'
@@ -153,9 +176,12 @@ describe('hours for a review', () => {
 		expect(await hackatimeHoursForShip(shipFrom(null), MAKER)).toMatchObject({
 			source: 'kairos'
 		});
-		expect(tracker.calls.map((call) => call.url.origin)).toEqual([
-			'https://hackatime.test',
-			'https://kairos.test'
+		// hackatime gets asked about ai coding too, kairos never is
+		expect(pathsOf(tracker.calls)).toEqual([
+			'https://hackatime.test/projects/details',
+			'https://hackatime.test/stats',
+			'https://hackatime.test/stats',
+			'https://kairos.test/projects/details'
 		]);
 	});
 
@@ -180,6 +206,89 @@ describe('hours for a review', () => {
 			total: 2,
 			gap: 'private'
 		});
+	});
+});
+
+describe('ai coding counts as a third', () => {
+	it('takes two thirds of the ai coding off what hackatime tracked', async () => {
+		// 2 h tracked, 1 h of it ai coding: 1 h + a third of 1 h = 1.33 h, rounded down
+		vi.stubGlobal('fetch', fakeTracker(hackatimeApi({ all: 7200, withoutAi: 3600 })).fetchFn);
+		expect(await hackatimeHoursForShip(shipFrom('hackatime'), MAKER)).toMatchObject({
+			state: 'ok',
+			tracked: 2,
+			aiHours: 1,
+			total: 1.3,
+			projects: [{ name: 'tubeless', hours: 2 }]
+		});
+	});
+
+	it('counts everything when none of it is ai coding', async () => {
+		vi.stubGlobal('fetch', fakeTracker(hackatimeApi()).fetchFn);
+		expect(await hackatimeHoursForShip(shipFrom('hackatime'), MAKER)).toMatchObject({
+			tracked: 2,
+			aiHours: 0,
+			total: 2
+		});
+	});
+
+	it('asks about the ships projects in the same window as the hours', async () => {
+		const tracker = fakeTracker(hackatimeApi({ all: 7200, withoutAi: 3600 }));
+		vi.stubGlobal('fetch', tracker.fetchFn);
+		await hackatimeHoursForShip(shipFrom('hackatime'), MAKER);
+
+		const [hours, ...stats] = tracker.calls.map((call) => call.url.searchParams);
+		expect(stats).toHaveLength(2);
+		for (const params of stats) {
+			expect(params.get('total_seconds')).toBe('true');
+			expect(params.get('filter_by_project')).toBe('tubeless');
+			expect(params.get('start_date')).toBe(hours.get('start'));
+			expect(params.get('end_date')).toBe(hours.get('end'));
+		}
+		// no earlier ship and no season start: the year before the ship
+		expect(hours.get('start')).toBe('2025-12-06T12:00:00.000Z');
+		expect(hours.get('end')).toBe('2026-12-06T12:00:00.000Z');
+		expect(stats.map((params) => params.get('no_ai_coding'))).toEqual([null, 'true']);
+	});
+
+	it('never takes off more than was tracked', async () => {
+		// the stats api says more ai coding than the hours api tracked: all 2 h count as ai coding
+		vi.stubGlobal('fetch', fakeTracker(hackatimeApi({ all: 20_000, withoutAi: 0 })).fetchFn);
+		expect(await hackatimeHoursForShip(shipFrom('hackatime'), MAKER)).toMatchObject({
+			tracked: 2,
+			aiHours: 2,
+			total: 0.6
+		});
+	});
+
+	it('gives no hours when hackatime cant say how much was ai coding', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeTracker(hackatimeApi(new Response('oops', { status: 500 }))).fetchFn
+		);
+		expect(await hackatimeHoursForShip(shipFrom('hackatime'), MAKER)).toEqual({
+			state: 'unavailable',
+			source: 'hackatime'
+		});
+
+		vi.stubGlobal('fetch', fakeTracker(hackatimeApi(new Response('', { status: 403 }))).fetchFn);
+		expect(await hackatimeHoursForShip(shipFrom('hackatime'), MAKER)).toEqual({
+			state: 'private',
+			source: 'hackatime'
+		});
+	});
+
+	it('leaves kairos hours alone', async () => {
+		env.KAIROS_API_KEY = KEY;
+		const tracker = fakeTracker(hackatimeApi({ all: 7200, withoutAi: 0 }));
+		vi.stubGlobal('fetch', tracker.fetchFn);
+		expect(await hackatimeHoursForShip(shipFrom('kairos'), MAKER)).toMatchObject({
+			state: 'ok',
+			source: 'kairos',
+			tracked: 2,
+			aiHours: 0,
+			total: 2
+		});
+		expect(pathsOf(tracker.calls)).toEqual(['https://kairos.test/projects/details']);
 	});
 });
 

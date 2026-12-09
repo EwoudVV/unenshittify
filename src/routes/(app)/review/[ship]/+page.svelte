@@ -296,13 +296,24 @@
 							name: p.name,
 							hours: `${formatAmount(p.hours)} h`
 						})),
+						// hackatime counts ai coding in full, so the two thirds that dont count come off
+						...(data.hours.aiHours > 0
+							? [
+									{
+										name: 'ai coding, counted as a third',
+										hours: `−${formatAmount(data.hours.tracked - data.hours.total)} h`
+									}
+								]
+							: []),
 						{ name: 'total', hours: `${formatAmount(data.hours.total)} h` }
 					]}
 					caption="{data.hours.since
 						? `from ${formatDate(data.hours.since)}`
 						: 'from the start'} until this ship. {tracker === 'kairos'
 						? 'kairos already leaves out time an ai agent runs on its own.'
-						: 'ai time already counts as 1/3.'}"
+						: data.hours.aiHours > 0
+							? `${formatAmount(data.hours.aiHours)} h of it is ai coding, which counts as a third.`
+							: 'none of it is ai coding.'}"
 					compact
 				/>
 			{:else if data.hours.state === 'no_key'}

@@ -2,7 +2,12 @@ import { SEASON_START } from '$app/env/private';
 import type { Prisma, ShipStatus } from '@prisma/client';
 import { isTier, QUICK_CHECKS, rollsFor, type TierNumber } from '../review.ts';
 import { logEvent } from './audit.ts';
-import { fetchHackatimeProjects, type HackatimeGap, secondsToHours } from './hackatime.ts';
+import {
+	fetchAiSeconds,
+	fetchHackatimeProjects,
+	type HackatimeGap,
+	secondsToHours
+} from './hackatime.ts';
 import { type HoursSource, shipHoursSource, trackerFor, trackerIdFor } from './hours.ts';
 import { getPrisma } from './prisma.ts';
 
@@ -470,7 +475,13 @@ export type ShipHours =
 	| {
 			state: 'ok';
 			source: HoursSource;
+			/** the hours that count: ai coding at a third (hackatime), or kairos's own count */
 			total: number;
+			/** everything tracked on these projects, ai coding in full */
+			tracked: number;
+			/** what hackatime tagged as ai coding in that. always 0 for kairos */
+			aiHours: number;
+			/** each project's tracked hours, ai coding in full */
 			projects: { name: string; hours: number }[];
 			since: Date | null;
 			/** kairos answered without their hackatime time, and why. the total is still counted */
@@ -481,10 +492,19 @@ export type ShipHours =
 			source: HoursSource;
 	  };
 
+/** the docs promise ai coding counts for a third of its time */
+const AI_SHARE = 1 / 3;
+
+/** a year before, like hackatime when it gets no start */
+const yearBefore = (date: Date) => new Date(date.getTime() - 365 * 24 * 60 * 60 * 1000);
+
 /**
  * what the ships own source (kairos or hackatime) says for the projects on this ship, between the
- * last approved ship and this one. no_key means the ship reads from kairos but the site has no
- * kairos key right now. it never falls back to hackatime: the project names and counting differ
+ * last approved ship and this one. hackatime counts ai coding in full, so the ai coding part is
+ * counted at a third here. if hackatime cant say how much ai coding there was, the hours arent
+ * given at all, so nobody approves time that couldnt be checked. no_key means the ship reads from
+ * kairos but the site has no kairos key right now. it never falls back to hackatime: the project
+ * names and counting differ
  */
 export async function hackatimeHoursForShip(
 	ship: {
@@ -502,8 +522,11 @@ export async function hackatimeHoursForShip(
 	const tracker = trackerFor(source);
 	if (!tracker) return { state: 'no_key', source };
 	const since = await countFrom(ship.projectId, ship.createdAt);
+	// with nothing to count from (before the season start is set), the year before the ship. both
+	// lookups below get the same window, so the ai part is out of the same hours
+	const from = since ?? yearBefore(ship.createdAt);
 	const result = await fetchHackatimeProjects(makerId, {
-		since: since ?? undefined,
+		since: from,
 		until: ship.createdAt,
 		projects: ship.hackatimeProjects,
 		baseUrl: tracker.baseUrl,
@@ -511,6 +534,30 @@ export async function hackatimeHoursForShip(
 	});
 	if (!result.ok) return { state: result.reason, source };
 	const projects = result.projects.map((p) => ({ name: p.name, hours: secondsToHours(p.seconds) }));
-	const total = secondsToHours(result.projects.reduce((sum, p) => sum + p.seconds, 0));
-	return { state: 'ok', source, total, projects, since, gap: result.hackatimeGap ?? null };
+	const tracked = result.projects.reduce((sum, p) => sum + p.seconds, 0);
+
+	// kairos already leaves out time an ai agent runs on its own, so only hackatime gets this
+	let aiSeconds = 0;
+	if (source === 'hackatime') {
+		const ai = await fetchAiSeconds(makerId, {
+			projects: ship.hackatimeProjects,
+			since: from,
+			until: ship.createdAt,
+			baseUrl: tracker.baseUrl
+		});
+		if (!ai.ok) return { state: ai.reason, source };
+		// the two apis count a little differently, so ai coding never goes above the tracked time
+		aiSeconds = Math.min(ai.aiSeconds, tracked);
+	}
+	const counted = tracked - aiSeconds * (1 - AI_SHARE);
+	return {
+		state: 'ok',
+		source,
+		total: secondsToHours(counted),
+		tracked: secondsToHours(tracked),
+		aiHours: secondsToHours(aiSeconds),
+		projects,
+		since,
+		gap: result.hackatimeGap ?? null
+	};
 }
