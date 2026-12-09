@@ -46,6 +46,17 @@ export function trackerFor(source: HoursSource): Tracker | null {
 	return source === 'kairos' ? kairosTracker() : hackatimeTracker();
 }
 
+/**
+ * who to ask a source about. kairos only knows people by slack id. hackatime also knows its own
+ * id, which is exact once someone linked their account, so that goes first there
+ */
+export function trackerIdFor(
+	source: HoursSource,
+	person: { slackId: string | null; hackatimeId: string | null }
+): string | null {
+	return source === 'kairos' ? person.slackId : (person.hackatimeId ?? person.slackId);
+}
+
 /** a slack id nobody has. kairos answers a lookup for it with 404, but only to a working key */
 const NOBODY = 'U0000000000';
 

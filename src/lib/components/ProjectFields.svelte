@@ -21,6 +21,8 @@
 		/** hackatime projects, with their tracked time, to pick from. only asked for software */
 		hackatimeProjects?: { name: string; seconds: number }[];
 		hackatimeState?: HackatimeState;
+		/** whether the site can link hackatime accounts yet */
+		hackatimeLinkOpen?: boolean;
 	}
 
 	let {
@@ -28,7 +30,8 @@
 		errors,
 		kindLocked = false,
 		hackatimeProjects = [],
-		hackatimeState = 'ok'
+		hackatimeState = 'ok',
+		hackatimeLinkOpen = false
 	}: Props = $props();
 	const text = (name: string) => values[name] ?? '';
 
@@ -45,7 +48,9 @@
 
 	const hackatimeProblem = $derived(
 		hackatimeState === 'not_linked'
-			? 'link hackatime on your projects page first, then come back.'
+			? hackatimeLinkOpen
+				? 'we find your hackatime through slack or a linked hackatime account, and you have neither yet.'
+				: 'we find your hackatime through slack, and your account doesnt have slack yet.'
 			: hackatimeState === 'not_found'
 				? 'we cant find your hackatime. log in to hackatime.hackclub.com, then reload.'
 				: hackatimeState === 'private'
@@ -101,7 +106,9 @@
 			<p class="hackatime-problem">
 				{hackatimeProblem}
 				{#if hackatimeState === 'not_linked'}
-					<a href="/projects">your projects</a>
+					<a href={hackatimeLinkOpen ? '/projects' : '/account'}>
+						{hackatimeLinkOpen ? 'link it on your projects page' : 'check your account'}
+					</a>
 				{/if}
 			</p>
 		{/if}

@@ -19,7 +19,7 @@
 		string,
 		{ text: string; variant: 'neutral' | 'accent' | 'success' | 'danger' }
 	> = {
-		linked: { text: 'hackatime linked. you can add projects now.', variant: 'success' },
+		linked: { text: 'hackatime linked.', variant: 'success' },
 		cancelled: { text: 'the hackatime link got cancelled.', variant: 'accent' },
 		expired: {
 			text: 'that link took too long or came from an old tab. try again.',
@@ -32,27 +32,28 @@
 		failed: {
 			text: 'something went wrong linking hackatime. try again in a bit.',
 			variant: 'danger'
-		},
-		required: { text: 'link hackatime before adding a project.', variant: 'accent' }
+		}
 	};
 	const notice = $derived(data.hackatime ? hackatimeNotices[data.hackatime] : undefined);
 </script>
 
 {#snippet projectAction()}
-	{#if data.hackatimeLinked}
+	<div class="buttons">
 		<Button variant="primary" wobble="interact" onclick={() => void goto('/projects/new')}>
 			add a project
 		</Button>
-	{:else if data.hackatimeLinkOpen}
-		<Button
-			variant="primary"
-			wobble="interact"
-			onclick={() => (window.location.href = '/auth/hackatime?next=/projects')}
-		>
-			link hackatime
-		</Button>
-	{:else}
-		<p class="note">linking hackatime isnt open yet, so adding projects is paused.</p>
+		{#if !data.hackatimeLinked && data.hackatimeLinkOpen}
+			<Button
+				variant="secondary"
+				wobble="interact"
+				onclick={() => (window.location.href = '/auth/hackatime?next=/projects')}
+			>
+				link hackatime
+			</Button>
+		{/if}
+	</div>
+	{#if !data.hackatimeLinked && data.hackatimeLinkOpen}
+		<p class="note">linking is optional. do it if your hours dont show up when you ship.</p>
 	{/if}
 {/snippet}
 
@@ -90,9 +91,7 @@
 				<EmptyState
 					icon="folder-plus"
 					title="nothing here yet"
-					description={data.hackatimeLinked
-						? 'add the first thing youre unenshittifying.'
-						: 'link hackatime first: we read your coding hours from it.'}
+					description="add the first thing youre unenshittifying."
 				>
 					{#snippet action()}
 						{@render projectAction()}
@@ -100,11 +99,7 @@
 				</EmptyState>
 			</div>
 		{:else}
-			<p class="lede">
-				{data.hackatimeLinked
-					? 'add a project, then ship it when its ready.'
-					: 'link hackatime first, then add a project.'}
-			</p>
+			<p class="lede">add a project, then ship it when its ready.</p>
 			<div class="actions">
 				{@render projectAction()}
 			</div>
@@ -158,7 +153,14 @@
 		margin-top: 24px;
 	}
 
+	.buttons {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+	}
+
 	.note {
+		margin-top: 12px;
 		color: var(--ui-muted);
 	}
 

@@ -1,5 +1,6 @@
 import { HACKATIME_URL } from '$app/env/private';
 import { error, fail, redirect } from '@sveltejs/kit';
+import { getHackatimeConfig } from '#lib/server/auth/config.ts';
 import { hackatimeProjectOptions } from '#lib/server/hackatime.ts';
 import {
 	deleteProject,
@@ -41,6 +42,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		},
 		hackatimeProjects: hackatime.projects,
 		hackatimeState: hackatime.state,
+		hackatimeLinkOpen: getHackatimeConfig() !== null,
 		kindLocked: project.ships.length > 0,
 		// only before its first ship: reviews and rolls point at shipped projects
 		canDelete: project.ships.length === 0

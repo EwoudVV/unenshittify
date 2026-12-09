@@ -3,7 +3,7 @@ import type { Prisma, ShipStatus } from '@prisma/client';
 import { isTier, QUICK_CHECKS, rollsFor, type TierNumber } from '../review.ts';
 import { logEvent } from './audit.ts';
 import { fetchHackatimeProjects, type HackatimeGap, secondsToHours } from './hackatime.ts';
-import { type HoursSource, shipHoursSource, trackerFor } from './hours.ts';
+import { type HoursSource, shipHoursSource, trackerFor, trackerIdFor } from './hours.ts';
 import { getPrisma } from './prisma.ts';
 
 /** a claim lapses this many minutes after the page stops pinging it */
@@ -493,15 +493,16 @@ export async function hackatimeHoursForShip(
 		hackatimeProjects: string[];
 		hoursSource: string | null;
 	},
-	makerSlackId: string | null
+	maker: { slackId: string | null; hackatimeId: string | null }
 ): Promise<ShipHours> {
 	const source = shipHoursSource(ship.hoursSource);
 	if (ship.hackatimeProjects.length === 0) return { state: 'none', source };
-	if (!makerSlackId) return { state: 'no_slack', source };
+	const makerId = trackerIdFor(source, maker);
+	if (!makerId) return { state: 'no_slack', source };
 	const tracker = trackerFor(source);
 	if (!tracker) return { state: 'no_key', source };
 	const since = await countFrom(ship.projectId, ship.createdAt);
-	const result = await fetchHackatimeProjects(makerSlackId, {
+	const result = await fetchHackatimeProjects(makerId, {
 		since: since ?? undefined,
 		until: ship.createdAt,
 		projects: ship.hackatimeProjects,

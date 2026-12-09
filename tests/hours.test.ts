@@ -15,10 +15,18 @@ vi.mock('../src/lib/server/prisma.ts', () => ({
 	getPrisma: () => ({ ship: { findFirst: async () => null } })
 }));
 
-import { checkKairosKey, currentTracker, trackerFor } from '../src/lib/server/hours.ts';
+import {
+	checkKairosKey,
+	currentTracker,
+	trackerFor,
+	trackerIdFor
+} from '../src/lib/server/hours.ts';
 import { hackatimeHoursForShip } from '../src/lib/server/review.ts';
 
 const KEY = 'kp_test_not_a_real_key';
+
+/** a maker who never linked hackatime, so they are found by slack id */
+const MAKER = { slackId: 'U0123', hackatimeId: null };
 
 /** a pretend hackatime or kairos that remembers what it was asked */
 function fakeTracker(respond: () => Response | Promise<Response>) {
@@ -80,18 +88,56 @@ describe('where hours come from', () => {
 	});
 });
 
+describe('who each source is asked about', () => {
+	const linked = { slackId: 'U0123', hackatimeId: '4242' };
+
+	it('asks hackatime for the linked hackatime id, and the slack id without one', () => {
+		expect(trackerIdFor('hackatime', linked)).toBe('4242');
+		expect(trackerIdFor('hackatime', MAKER)).toBe('U0123');
+		expect(trackerIdFor('hackatime', { slackId: null, hackatimeId: null })).toBeNull();
+	});
+
+	it('only ever asks kairos for the slack id, since thats all kairos knows', () => {
+		expect(trackerIdFor('kairos', linked)).toBe('U0123');
+		expect(trackerIdFor('kairos', { slackId: null, hackatimeId: '4242' })).toBeNull();
+	});
+
+	it('reads a linked makers ship by hackatime id from hackatime and slack id from kairos', async () => {
+		env.KAIROS_API_KEY = KEY;
+		const tracker = fakeTracker(json(details));
+		vi.stubGlobal('fetch', tracker.fetchFn);
+
+		await hackatimeHoursForShip(shipFrom('hackatime'), linked);
+		await hackatimeHoursForShip(shipFrom('kairos'), linked);
+		expect(tracker.calls.map((call) => call.url.origin + call.url.pathname)).toEqual([
+			'https://hackatime.test/api/v1/users/4242/projects/details',
+			'https://kairos.test/api/v1/users/U0123/projects/details'
+		]);
+	});
+
+	it('says no_slack when kairos has nobody to ask about', async () => {
+		env.KAIROS_API_KEY = KEY;
+		const tracker = fakeTracker(json(details));
+		vi.stubGlobal('fetch', tracker.fetchFn);
+		expect(
+			await hackatimeHoursForShip(shipFrom('kairos'), { slackId: null, hackatimeId: '4242' })
+		).toEqual({ state: 'no_slack', source: 'kairos' });
+		expect(tracker.calls).toHaveLength(0);
+	});
+});
+
 describe('hours for a review', () => {
 	it('reads from where the ship was shipped, even after the site switched', async () => {
 		env.KAIROS_API_KEY = KEY;
 		const tracker = fakeTracker(json(details));
 		vi.stubGlobal('fetch', tracker.fetchFn);
 
-		const old = await hackatimeHoursForShip(shipFrom('hackatime'), 'U0123');
+		const old = await hackatimeHoursForShip(shipFrom('hackatime'), MAKER);
 		expect(old).toMatchObject({ state: 'ok', source: 'hackatime', total: 2 });
 		expect(tracker.calls[0].url.origin).toBe('https://hackatime.test');
 		expect(tracker.calls[0].headers.has('authorization')).toBe(false);
 
-		const fromKairos = await hackatimeHoursForShip(shipFrom('kairos'), 'U0123');
+		const fromKairos = await hackatimeHoursForShip(shipFrom('kairos'), MAKER);
 		expect(fromKairos).toMatchObject({ state: 'ok', source: 'kairos', total: 2 });
 		expect(tracker.calls[1].url.origin).toBe('https://kairos.test');
 		expect(tracker.calls[1].headers.get('authorization')).toBe(`Bearer ${KEY}`);
@@ -100,11 +146,11 @@ describe('hours for a review', () => {
 	it('uses what the site uses now for ships from before the source was saved', async () => {
 		const tracker = fakeTracker(json(details));
 		vi.stubGlobal('fetch', tracker.fetchFn);
-		expect(await hackatimeHoursForShip(shipFrom(null), 'U0123')).toMatchObject({
+		expect(await hackatimeHoursForShip(shipFrom(null), MAKER)).toMatchObject({
 			source: 'hackatime'
 		});
 		env.KAIROS_API_KEY = KEY;
-		expect(await hackatimeHoursForShip(shipFrom(null), 'U0123')).toMatchObject({
+		expect(await hackatimeHoursForShip(shipFrom(null), MAKER)).toMatchObject({
 			source: 'kairos'
 		});
 		expect(tracker.calls.map((call) => call.url.origin)).toEqual([
@@ -116,7 +162,7 @@ describe('hours for a review', () => {
 	it('says so when a kairos ship cant be read, instead of asking hackatime', async () => {
 		const tracker = fakeTracker(json(details));
 		vi.stubGlobal('fetch', tracker.fetchFn);
-		expect(await hackatimeHoursForShip(shipFrom('kairos'), 'U0123')).toEqual({
+		expect(await hackatimeHoursForShip(shipFrom('kairos'), MAKER)).toEqual({
 			state: 'no_key',
 			source: 'kairos'
 		});
@@ -129,7 +175,7 @@ describe('hours for a review', () => {
 			'fetch',
 			fakeTracker(json({ ...details, kairos: { hackatime: 'private' } })).fetchFn
 		);
-		expect(await hackatimeHoursForShip(shipFrom('kairos'), 'U0123')).toMatchObject({
+		expect(await hackatimeHoursForShip(shipFrom('kairos'), MAKER)).toMatchObject({
 			state: 'ok',
 			total: 2,
 			gap: 'private'

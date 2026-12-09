@@ -68,9 +68,14 @@
 					<dd>
 						{#if data.user.hackatimeLinked}
 							<Badge size="sm" variant="accent">linked</Badge>
+						{:else if data.hackatimeLinkOpen}
+							not linked. its optional,
+							<a href="/projects">link it on your projects page</a> if your hours dont show up when you
+							ship
+						{:else if data.user.slackLinked}
+							found through your slack
 						{:else}
-							not linked yet. your coding hours come from it, so
-							<a href="/projects">link it on your projects page</a> first
+							found through slack, once you link it
 						{/if}
 					</dd>
 					<dt>can you ship?</dt>

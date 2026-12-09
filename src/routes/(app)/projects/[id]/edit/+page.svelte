@@ -59,6 +59,7 @@
 			kindLocked={data.kindLocked}
 			hackatimeProjects={data.hackatimeProjects}
 			hackatimeState={data.hackatimeState}
+			hackatimeLinkOpen={data.hackatimeLinkOpen}
 		/>
 
 		<div class="actions">

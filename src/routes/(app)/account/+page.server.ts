@@ -1,4 +1,4 @@
-import { getHcaConfig } from '#lib/server/auth/config.ts';
+import { getHackatimeConfig, getHcaConfig } from '#lib/server/auth/config.ts';
 import type { PageServerLoad } from './$types';
 
 const LOGIN_ERRORS = ['cancelled', 'expired', 'failed'] as const;
@@ -25,6 +25,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
 				}
 			: null,
 		error: isLoginError(error) ? error : null,
-		loginOpen: getHcaConfig() !== null
+		loginOpen: getHcaConfig() !== null,
+		hackatimeLinkOpen: getHackatimeConfig() !== null
 	};
 };

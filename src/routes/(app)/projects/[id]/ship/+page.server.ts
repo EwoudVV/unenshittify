@@ -6,7 +6,7 @@ import {
 	type HackatimeGap,
 	secondsToHours
 } from '#lib/server/hackatime.ts';
-import { currentTracker, type HoursSource } from '#lib/server/hours.ts';
+import { currentTracker, type HoursSource, trackerIdFor } from '#lib/server/hours.ts';
 import {
 	getOwnedProject,
 	missingForShip,
@@ -70,8 +70,9 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	} | null = null;
 	if (project.kind === 'software') {
 		const tracker = currentTracker();
-		// the linked hackatime id is exact; the slack id is the fallback for older accounts
-		const identifier = user.hackatimeId ?? user.slackId;
+		// hackatime: the linked hackatime id is exact, the slack id finds everyone else.
+		// kairos only knows slack ids
+		const identifier = trackerIdFor(tracker.source, user);
 		if (!identifier) {
 			hackatime = { source: tracker.source, state: 'no_slack', projects: [] };
 		} else {

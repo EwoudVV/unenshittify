@@ -79,12 +79,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const claim = canAct ? await claimShip(ship.id, user.id) : null;
 
 	const hours =
-		ship.project.kind === 'software'
-			? await hackatimeHoursForShip(
-					ship,
-					ship.project.user.hackatimeId ?? ship.project.user.slackId
-				)
-			: null;
+		ship.project.kind === 'software' ? await hackatimeHoursForShip(ship, ship.project.user) : null;
 
 	const number = ship.project.ships.length - ship.project.ships.findIndex((s) => s.id === ship.id);
 	return {
@@ -269,10 +264,7 @@ export const actions: Actions = {
 		let hackatimeHours: number | null = null;
 		let hoursSource: HoursSource | null = null;
 		if (ship.project.kind === 'software') {
-			const hours = await hackatimeHoursForShip(
-				ship,
-				ship.project.user.hackatimeId ?? ship.project.user.slackId
-			);
+			const hours = await hackatimeHoursForShip(ship, ship.project.user);
 			hoursSource = hours.source;
 			if (hours.state === 'ok') hackatimeHours = hours.total;
 		}

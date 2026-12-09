@@ -37,7 +37,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		// so they hear about the id check before they fill in a whole project
 		verified: locals.user.yswsEligible,
 		deleted: url.searchParams.has('deleted'),
-		// adding projects waits until hackatime is linked: hours come from there
+		// linking is optional: without it, hours are found through their slack id
 		hackatimeLinked: Boolean(locals.user.hackatimeId),
 		hackatime: url.searchParams.get('hackatime'),
 		hackatimeLinkOpen
