@@ -412,15 +412,19 @@
 		gap: 12px 16px;
 	}
 
+	/* min-width 0 all the way down, so the row fits the card instead of pushing the remove
+	   button past its edge */
 	.option-field {
 		display: grid;
 		gap: 6px;
+		min-width: 0;
 	}
 
 	.with-remove {
 		display: flex;
 		align-items: flex-start;
 		gap: 8px;
+		min-width: 0;
 	}
 
 	.extra {
@@ -428,9 +432,14 @@
 		min-width: 0;
 	}
 
+	/* on its own the kits input is as wide as 20 letters, which is wider than this column */
+	.extra :global(input) {
+		width: 100%;
+	}
+
 	@media (min-width: 640px) {
 		.option {
-			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+			grid-template-columns: minmax(0, 1fr) minmax(0, 15rem);
 		}
 	}
 
