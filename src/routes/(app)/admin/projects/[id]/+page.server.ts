@@ -62,6 +62,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			reviewedAt: ship.reviewedAt?.toISOString() ?? null,
 			claimedHours: num(ship.claimedHours),
 			approvedHours: num(ship.approvedHours),
+			// where the software hours came from: 'hackatime' or 'kairos'. null for hardware
+			hoursSource: ship.hoursSource,
 			tier: ship.tierAtReview ? Number(ship.tierAtReview.replace('tier', '')) : null,
 			rolls: rolls.get(ship.id) ?? null,
 			noteToMaker: ship.noteToMaker,

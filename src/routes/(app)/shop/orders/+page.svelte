@@ -16,9 +16,9 @@
 
 	type Order = NonNullable<typeof data.orders>[number];
 
-	// how many: grants count up, parts money is dollars, a physical thing is just the one
+	// how many: grants count up (one says nothing), parts money is dollars, a physical thing is just the one
 	function amount(order: Order): string | null {
-		if (order.item.kind === 'grant') return `x${order.quantity}`;
+		if (order.item.kind === 'grant') return order.quantity > 1 ? `x${order.quantity}` : null;
 		if (order.item.kind === 'parts') return `$${order.quantity}`;
 		return null;
 	}

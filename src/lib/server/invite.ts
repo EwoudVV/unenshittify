@@ -1,5 +1,6 @@
-// gets people into #unenshittify: right after they rsvp, and then every 10 minutes for anyone
-// still waiting. they might have joined the hack club slack since, or the slack token wasn't set yet.
+// gets people into #unenshittify: right after they rsvp, and then about once an hour for anyone
+// still waiting (the sweep runs every 10 minutes, waitingRsvps leaves out anyone tried in the last
+// hour). they might have joined the hack club slack since, or the slack token wasn't set yet.
 import { addToChannel } from './slack';
 import { updateRsvp, waitingRsvps, type Rsvp } from './rsvps';
 
@@ -18,9 +19,10 @@ export async function invite(rsvp: Rsvp) {
 					slackUserId: added.userId,
 					addedAt: now,
 					lastCheckedAt: now,
-					lastError: undefined
+					lastError: null
 				}
-			: { lastCheckedAt: now, lastError: added.result === 'failed' ? added.error : undefined }
+			: // an old error goes away once the reason is just "not on the slack yet"
+				{ lastCheckedAt: now, lastError: added.result === 'failed' ? added.error : null }
 	);
 	return added;
 }

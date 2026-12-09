@@ -72,7 +72,8 @@
 			</div>
 		</dl>
 		<p class="small">
-			approved and average are over the last 30 days ({data.stats.reviewed} reviews).
+			approved and average are over the last 30 days ({data.stats.reviewed}
+			{data.stats.reviewed === 1 ? 'review' : 'reviews'}).
 		</p>
 	</div>
 

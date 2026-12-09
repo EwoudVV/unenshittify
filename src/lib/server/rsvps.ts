@@ -105,11 +105,23 @@ export async function updateRsvp(
 	return updated;
 }
 
-/** People not in the channel yet, ordered by those checked longest ago first. */
-export async function waitingRsvps(limit: number): Promise<Rsvp[]> {
+/** someone still waiting gets tried again after this long. a new rsvp is tried right away */
+export const RETRY_AFTER_MS = 60 * 60 * 1000;
+
+/**
+ * People not in the channel yet, ordered by those checked longest ago first. Anyone tried in the
+ * last hour is left out, so people who arent on the slack yet get checked hourly, not every round
+ */
+export async function waitingRsvps(limit: number, now = new Date()): Promise<Rsvp[]> {
 	const prisma = getPrisma();
 	return prisma.rsvp.findMany({
-		where: { status: 'waiting' },
+		where: {
+			status: 'waiting',
+			OR: [
+				{ lastCheckedAt: null },
+				{ lastCheckedAt: { lt: new Date(now.getTime() - RETRY_AFTER_MS) } }
+			]
+		},
 		orderBy: [{ lastCheckedAt: { sort: 'asc', nulls: 'first' } }, { createdAt: 'asc' }],
 		take: limit
 	});
