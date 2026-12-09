@@ -31,8 +31,10 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		order: {
 			id: order.id,
 			status: order.status,
-			what: orderLabel(order.shopItem.name, order.quantity, order.shopItem.kind),
+			what: orderLabel(order.shopItem.name, order.quantity, order.shopItem.kind, order.options),
 			quantity: order.quantity,
+			// what they picked and what each one added, copied from the item when they ordered
+			options: order.options,
 			rolls: order.totalRolls,
 			region: order.region,
 			requestedAt: order.requestedAt.toISOString(),

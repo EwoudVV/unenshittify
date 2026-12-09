@@ -1,6 +1,6 @@
 import { SLACK_BOT_TOKEN } from '$app/env/private';
 import type { ShipStatus } from '@prisma/client';
-import { formatRolls, type ItemKind, orderLabel } from '../shop.ts';
+import { type ChosenOption, formatRolls, type ItemKind, orderLabel } from '../shop.ts';
 import { getSlackWebClient } from './tickets/runtime.ts';
 
 /** slack reads <, > and & as formatting (mentions like <!channel>), so the text has to escape them */
@@ -63,6 +63,8 @@ export function orderMessage(input: {
 	itemName: string;
 	kind: ItemKind;
 	quantity: number;
+	/** what they picked, so the dm says which one it was */
+	options: readonly ChosenOption[];
 	status: 'fulfilled' | 'rejected' | 'cancelled';
 	/** rolls that went back, for rejected and cancelled orders */
 	refund: number | null;
@@ -71,7 +73,7 @@ export function orderMessage(input: {
 	note: string | null;
 	ordersUrl: string;
 }): string {
-	const label = orderLabel(input.itemName, input.quantity, input.kind);
+	const label = orderLabel(input.itemName, input.quantity, input.kind, input.options);
 	const item = `*${slackEscape(input.itemName)}*${slackEscape(label.slice(input.itemName.length))}`;
 	const back = input.refund === null ? '' : ` your ${formatRolls(input.refund)} are back.`;
 	const lines: Record<typeof input.status, string> = {
@@ -102,6 +104,7 @@ export async function dmOrderUpdate(input: {
 	itemName: string;
 	kind: ItemKind;
 	quantity: number;
+	options: readonly ChosenOption[];
 	status: 'fulfilled' | 'rejected' | 'cancelled';
 	refund: number | null;
 	reason: string | null;

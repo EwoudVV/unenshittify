@@ -306,6 +306,9 @@ model ShopItem {
   imageUrl    String   @map("image_url")
   kind        String?
   isActive    Boolean  @default(true) @map("is_active")
+  // variants (they pick one) and add-ons (they pick any), each with extra rolls. ItemOption in
+  // src/lib/shop.ts says what one looks like
+  options     Json     @default("[]") @map("options")
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
@@ -397,6 +400,9 @@ model ShopOrder {
   handledByUserId  Int?            @map("handled_by_user_id")
   // parts money only: the hardware project the money is for, so the bom cap is per project
   projectId        Int?            @map("project_id")
+  // the options they picked, copied from the item so changing the item later doesnt change the
+  // order. null when they picked none
+  options          Json?           @map("options")
   requestedAt      DateTime        @default(now()) @map("requested_at")
   updatedAt        DateTime        @updatedAt @map("updated_at")
 

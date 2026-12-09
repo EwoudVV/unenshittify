@@ -1,11 +1,24 @@
+import { randomBytes } from 'node:crypto';
 import { type ActorType, Prisma, type ShipStatus, type ShopRegion } from '@prisma/client';
 import {
+	type ChosenOption,
+	chosenOptions,
+	isExtraRolls,
 	isPrice,
 	ITEM_KINDS,
 	type ItemKind,
 	itemKind,
+	type ItemOption,
+	itemOptions,
+	MAX_OPTIONS,
+	OPTION_ID,
+	OPTION_KINDS,
+	OPTION_NAME_MAX,
+	optionField,
 	orderLabel,
+	orderTotal,
 	partsLeft,
+	pickOptions,
 	quantityOk,
 	regionForCountry,
 	SHOP_REGIONS,
@@ -58,6 +71,11 @@ function pricesByRegion(prices: PriceRow[]): Record<ShopRegion, number | null> {
 	) as Record<ShopRegion, number | null>;
 }
 
+/** the options makers can pick. parts money is a dollar amount, so it never has any */
+function optionsOnSale(item: { kind: string | null; options: Prisma.JsonValue }): ItemOption[] {
+	return itemKind(item.kind) === 'parts' ? [] : itemOptions(item.options);
+}
+
 // forms
 
 const text = (form: FormData, name: string, max: number) =>
@@ -105,13 +123,18 @@ export interface OrderForm {
 	itemId: number | null;
 	quantity: number | null;
 	projectId: number | null;
+	/** the id of the variant they picked, for items with variants */
+	variant: string | null;
+	/** the ids of the add-ons they ticked */
+	addons: string[];
 	address: ShippingAddress | null;
 	addressErrors: Record<string, string>;
 }
 
 /**
  * the order form: itemId, quantity (how many for grants, how many dollars for parts money,
- * always 1 for physical things), projectId for parts money and the address for physical things
+ * always 1 for physical things), projectId for parts money, the address for physical things,
+ * and the options: variant=<id> and addon=<id> once for every add-on. placeOrder checks those
  */
 export function parseOrderForm(form: FormData): OrderForm {
 	const { address, errors } = parseAddress(form);
@@ -119,6 +142,11 @@ export function parseOrderForm(form: FormData): OrderForm {
 		itemId: wholeNumber(form.get('itemId')),
 		quantity: wholeNumber(form.get('quantity') ?? '1'),
 		projectId: wholeNumber(form.get('projectId')),
+		variant: text(form, 'variant', 20) || null,
+		addons: form
+			.getAll('addon')
+			.map((id) => String(id).trim().slice(0, 20))
+			.filter(Boolean),
 		address,
 		addressErrors: errors
 	};
@@ -131,15 +159,80 @@ export type ItemFields = {
 	kind: ItemKind;
 	isActive: boolean;
 	prices: Record<ShopRegion, number | null>;
+	/** variants first, then add-ons, each in the order the editor shows them */
+	options: ItemOption[];
 };
 
 export type ItemFormResult =
 	| { ok: true; data: ItemFields }
 	| { ok: false; errors: Record<string, string>; values: Record<string, string> };
 
+/** a new option's id: 6 random bytes are exactly 8 url-safe characters */
+function newOptionId(): string {
+	return randomBytes(6).toString('base64url');
+}
+
 /**
- * the items editor: name, description, kind, isActive ("on"), and price_<region> for every
- * region. a blank price means it cant be bought there. the picture is handled by the page
+ * the option rows: <kind>_<n>_id, <kind>_<n>_name and <kind>_<n>_extra for every row, n from 0.
+ * a row left all blank is one they didnt fill in, so its skipped. a blank extra means 0. a row
+ * keeps the id the editor sent back, so an edit doesnt make old shop pages pick something else
+ */
+function parseOptions(
+	form: FormData,
+	values: Record<string, string>,
+	errors: Record<string, string>
+): ItemOption[] {
+	const options: ItemOption[] = [];
+	// names are unique across both lists, so a label never says the same thing twice
+	const names = new Set<string>();
+	for (const kind of OPTION_KINDS) {
+		let count = 0;
+		for (
+			let index = 0;
+			(['id', 'name', 'extra'] as const).some((part) => form.has(optionField(kind, index, part)));
+			index++
+		) {
+			const field = (part: 'id' | 'name' | 'extra') => optionField(kind, index, part);
+			const id = text(form, field('id'), 20);
+			const name = text(form, field('name'), 200);
+			const extra = text(form, field('extra'), 20);
+			values[field('id')] = id;
+			values[field('name')] = name;
+			values[field('extra')] = extra;
+			if (!name && !extra) continue;
+			count++;
+
+			if (!name) errors[field('name')] = 'name it, or remove the row';
+			else if (name.length > OPTION_NAME_MAX)
+				errors[field('name')] = `keep it under ${OPTION_NAME_MAX} characters`;
+			else if (names.has(name.toLowerCase()))
+				errors[field('name')] = 'another option already has that name';
+			names.add(name.toLowerCase());
+
+			const extraRolls = extra || '0';
+			if (!isExtraRolls(extraRolls))
+				errors[field('extra')] = 'extra rolls are a number, like 0, 12 or 12.50';
+			// a new row gets an id here, and so does one with a made up id or the id of a row above
+			const keep = OPTION_ID.test(id) && !options.some((option) => option.id === id);
+			options.push({
+				id: keep ? id : newOptionId(),
+				kind,
+				name,
+				// "12.50" is saved as "12.5", the way prices come back
+				extraRolls: isExtraRolls(extraRolls) ? String(Number(extraRolls)) : extraRolls
+			});
+		}
+		if (count > MAX_OPTIONS)
+			errors[`${kind}s`] =
+				`up to ${MAX_OPTIONS} ${kind === 'variant' ? 'variants' : 'add-ons'}, remove ${count - MAX_OPTIONS}`;
+	}
+	return options;
+}
+
+/**
+ * the items editor: name, description, kind, isActive ("on"), price_<region> for every region
+ * and the option rows (parseOptions). a blank price means it cant be bought there. the picture is
+ * handled by the page
  */
 export function parseItemForm(form: FormData): ItemFormResult {
 	const values: Record<string, string> = {
@@ -169,6 +262,11 @@ export function parseItemForm(form: FormData): ItemFormResult {
 	if (SHOP_REGIONS.every((region) => values[`price_${region}`] === ''))
 		errors.prices = 'add a price for at least one region';
 
+	const options = parseOptions(form, values, errors);
+	// parts money is a dollar amount, so there is nothing to pick
+	if (values.kind === 'parts' && options.length > 0)
+		errors.options = 'parts money cant have options. remove them, or pick another kind';
+
 	if (Object.keys(errors).length > 0) return { ok: false, errors, values };
 	return {
 		ok: true,
@@ -177,7 +275,8 @@ export function parseItemForm(form: FormData): ItemFormResult {
 			description: values.description,
 			kind: values.kind as ItemKind,
 			isActive: values.isActive === 'on',
-			prices
+			prices,
+			options
 		}
 	};
 }
@@ -343,6 +442,7 @@ export async function loadShop(userId: number) {
 				description: true,
 				imageUrl: true,
 				kind: true,
+				options: true,
 				prices: { select: { region: true, priceRolls: true } }
 			}
 		}),
@@ -370,7 +470,8 @@ export async function loadShop(userId: number) {
 			description: item.description,
 			imageUrl: item.imageUrl,
 			kind: itemKind(item.kind),
-			prices: pricesByRegion(item.prices)
+			prices: pricesByRegion(item.prices),
+			options: optionsOnSale(item)
 		})),
 		partsProjects: parts
 	};
@@ -386,6 +487,10 @@ export interface OrderInput {
 	projectId: number | null;
 	/** physical items only */
 	address: ShippingAddress | null;
+	/** the variant's id. items with variants need one, items without cant have one */
+	variant?: string | null;
+	/** the ids of the add-ons they ticked */
+	addons?: string[];
 }
 
 /**
@@ -415,11 +520,16 @@ export async function placeOrder(
 				name: true,
 				kind: true,
 				isActive: true,
+				options: true,
 				prices: { select: { region: true, priceRolls: true } }
 			}
 		});
 		if (!item?.isActive) throw new ShopProblem('gone');
 		const kind = itemKind(item.kind);
+		// checked against the options the item has now. a pick that isnt there anymore means
+		// their shop page is older than the last edit
+		const picked = pickOptions(optionsOnSale(item), input.variant ?? null, input.addons ?? []);
+		if (!picked) throw new ShopProblem('option_gone');
 		if (!quantityOk(kind, input.quantity)) throw new ShopProblem('bad_quantity');
 
 		const address = kind === 'physical' ? input.address : null;
@@ -438,8 +548,15 @@ export async function placeOrder(
 			projectId = project.id;
 		}
 
-		const total = price.mul(input.quantity);
+		// the region's price plus the extras, times how many. toFixed keeps it exact cents
+		const total = new Prisma.Decimal(orderTotal(Number(price), picked, input.quantity).toFixed(2));
 		if (balance.lessThan(total)) throw new ShopProblem('not_enough');
+		// a copy, so changing the item later doesnt change what this order says it was
+		const chosen: ChosenOption[] = picked.map((option) => ({
+			kind: option.kind,
+			name: option.name,
+			extraRolls: option.extraRolls
+		}));
 
 		// the catalog version the order was placed against. an item exists, so one does too
 		const snapshot = await tx.shopSnapshot.findFirst({
@@ -458,7 +575,8 @@ export async function placeOrder(
 				totalRolls: total,
 				status: 'pending',
 				projectId,
-				...(address ? { shippingAddress: { ...address } } : {})
+				...(address ? { shippingAddress: { ...address } } : {}),
+				...(chosen.length > 0 ? { options: chosen } : {})
 			},
 			select: { id: true }
 		});
@@ -466,7 +584,7 @@ export async function placeOrder(
 			userId: input.userId,
 			amount: total.negated(),
 			type: 'shop_order',
-			reason: `order #${order.id}: ${orderLabel(item.name, input.quantity, kind)}`,
+			reason: `order #${order.id}: ${orderLabel(item.name, input.quantity, kind, chosen)}`,
 			orderId: order.id,
 			actorType: 'user',
 			actorId: String(input.userId)
@@ -481,7 +599,13 @@ export async function placeOrder(
 				targetId: String(order.id),
 				...(projectId === null ? {} : { projectId }),
 				affectedUserId: input.userId,
-				details: { item: item.name, quantity: input.quantity, totalRolls: Number(total), region }
+				details: {
+					item: item.name,
+					quantity: input.quantity,
+					totalRolls: Number(total),
+					region,
+					...(chosen.length > 0 ? { options: chosen } : {})
+				}
 			},
 			tx
 		);
@@ -512,13 +636,18 @@ export async function cancelOwnOrder(userId: number, orderId: number): Promise<v
 		const updated = await tx.shopOrder.update({
 			where: { id: orderId },
 			data: { status: 'cancelled', decisionReason: 'cancelled by you' },
-			select: { quantity: true, projectId: true, shopItem: { select: { name: true, kind: true } } }
+			select: {
+				quantity: true,
+				projectId: true,
+				options: true,
+				shopItem: { select: { name: true, kind: true } }
+			}
 		});
 		await moveRolls(tx, {
 			userId,
 			amount: order.total_rolls,
 			type: 'shop_refund',
-			reason: `order #${orderId} cancelled by them: ${orderLabel(updated.shopItem.name, updated.quantity, itemKind(updated.shopItem.kind))}`,
+			reason: `order #${orderId} cancelled by them: ${orderLabel(updated.shopItem.name, updated.quantity, itemKind(updated.shopItem.kind), chosenOptions(updated.options))}`,
 			orderId,
 			actorType: 'user',
 			actorId: String(userId)
@@ -556,6 +685,7 @@ export async function loadMyOrders(userId: number) {
 			trackingUrl: true,
 			fulfillmentNotes: true,
 			decisionReason: true,
+			options: true,
 			shopItem: { select: { name: true, imageUrl: true, kind: true } },
 			project: { select: { id: true, name: true } }
 		}
@@ -564,6 +694,7 @@ export async function loadMyOrders(userId: number) {
 		...order,
 		totalRolls: Number(order.totalRolls),
 		shippingAddress: asAddress(order.shippingAddress),
+		options: chosenOptions(order.options),
 		shopItem: { ...order.shopItem, kind: itemKind(order.shopItem.kind) }
 	}));
 }
@@ -597,6 +728,7 @@ const orderListSelect = {
 	region: true,
 	requestedAt: true,
 	updatedAt: true,
+	options: true,
 	shopItem: { select: { id: true, name: true, kind: true } },
 	user: { select: { id: true, firstName: true, lastName: true, slackId: true } },
 	project: { select: { id: true, name: true } }
@@ -608,6 +740,7 @@ function listRow(order: OrderListRow) {
 	return {
 		...order,
 		totalRolls: Number(order.totalRolls),
+		options: chosenOptions(order.options),
 		shopItem: { ...order.shopItem, kind: itemKind(order.shopItem.kind) }
 	};
 }
@@ -652,6 +785,7 @@ export async function loadOrderForStaff(orderId: number) {
 		...order,
 		totalRolls: Number(order.totalRolls),
 		shippingAddress: asAddress(order.shippingAddress),
+		options: chosenOptions(order.options),
 		shopItem: { ...order.shopItem, kind: itemKind(order.shopItem.kind) }
 	};
 }
@@ -664,6 +798,8 @@ export interface OrderChange {
 	itemName: string;
 	kind: ItemKind;
 	quantity: number;
+	/** the options they picked, so the dm says which one it was */
+	options: ChosenOption[];
 	/** rolls that went back, for rejected and cancelled orders */
 	refund: number | null;
 	reason: string | null;
@@ -699,6 +835,7 @@ export async function fulfillOrder(
 			select: {
 				quantity: true,
 				projectId: true,
+				options: true,
 				shopItem: { select: { name: true, kind: true } },
 				user: { select: { slackId: true } }
 			}
@@ -728,6 +865,7 @@ export async function fulfillOrder(
 			itemName: order.shopItem.name,
 			kind: itemKind(order.shopItem.kind),
 			quantity: order.quantity,
+			options: chosenOptions(order.options),
 			refund: null,
 			reason: null,
 			trackingUrl: input.trackingUrl,
@@ -750,6 +888,7 @@ export async function refuseOrder(
 			select: {
 				quantity: true,
 				projectId: true,
+				options: true,
 				shopItem: { select: { name: true, kind: true } },
 				user: { select: { slackId: true } }
 			}
@@ -789,6 +928,7 @@ export async function refuseOrder(
 			itemName: order.shopItem.name,
 			kind: itemKind(order.shopItem.kind),
 			quantity: order.quantity,
+			options: chosenOptions(order.options),
 			refund: Number(locked.total_rolls),
 			reason: input.reason,
 			trackingUrl: null,
@@ -836,6 +976,7 @@ const itemSelect = {
 	kind: true,
 	isActive: true,
 	updatedAt: true,
+	options: true,
 	prices: { select: { region: true, priceRolls: true } },
 	_count: { select: { orders: true } }
 } satisfies Prisma.ShopItemSelect;
@@ -852,6 +993,7 @@ function itemForStaff(item: ItemRow) {
 		isActive: item.isActive,
 		updatedAt: item.updatedAt,
 		prices: pricesByRegion(item.prices),
+		options: itemOptions(item.options),
 		orders: item._count.orders
 	};
 }
@@ -880,7 +1022,8 @@ function itemState(item: ItemRow | ItemState): ItemState {
 			imageUrl: item.imageUrl,
 			kind: itemKind(item.kind),
 			isActive: item.isActive,
-			prices: pricesByRegion(item.prices)
+			prices: pricesByRegion(item.prices),
+			options: itemOptions(item.options)
 		};
 	}
 	return {
@@ -889,7 +1032,8 @@ function itemState(item: ItemRow | ItemState): ItemState {
 		imageUrl: item.imageUrl,
 		kind: item.kind,
 		isActive: item.isActive,
-		prices: { ...item.prices }
+		prices: { ...item.prices },
+		options: item.options.map((option) => ({ ...option }))
 	};
 }
 
@@ -919,6 +1063,7 @@ export async function createItem(staff: Staff, fields: ItemState): Promise<numbe
 				imageUrl: fields.imageUrl,
 				kind: fields.kind,
 				isActive: fields.isActive,
+				options: fields.options,
 				prices: {
 					create: SHOP_REGIONS.map((region) => ({ region, priceRolls: fields.prices[region] }))
 				}
@@ -961,7 +1106,8 @@ export async function updateItem(
 				description: after.description,
 				imageUrl: after.imageUrl,
 				kind: after.kind,
-				isActive: after.isActive
+				isActive: after.isActive,
+				options: after.options
 			}
 		});
 		for (const region of SHOP_REGIONS) {

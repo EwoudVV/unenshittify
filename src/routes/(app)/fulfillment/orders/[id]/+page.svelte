@@ -44,6 +44,9 @@
 
 	// "physical", "grant" or "parts money"
 	const kindName = $derived(KIND_LABELS[order.item.kind].split(':')[0]);
+	// "variant: hardcover, +12 rolls", so the extras can be checked against the total
+	const optionLine = (option: (typeof order.options)[number]) =>
+		`${option.kind === 'variant' ? 'variant' : 'add-on'}: ${option.name}, +${formatRolls(Number(option.extraRolls))}`;
 	const short = (url: string) => url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
 
 	// marking it sent. the dialog asks first, and says what wipey is about to send
@@ -133,6 +136,15 @@
 				{order.item.name}
 				<img class="picture" src={order.item.imageUrl} alt="" loading="lazy" />
 			</dd>
+			{#if order.options.length > 0}
+				<!-- as they were when they ordered, even if the item changed since -->
+				<dt>options</dt>
+				<dd>
+					{#each order.options as option, index (index)}
+						<span class="line">{optionLine(option)}</span>
+					{/each}
+				</dd>
+			{/if}
 			<dt>how many</dt>
 			<dd>{order.item.kind === 'parts' ? `$${order.quantity} of parts money` : order.quantity}</dd>
 			<dt>rolls</dt>

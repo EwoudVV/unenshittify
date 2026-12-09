@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { getHcaConfig } from '#lib/server/auth/config.ts';
 import { cancelOwnOrder, loadMyOrders, ShopProblem } from '#lib/server/shop.ts';
-import { SHOP_PROBLEMS } from '#lib/shop.ts';
+import { orderLabel, SHOP_PROBLEMS } from '#lib/shop.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** a tracking link only becomes a link if it is a web address */
@@ -17,6 +17,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		orders: orders.map((order) => ({
 			id: order.id,
 			status: order.status,
+			// "pinetime + charging dock", the same label the shopkeeper and wipey use
+			what: orderLabel(order.shopItem.name, order.quantity, order.shopItem.kind, order.options),
 			quantity: order.quantity,
 			totalRolls: order.totalRolls,
 			requestedAt: order.requestedAt.toISOString(),

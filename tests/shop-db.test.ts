@@ -136,7 +136,8 @@ describe.skipIf(!url)('the shop against a real database', () => {
 		const item = {
 			description: 'test item',
 			imageUrl: 'https://example.com/i.png',
-			isActive: true
+			isActive: true,
+			options: []
 		};
 		watch = await createItem(staff(), {
 			...item,
@@ -314,6 +315,7 @@ describe.skipIf(!url)('the shop against a real database', () => {
 			kind: 'grant',
 			isActive: true,
 			prices: everywhere(15),
+			options: [],
 			imageUrl: null
 		});
 		const after = await db.shopOrder.findUniqueOrThrow({ where: { id: old.id } });
@@ -334,6 +336,102 @@ describe.skipIf(!url)('the shop against a real database', () => {
 		expect((await loadShop(maker)).items.map((item) => item.id)).not.toContain(watch);
 		await setItemActive(staff(), watch, true);
 		expect((await loadShop(maker)).items.map((item) => item.id)).toContain(watch);
+	});
+
+	it('charges for the options picked and keeps a copy of them on the order', async () => {
+		const db = getPrisma();
+		const paperback = {
+			id: 'paperbk1',
+			kind: 'variant',
+			name: 'paperback',
+			extraRolls: '0'
+		} as const;
+		const hardcover = {
+			id: 'hardcvr1',
+			kind: 'variant',
+			name: 'hardcover',
+			extraRolls: '12'
+		} as const;
+		const bookmark = {
+			id: 'bookmrk1',
+			kind: 'addon',
+			name: 'bookmark',
+			extraRolls: '0.5'
+		} as const;
+		const fields = {
+			name: 'test book',
+			description: 'test item',
+			kind: 'physical' as const,
+			isActive: true,
+			prices: everywhere(20)
+		};
+		const book = await createItem(staff(), {
+			...fields,
+			imageUrl: 'https://example.com/i.png',
+			options: [paperback, hardcover, bookmark]
+		});
+		const buyBook = (variant: string | null, addons: string[] = []) =>
+			placeOrder({
+				userId: maker,
+				itemId: book,
+				quantity: 1,
+				projectId: null,
+				address: berlin,
+				variant,
+				addons
+			});
+
+		await give(maker, 40);
+		const before = await balanceOf(maker);
+		expect((await loadShop(maker)).items.find((i) => i.id === book)?.options).toEqual([
+			paperback,
+			hardcover,
+			bookmark
+		]);
+		expect(await problem(buyBook(null))).toBe('option_gone');
+		expect(await problem(buyBook('gone0001'))).toBe('option_gone');
+		expect(await problem(buyBook('paperbk1', ['bookmrk1', 'bookmrk1']))).toBe('option_gone');
+		expect(await balanceOf(maker)).toBe(before);
+
+		const { orderId, totalRolls } = await buyBook('hardcvr1', ['bookmrk1']);
+		expect(totalRolls).toBe(32.5);
+		expect(await balanceOf(maker)).toBe(before - 32.5);
+		expect(await ledgerSum(maker)).toBe(await balanceOf(maker));
+		const ledger = await db.rollsLedger.findFirstOrThrow({
+			where: { referenceType: 'shop_order', referenceId: String(orderId) }
+		});
+		expect(Number(ledger.amount)).toBe(-32.5);
+		expect(ledger.reason).toBe(`order #${orderId}: test book (hardcover) + bookmark`);
+		const saved = [
+			{ kind: 'variant', name: 'hardcover', extraRolls: '12' },
+			{ kind: 'addon', name: 'bookmark', extraRolls: '0.5' }
+		];
+		expect((await db.shopOrder.findUniqueOrThrow({ where: { id: orderId } })).options).toEqual(
+			saved
+		);
+
+		// taking the hardcover out changes the shop, not the order. an old page offering it gets told
+		await updateItem(staff(), book, { ...fields, options: [paperback, bookmark], imageUrl: null });
+		expect((await db.shopOrder.findUniqueOrThrow({ where: { id: orderId } })).options).toEqual(
+			saved
+		);
+		expect(await problem(buyBook('hardcvr1'))).toBe('option_gone');
+		const snapshot = await db.shopSnapshot.findFirstOrThrow({ orderBy: { version: 'desc' } });
+		expect(snapshot.diff).toMatchObject({
+			change: 'update',
+			item: book,
+			before: { options: [paperback, hardcover, bookmark] },
+			after: { options: [paperback, bookmark] }
+		});
+
+		// orders without options keep null there
+		const plain = await db.shopOrder.findFirstOrThrow({
+			where: { userId: maker, shopItemId: grant }
+		});
+		expect(plain.options).toBeNull();
+
+		await cancelOwnOrder(maker, orderId);
+		expect(await balanceOf(maker)).toBe(before);
 	});
 
 	it('ends with every balance matching its ledger', async () => {
