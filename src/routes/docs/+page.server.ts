@@ -38,10 +38,29 @@ const render = (markdown: string) =>
 			return id ? `<a href="https://hackclub.slack.com/archives/${id}">${match}</a>` : match;
 		});
 
+// photos from outernet, a hack club hackathon in 2023 (cc by 4.0, credited under each one).
+// keyed by section id, so docs.md stays just text
+const photos: Record<string, { src: string; alt: string }> = {
+	software: {
+		src: '/photos/outernet-63.webp',
+		alt: 'someone coding on a laptop next to a little drawing machine they built'
+	},
+	hardware: {
+		src: '/photos/outernet-45.webp',
+		alt: 'a table covered in electronics, tools and parts, someone building'
+	},
+	'rolls-and-tiers': {
+		src: '/photos/outernet-2.webp',
+		alt: 'a table covered in hack club stickers'
+	},
+	ideas: { src: '/photos/outernet-72.webp', alt: 'a homemade pen plotter drawing a spiral' }
+};
+
 const intro = render(introRaw);
 const sections = parsedSections.map(({ body, ...section }) => ({
 	...section,
-	html: render(body)
+	html: render(body),
+	photo: photos[section.id] ?? null
 }));
 
 export const load: PageServerLoad = async ({ locals, setHeaders }) => {

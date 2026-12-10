@@ -385,6 +385,23 @@
 								<Badge size="sm">{section.num} / {data.sections.length}</Badge>
 							</div>
 
+							{#if section.photo}
+								<figure class="sec-photo">
+									<img
+										src={section.photo.src}
+										alt={section.photo.alt}
+										width="1200"
+										height="800"
+										loading="lazy"
+										decoding="async"
+									/>
+									<figcaption>
+										at outernet, a hack club hackathon. photo: hack club,
+										<a href="https://creativecommons.org/licenses/by/4.0/">cc by 4.0</a>
+									</figcaption>
+								</figure>
+							{/if}
+
 							<div class="prose" in:fade={{ duration: motionMs(160), easing: cubicOut }}>
 								{@html section.html}
 							</div>
@@ -660,6 +677,27 @@
 	}
 
 	/* rendered markdown prose */
+
+	.sec-photo {
+		margin: 4px 0 18px;
+	}
+
+	.sec-photo img {
+		display: block;
+		width: 100%;
+		height: auto;
+		aspect-ratio: 3 / 2;
+		object-fit: cover;
+		border: 3px solid var(--ui-ink, #2b0f54);
+		border-radius: 10px;
+		background: var(--ui-beige, #f1e6dc);
+	}
+
+	.sec-photo figcaption {
+		margin-top: 6px;
+		font-size: 0.85rem;
+		color: var(--ui-muted, #6b4718);
+	}
 
 	.prose :global(p),
 	.prose :global(ul),

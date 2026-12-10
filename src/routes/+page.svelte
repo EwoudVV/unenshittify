@@ -17,6 +17,23 @@
 	const description =
 		'build an open source version of something that got worse on purpose. a hack club ysws.';
 
+	// from outernet, a hack club hackathon in 2023. cc by 4.0, credited in the footer
+	const photos = [
+		{
+			src: '/photos/outernet-65.webp',
+			alt: 'a big wooden hall full of teens working at long tables'
+		},
+		{
+			src: '/photos/outernet-61.webp',
+			alt: 'someone soldering a tiny circuit board with tweezers'
+		},
+		{ src: '/photos/outernet-50.webp', alt: 'two teens coding on laptops at a table by a window' },
+		{
+			src: '/photos/outernet-110.webp',
+			alt: 'everyone at outernet in a group photo in front of a barn'
+		}
+	];
+
 	// real changes, checked against the news. keep them ones teens actually run into
 	const worse = [
 		{
@@ -237,6 +254,34 @@
 
 	<section class="sec">
 		<div class="sec-head-row">
+			<h2>this is hack club</h2>
+			<Sticker tilt={3} variant="accent" wobble="interact">outernet, 2023</Sticker>
+		</div>
+		<div class="photos">
+			{#each photos as photo, i (photo.src)}
+				<!-- tilted a little either way, like photos pinned to a board -->
+				<figure class="photo" style:--tilt="{i % 2 ? 1.2 : -1.2}deg">
+					<img
+						src={photo.src}
+						alt={photo.alt}
+						width="1200"
+						height="800"
+						loading="lazy"
+						decoding="async"
+					/>
+				</figure>
+			{/each}
+		</div>
+		<p class="more">
+			teens building things at outernet, a hack club hackathon. unenshittify is online, so you build
+			from wherever you are.
+		</p>
+	</section>
+
+	<hr class="perf" />
+
+	<section class="sec">
+		<div class="sec-head-row">
 			<h2>faq</h2>
 			<a href="/docs#faq">more in the docs →</a>
 		</div>
@@ -272,6 +317,10 @@
 <footer>
 	<p><a href="/docs">read the docs</a></p>
 	<p>mascot by httperry. fonts: pirkkala by otto ojala, pixellari by zacchary dempsey-plante.</p>
+	<p>
+		event photos from outernet by hack club,
+		<a href="https://creativecommons.org/licenses/by/4.0/">cc by 4.0</a>.
+	</p>
 	<p>no trackers, no popups, and no cookies unless you log in.</p>
 	<p class="version">v{version}</p>
 </footer>
@@ -513,6 +562,31 @@
 
 	.more {
 		margin-top: 24px;
+	}
+
+	.photos {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 14px;
+		margin-top: 18px;
+	}
+
+	.photo {
+		margin: 0;
+		rotate: var(--tilt);
+		overflow: hidden;
+		border: 3px solid var(--ui-ink, #2b0f54);
+		border-radius: 10px;
+		background: var(--ui-beige, #f1e6dc);
+		box-shadow: 4px 4px 0 var(--ui-ink, #2b0f54);
+	}
+
+	.photo img {
+		display: block;
+		width: 100%;
+		height: auto;
+		aspect-ratio: 3 / 2;
+		object-fit: cover;
 	}
 
 	/* the bottom of the sheet is torn off, so leave room for the teeth */
