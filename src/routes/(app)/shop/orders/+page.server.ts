@@ -31,7 +31,14 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				: null,
 			trackingUrl: webLink(order.trackingUrl),
 			note: order.fulfillmentNotes,
-			reason: order.decisionReason
+			reason: order.decisionReason,
+			...('shopSnapshot' in order && order.shopSnapshot
+				? {
+						snapshotVersion: order.shopSnapshot.version,
+						region: order.region,
+						updatedAt: order.updatedAt.toISOString()
+					}
+				: {})
 		})),
 		loginOpen: true,
 		// the shop sends people here right after they order

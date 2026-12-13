@@ -334,6 +334,7 @@ async function moveRolls(
 		type: 'shop_order' | 'shop_refund';
 		reason: string;
 		orderId: number;
+		referenceType?: string;
 		actorType: ActorType;
 		actorId: string;
 	}
@@ -351,7 +352,7 @@ async function moveRolls(
 			amount: entry.amount,
 			balanceAfter: row.balance,
 			reason: entry.reason,
-			referenceType: 'shop_order',
+			referenceType: entry.referenceType ?? 'shop_order',
 			referenceId: String(entry.orderId),
 			actorType: entry.actorType,
 			actorId: entry.actorId
@@ -423,13 +424,17 @@ export async function loadShop(userId: number) {
 		db.user.findUnique({
 			where: { id: userId },
 			select: {
+				firstName: true,
+				lastName: true,
 				yswsEligible: true,
 				addressLine1: true,
 				addressLine2: true,
 				city: true,
 				stateProvince: true,
 				zipCode: true,
-				country: true
+				country: true,
+				shopRegion: true,
+				shopUnlocked: true
 			}
 		}),
 		db.rollBalance.findUnique({ where: { userId }, select: { balance: true } }),
@@ -442,6 +447,7 @@ export async function loadShop(userId: number) {
 				description: true,
 				imageUrl: true,
 				kind: true,
+				maxItemQty: true,
 				options: true,
 				prices: { select: { region: true, priceRolls: true } }
 			}
@@ -459,9 +465,11 @@ export async function loadShop(userId: number) {
 			}
 		: null;
 	return {
+		holderName: [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() || 'maker',
 		eligible: Boolean(user?.yswsEligible),
-		/** from their saved country. physical orders use the country of the address they send to */
-		region: regionForCountry(user?.country),
+		shopUnlocked: Boolean(user?.shopUnlocked),
+		/** from their saved shopRegion preference, or their saved country */
+		region: user?.shopRegion ?? regionForCountry(user?.country),
 		rolls: balance ? Number(balance.balance) : 0,
 		address,
 		items: items.map((item) => ({
@@ -470,6 +478,7 @@ export async function loadShop(userId: number) {
 			description: item.description,
 			imageUrl: item.imageUrl,
 			kind: itemKind(item.kind),
+			maxItemQty: item.maxItemQty,
 			prices: pricesByRegion(item.prices),
 			options: optionsOnSale(item)
 		})),
@@ -478,6 +487,92 @@ export async function loadShop(userId: number) {
 }
 
 export type ShopData = Awaited<ReturnType<typeof loadShop>>;
+
+export async function updateUserShopRegion(userId: number, shopRegion: ShopRegion): Promise<void> {
+	await getPrisma().user.update({
+		where: { id: userId },
+		data: { shopRegion }
+	});
+}
+
+export async function createGrantRequest(input: {
+	userId: number;
+	projectId: number;
+	amountUsd: number;
+	cartScreenshotUrl: string;
+	noteToFulfiller?: string | null;
+}) {
+	return getPrisma().$transaction(async (tx) => {
+		const locked = await tx.$queryRaw<{ balance: Prisma.Decimal }[]>`
+			SELECT balance FROM roll_balances WHERE user_id = ${input.userId} FOR UPDATE`;
+		const balance = locked[0]?.balance ?? new Prisma.Decimal(0);
+
+		const project = await tx.project.findFirst({
+			where: {
+				id: input.projectId,
+				userId: input.userId,
+				kind: 'hardware',
+				deletedAt: null,
+				isHidden: false,
+				ships: { some: { shipType: 'design', status: { in: APPROVED } } }
+			},
+			select: { id: true, name: true }
+		});
+		if (!project) throw new ShopProblem('no_project');
+
+		const amountRolls = new Prisma.Decimal(input.amountUsd.toFixed(2));
+		if (balance.lessThan(amountRolls)) throw new ShopProblem('not_enough');
+
+		const grant = await tx.grantRequest.create({
+			data: {
+				userId: input.userId,
+				projectId: input.projectId,
+				amountUsd: amountRolls,
+				cartScreenshotUrl: input.cartScreenshotUrl,
+				noteToFulfiller: input.noteToFulfiller?.trim() || null
+			},
+			select: { id: true }
+		});
+
+		await moveRolls(tx, {
+			userId: input.userId,
+			amount: amountRolls.negated(),
+			type: 'shop_order',
+			reason: `hardware grant #${grant.id}: ${project.name} ($${input.amountUsd.toFixed(2)})`,
+			orderId: grant.id,
+			referenceType: 'grant_request',
+			actorType: 'user',
+			actorId: String(input.userId)
+		});
+
+		return grant;
+	});
+}
+
+export async function loadGrantRequests(userId: number) {
+	const rows = await getPrisma().grantRequest.findMany({
+		where: { userId },
+		orderBy: { createdAt: 'desc' },
+		select: {
+			id: true,
+			amountUsd: true,
+			cartScreenshotUrl: true,
+			noteToFulfiller: true,
+			status: true,
+			createdAt: true,
+			project: { select: { id: true, name: true } }
+		}
+	});
+	return rows.map((row) => ({
+		id: row.id,
+		amountUsd: Number(row.amountUsd),
+		cartScreenshotUrl: row.cartScreenshotUrl,
+		noteToFulfiller: row.noteToFulfiller,
+		status: row.status,
+		createdAt: row.createdAt,
+		project: row.project
+	}));
+}
 
 export interface OrderInput {
 	userId: number;
@@ -509,9 +604,10 @@ export async function placeOrder(
 
 		const user = await tx.user.findUnique({
 			where: { id: input.userId },
-			select: { yswsEligible: true, country: true }
+			select: { yswsEligible: true, shopUnlocked: true, country: true }
 		});
 		if (!user?.yswsEligible) throw new ShopProblem('not_eligible');
+		if (!user.shopUnlocked) throw new ShopProblem('shop_locked');
 
 		const item = await tx.shopItem.findUnique({
 			where: { id: input.itemId },
@@ -519,6 +615,7 @@ export async function placeOrder(
 				id: true,
 				name: true,
 				kind: true,
+				maxItemQty: true,
 				isActive: true,
 				options: true,
 				prices: { select: { region: true, priceRolls: true } }
@@ -530,7 +627,7 @@ export async function placeOrder(
 		// their shop page is older than the last edit
 		const picked = pickOptions(optionsOnSale(item), input.variant ?? null, input.addons ?? []);
 		if (!picked) throw new ShopProblem('option_gone');
-		if (!quantityOk(kind, input.quantity)) throw new ShopProblem('bad_quantity');
+		if (!quantityOk(input.quantity, item.maxItemQty)) throw new ShopProblem('bad_quantity');
 
 		const address = kind === 'physical' ? input.address : null;
 		if (kind === 'physical' && !address) throw new ShopProblem('no_address');
@@ -677,6 +774,7 @@ export async function loadMyOrders(userId: number) {
 		select: {
 			id: true,
 			status: true,
+			region: true,
 			quantity: true,
 			totalRolls: true,
 			requestedAt: true,
@@ -686,6 +784,7 @@ export async function loadMyOrders(userId: number) {
 			fulfillmentNotes: true,
 			decisionReason: true,
 			options: true,
+			shopSnapshot: { select: { version: true } },
 			shopItem: { select: { name: true, imageUrl: true, kind: true } },
 			project: { select: { id: true, name: true } }
 		}
@@ -697,6 +796,38 @@ export async function loadMyOrders(userId: number) {
 		options: chosenOptions(order.options),
 		shopItem: { ...order.shopItem, kind: itemKind(order.shopItem.kind) }
 	}));
+}
+
+export async function loadMyOrder(userId: number, orderId: number) {
+	const order = await getPrisma().shopOrder.findFirst({
+		where: { id: orderId, userId },
+		select: {
+			id: true,
+			status: true,
+			region: true,
+			quantity: true,
+			totalRolls: true,
+			requestedAt: true,
+			updatedAt: true,
+			shippingAddress: true,
+			trackingUrl: true,
+			fulfillmentNotes: true,
+			decisionReason: true,
+			options: true,
+			shopSnapshot: { select: { version: true } },
+			shopItem: { select: { id: true, name: true, description: true, imageUrl: true, kind: true } },
+			project: { select: { id: true, name: true } },
+			handledByUser: { select: { slackUsername: true, firstName: true, lastName: true } }
+		}
+	});
+	if (!order) return null;
+	return {
+		...order,
+		totalRolls: Number(order.totalRolls),
+		shippingAddress: asAddress(order.shippingAddress),
+		options: chosenOptions(order.options),
+		shopItem: { ...order.shopItem, kind: itemKind(order.shopItem.kind) }
+	};
 }
 
 /** the address saved on an order, if it still looks like one */

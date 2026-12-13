@@ -1,16 +1,66 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import type { ShopRegion } from '@prisma/client';
 import { fail, redirect } from '@sveltejs/kit';
+import { CDN_API_KEY, CDN_URL } from '$app/env/private';
 import { getHcaConfig } from '#lib/server/auth/config.ts';
-import { loadShop, parseOrderForm, placeOrder, ShopProblem } from '#lib/server/shop.ts';
-import { SHOP_PROBLEMS } from '#lib/shop.ts';
+import { MAX_SCREENSHOT_BYTES, uploadScreenshot } from '#lib/server/cdn.ts';
+import { getPrecomputedPalette } from '#lib/server/imagePalette.ts';
+import {
+	createGrantRequest,
+	loadShop,
+	parseOrderForm,
+	placeOrder,
+	ShopProblem,
+	updateUserShopRegion
+} from '#lib/server/shop.ts';
+import { SHOP_PROBLEMS, SHOP_REGIONS } from '#lib/shop.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	if (!locals.user) return { shop: null, loginOpen: getHcaConfig() !== null };
-	return { shop: await loadShop(locals.user.id), loginOpen: true };
+	const shop = await loadShop(locals.user.id);
+	if (shop.items.length === 0) {
+		return { shop, loginOpen: true };
+	}
+	const items = await Promise.all(
+		shop.items.map(async (item) => ({
+			...item,
+			paletteBottom: (await getPrecomputedPalette(item.imageUrl || null))?.bottom ?? null
+		}))
+	);
+	return { shop: { ...shop, items }, loginOpen: true };
 };
 
-// what the order form sends besides the item, so an order that didnt go through comes back
-// the way they typed it
+function detectLocalImageExt(bytes: Uint8Array): string | null {
+	if (
+		bytes.length >= 8 &&
+		bytes[0] === 0x89 &&
+		bytes[1] === 0x50 &&
+		bytes[2] === 0x4e &&
+		bytes[3] === 0x47
+	) {
+		return 'png';
+	}
+	if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+		return 'jpg';
+	}
+	if (
+		bytes.length >= 12 &&
+		bytes[0] === 0x52 &&
+		bytes[1] === 0x49 &&
+		bytes[2] === 0x46 &&
+		bytes[3] === 0x46 &&
+		bytes[8] === 0x57 &&
+		bytes[9] === 0x45 &&
+		bytes[10] === 0x42 &&
+		bytes[11] === 0x50
+	) {
+		return 'webp';
+	}
+	return null;
+}
+
 const TYPED = [
 	'quantity',
 	'projectId',
@@ -36,15 +86,12 @@ export const actions: Actions = {
 		if (!locals.user) redirect(303, '/account');
 		const form = await request.formData();
 		const order = parseOrderForm(form);
-		// the page shows this next to the item. address errors only mean something for physical
-		// things, so the page only shows them there
 		const failed = (problem: string) =>
 			fail(400, {
 				itemId: order.itemId,
 				problem,
 				addressErrors: order.addressErrors,
 				values: typedValues(form),
-				// they can tick more than one add-on, so those come back as a list
 				addons: order.addons
 			});
 
@@ -67,5 +114,79 @@ export const actions: Actions = {
 			throw err;
 		}
 		redirect(303, `/shop/orders?placed=${placed.orderId}`);
+	},
+
+	setRegion: async ({ locals, request }) => {
+		if (!locals.user) return fail(401, { problem: 'log in first' });
+		const form = await request.formData();
+		const raw = String(form.get('region') ?? '').trim();
+		if (!(SHOP_REGIONS as readonly string[]).includes(raw)) {
+			return fail(400, { problem: 'pick a valid region' });
+		}
+		await updateUserShopRegion(locals.user.id, raw as ShopRegion);
+		return { region: raw as ShopRegion };
+	},
+
+	requestGrant: async ({ locals, request }) => {
+		if (!locals.user) return fail(401, { grantError: 'log in first.' });
+		const form = await request.formData();
+		const projectId = Number(form.get('projectId'));
+		const amountUsd = Number(form.get('amountUsd'));
+		const noteToFulfiller = String(form.get('noteToFulfiller') ?? '').trim().slice(0, 1000);
+		const rawFile = form.get('cartScreenshot');
+		const file = rawFile instanceof File && rawFile.size > 0 ? rawFile : null;
+
+		if (!Number.isInteger(projectId) || projectId <= 0) {
+			return fail(400, { grantError: 'pick a project with an approved design review.' });
+		}
+		if (!Number.isFinite(amountUsd) || amountUsd <= 0 || amountUsd > 10000) {
+			return fail(400, { grantError: 'enter a valid grant amount in dollars.' });
+		}
+		if (!file) {
+			return fail(400, { grantError: 'upload a screenshot of your cart.' });
+		}
+		if (file.size > MAX_SCREENSHOT_BYTES) {
+			return fail(400, { grantError: 'keep cart screenshots under 8 mb.' });
+		}
+
+		const uploaded = await uploadScreenshot(file, {
+			apiKey: CDN_API_KEY ?? process.env.CDN_API_KEY,
+			baseUrl: CDN_URL ?? process.env.CDN_URL
+		});
+
+		let cartScreenshotUrl: string | null = null;
+		if (uploaded.ok) {
+			cartScreenshotUrl = uploaded.url;
+		} else if (process.env.NODE_ENV !== 'production' && uploaded.reason === 'not_set_up') {
+			const bytes = new Uint8Array(await file.arrayBuffer());
+			const ext = detectLocalImageExt(bytes);
+			if (!ext) return fail(400, { grantError: 'use a png, jpg, or webp image.' });
+			const dir = path.resolve('static/uploads/grants');
+			await fs.mkdir(dir, { recursive: true });
+			const filename = `grant-${Date.now()}.${ext}`;
+			await fs.writeFile(path.join(dir, filename), bytes);
+			cartScreenshotUrl = `/uploads/grants/${filename}`;
+		}
+
+		if (!cartScreenshotUrl) {
+			return fail(400, { grantError: 'couldnt upload that cart screenshot right now.' });
+		}
+
+		try {
+			await createGrantRequest({
+				userId: locals.user.id,
+				projectId,
+				amountUsd,
+				cartScreenshotUrl,
+				noteToFulfiller
+			});
+		} catch (err) {
+			if (err instanceof ShopProblem) {
+				return fail(400, { grantError: SHOP_PROBLEMS[err.reason] });
+			}
+			throw err;
+		}
+
+		return { grantRequested: true };
 	}
 };

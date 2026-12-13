@@ -224,6 +224,14 @@
 		cursor: pointer;
 	}
 
+	.ui-step-btn:first-of-type {
+		border-radius: calc(var(--ui-radius, 10px) - 2px) 0 0 calc(var(--ui-radius, 10px) - 2px);
+	}
+
+	.ui-step-btn:last-of-type {
+		border-radius: 0 calc(var(--ui-radius, 10px) - 2px) calc(var(--ui-radius, 10px) - 2px) 0;
+	}
+
 	.ui-step-btn:hover:not(:disabled) {
 		background: var(--ui-accent, #ffbfea);
 		color: var(--ui-accent-ink, #2b0f54);

@@ -47,6 +47,15 @@
 			: ''
 	);
 
+	function portal(node: HTMLElement) {
+		document.body.appendChild(node);
+		return {
+			destroy() {
+				node.remove();
+			}
+		};
+	}
+
 	function close() {
 		open = false;
 	}
@@ -62,7 +71,7 @@
 />
 
 {#if open}
-	<div class="ui-dialog-backdrop">
+	<div class="ui-dialog-backdrop ui-theme" use:portal>
 		<button
 			type="button"
 			class="ui-backdrop-btn"
