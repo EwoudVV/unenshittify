@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { deserialize, enhance } from '$app/forms';
 	import { goto, invalidateAll } from '$app/navigation';
+	import EmojiInlineInput from '#lib/components/EmojiInlineInput.svelte';
 	import EmojiText from '#lib/components/EmojiText.svelte';
 	import JournalComposer from '#lib/components/JournalComposer.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
@@ -36,7 +37,6 @@
 	// In-place project field editing
 	type EditableProjectField = 'name' | 'description' | 'replacesWhat' | 'whatGotWorse';
 	let editingField = $state<EditableProjectField | null>(null);
-	let fieldEditEl = $state<HTMLElement | undefined>(undefined);
 	let fieldError = $state('');
 	let savingField = $state(false);
 
@@ -115,16 +115,14 @@
 		sel.addRange(range);
 	}
 
-	async function startProjectEdit(field: EditableProjectField) {
+	function startProjectEdit(field: EditableProjectField) {
 		fieldError = '';
 		editingField = field;
-		await tick();
-		if (fieldEditEl) focusAtEnd(fieldEditEl);
 	}
 
-	async function commitProjectEdit(field: EditableProjectField) {
+	async function commitProjectEdit(field: EditableProjectField, rawValue: string) {
 		if (editingField !== field || savingField) return;
-		const raw = (fieldEditEl?.innerText ?? '').replace(/\r/g, '').trim();
+		const raw = rawValue.replace(/\r/g, '').trim();
 		const current =
 			field === 'name'
 				? project.name
@@ -154,22 +152,6 @@
 			fieldError = 'couldnt save that change.';
 		} finally {
 			savingField = false;
-		}
-	}
-
-	function handleInlineFieldKeydown(
-		e: KeyboardEvent,
-		field: EditableProjectField,
-		multiline: boolean
-	) {
-		if (e.key === 'Escape') {
-			e.preventDefault();
-			editingField = null;
-			return;
-		}
-		if (e.key === 'Enter' && (!multiline || e.metaKey || e.ctrlKey)) {
-			e.preventDefault();
-			void commitProjectEdit(field);
 		}
 	}
 
@@ -653,15 +635,20 @@
 			accept="image/png,image/jpeg,image/webp"
 			onchange={(e) => e.currentTarget.form?.requestSubmit()}
 		/>
-		<button
-			bind:this={coverEl}
-			type="button"
-			class="top-cover"
-			class:is-uploading={uploadingCover}
-			class:is-highlighted={highlightedTarget === 'cover'}
-			onclick={() => coverInputEl?.click()}
-			aria-label={project.coverImage ? 'change cover image' : 'upload cover image'}
-		>
+		<div class="top-cover-wrap">
+			<a href="/projects" class="cover-back-btn">
+				<Icon name="arrow-left" size={14} />
+				<span>back to projects</span>
+			</a>
+			<button
+				bind:this={coverEl}
+				type="button"
+				class="top-cover"
+				class:is-uploading={uploadingCover}
+				class:is-highlighted={highlightedTarget === 'cover'}
+				onclick={() => coverInputEl?.click()}
+				aria-label={project.coverImage ? 'change cover image' : 'upload cover image'}
+			>
 			<div class="cover-visual">
 				{#if project.coverImage}
 					<img
@@ -755,7 +742,8 @@
 					seed={77 + project.id}
 				/>
 			</div>
-		</button>
+			</button>
+		</div>
 	</form>
 
 	<div class="part header-part">
@@ -768,15 +756,14 @@
 		<div class="title-row">
 			<div class="title-editable-wrap">
 				{#if editingField === 'name'}
-					<h1
-						bind:this={fieldEditEl}
+					<EmojiInlineInput
+						tag="h1"
 						class="inline-editing"
-						contenteditable="plaintext-only"
-						onblur={() => void commitProjectEdit('name')}
-						onkeydown={(e) => handleInlineFieldKeydown(e, 'name', false)}
-					>
-						{project.name}
-					</h1>
+						value={project.name}
+						emojis={data.emojis}
+						oncommit={(val) => void commitProjectEdit('name', val)}
+						oncancel={() => (editingField = null)}
+					/>
 				{:else}
 					<h1 class="editable-target">
 						<button
@@ -1054,15 +1041,14 @@
 
 		<div bind:this={descEl} class:is-highlighted={highlightedTarget === 'desc'}>
 			{#if editingField === 'description'}
-				<p
-					bind:this={fieldEditEl}
+				<EmojiInlineInput
 					class="project-desc inline-editing"
-					contenteditable="plaintext-only"
-					onblur={() => void commitProjectEdit('description')}
-					onkeydown={(e) => handleInlineFieldKeydown(e, 'description', true)}
-				>
-					{project.description}
-				</p>
+					value={project.description}
+					emojis={data.emojis}
+					multiline
+					oncommit={(val) => void commitProjectEdit('description', val)}
+					oncancel={() => (editingField = null)}
+				/>
 			{:else}
 				<p class="project-desc editable-target">
 					<button
@@ -1100,15 +1086,13 @@
 							<span>replaces</span>
 						</span>
 						{#if editingField === 'replacesWhat'}
-							<p
-								bind:this={fieldEditEl}
+							<EmojiInlineInput
 								class="replaces-v inline-editing"
-								contenteditable="plaintext-only"
-								onblur={() => void commitProjectEdit('replacesWhat')}
-								onkeydown={(e) => handleInlineFieldKeydown(e, 'replacesWhat', false)}
-							>
-								{project.replacesWhat}
-							</p>
+								value={project.replacesWhat}
+								emojis={data.emojis}
+								oncommit={(val) => void commitProjectEdit('replacesWhat', val)}
+								oncancel={() => (editingField = null)}
+							/>
 						{:else}
 							<p class="replaces-v editable-target">
 								<button
@@ -1231,15 +1215,14 @@
 						</div>
 
 						{#if editingField === 'whatGotWorse'}
-							<p
-								bind:this={fieldEditEl}
+							<EmojiInlineInput
 								class="replaces-v is-body inline-editing"
-								contenteditable="plaintext-only"
-								onblur={() => void commitProjectEdit('whatGotWorse')}
-								onkeydown={(e) => handleInlineFieldKeydown(e, 'whatGotWorse', true)}
-							>
-								{project.whatGotWorse}
-							</p>
+								value={project.whatGotWorse}
+								emojis={data.emojis}
+								multiline
+								oncommit={(val) => void commitProjectEdit('whatGotWorse', val)}
+								oncancel={() => (editingField = null)}
+							/>
 						{:else}
 							<p class="replaces-v is-body editable-target">
 								<button
@@ -1666,6 +1649,39 @@
 		border: 0;
 	}
 
+	.top-cover-wrap {
+		position: relative;
+		width: 100%;
+	}
+
+	.cover-back-btn {
+		position: absolute;
+		top: 24px;
+		left: 20px;
+		z-index: 6;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 6px 11px;
+		border: var(--ui-border-width, 2px) solid var(--ui-border, #230b47);
+		border-radius: var(--ui-radius-sm, 7px);
+		background: rgba(255, 245, 237, 0.92);
+		color: var(--ui-ink, #2b0f54);
+		font-family: var(--ui-font-heading);
+		font-size: 0.85rem;
+		line-height: 1.2;
+		text-decoration: none;
+		box-shadow: 0 2px 8px rgba(35, 11, 71, 0.14);
+		transition:
+			background-color 0.14s ease,
+			transform 0.14s ease;
+	}
+
+	.cover-back-btn:hover {
+		background: var(--ui-surface, #ffffff);
+		transform: translateY(-1px);
+	}
+
 	.top-cover {
 		position: relative;
 		display: block;
@@ -2012,14 +2028,6 @@
 	.inline-edit-trigger:hover .hover-pencil,
 	.inline-edit-trigger:focus-visible .hover-pencil {
 		opacity: 0.78;
-	}
-
-	.inline-editing {
-		outline: none;
-		border-bottom: 1.5px dashed var(--ui-border, #230b47);
-		padding-bottom: 1px;
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
 	}
 
 	.source-wrap {
@@ -2599,14 +2607,6 @@
 	.inline-edit-trigger:hover .hover-pencil,
 	.inline-edit-trigger:focus-visible .hover-pencil {
 		opacity: 0.78;
-	}
-
-	.inline-editing {
-		outline: none;
-		border-bottom: 1.5px dashed var(--ui-border, #230b47);
-		padding-bottom: 1px;
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
 	}
 
 	.source-wrap {

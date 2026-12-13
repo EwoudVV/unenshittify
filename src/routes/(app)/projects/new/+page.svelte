@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { deserialize, enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
+	import EmojiInlineInput from '#lib/components/EmojiInlineInput.svelte';
+	import EmojiText from '#lib/components/EmojiText.svelte';
 	import { formatDuration } from '#lib/time.ts';
 	import Alert from '#ui/Alert.svelte';
 	import Badge from '#ui/Badge.svelte';
@@ -49,7 +51,6 @@
 	// In-place editing
 	type EditableField = 'name' | 'description' | 'replacesWhat' | 'whatGotWorse';
 	let editingField = $state<EditableField | null>(null);
-	let fieldEditEl = $state<HTMLElement | undefined>(undefined);
 
 	// Flyouts
 	let demoOverlayOpen = $state(false);
@@ -151,43 +152,18 @@
 		return data.hackatimeOptions.filter((p) => p.name.toLowerCase().includes(q));
 	});
 
-	function focusAtEnd(el: HTMLElement) {
-		el.focus();
-		const sel = window.getSelection();
-		if (!sel) return;
-		const range = document.createRange();
-		range.selectNodeContents(el);
-		range.collapse(false);
-		sel.removeAllRanges();
-		sel.addRange(range);
-	}
-
-	async function startEdit(field: EditableField) {
+	function startEdit(field: EditableField) {
 		editingField = field;
-		await tick();
-		if (fieldEditEl) focusAtEnd(fieldEditEl);
 	}
 
-	function commitEdit(field: EditableField) {
+	function commitEdit(field: EditableField, rawValue: string) {
 		if (editingField !== field) return;
-		const val = (fieldEditEl?.innerText ?? '').replace(/\r/g, '').trim();
+		const val = rawValue.replace(/\r/g, '').trim();
 		if (field === 'name') name = val;
 		else if (field === 'description') description = val;
 		else if (field === 'replacesWhat') replacesWhat = val;
 		else whatGotWorse = val;
 		editingField = null;
-	}
-
-	function handleInlineKeydown(e: KeyboardEvent, field: EditableField, multiline: boolean) {
-		if (e.key === 'Escape') {
-			e.preventDefault();
-			editingField = null;
-			return;
-		}
-		if (e.key === 'Enter' && (!multiline || e.metaKey || e.ctrlKey)) {
-			e.preventDefault();
-			commitEdit(field);
-		}
 	}
 
 	function handleHackatimeClick(e: MouseEvent, optName: string) {
@@ -264,13 +240,18 @@
 		}}
 	/>
 
-	<button
-		type="button"
-		class="top-cover"
-		class:is-uploading={uploadingCover}
-		onclick={() => coverInputEl?.click()}
-		aria-label="upload cover image"
-	>
+	<div class="top-cover-wrap">
+		<a href="/projects" class="cover-back-btn">
+			<Icon name="arrow-left" size={14} />
+			<span>back to projects</span>
+		</a>
+		<button
+			type="button"
+			class="top-cover"
+			class:is-uploading={uploadingCover}
+			onclick={() => coverInputEl?.click()}
+			aria-label="upload cover image"
+		>
 		<div class="cover-visual">
 			{#if coverImageUrl}
 				<img src={coverImageUrl} alt="cover preview" />
@@ -302,7 +283,8 @@
 				seed={77}
 			/>
 		</div>
-	</button>
+		</button>
+	</div>
 
 	<div class="part header-part">
 		{#if coverError}
@@ -315,25 +297,23 @@
 		<div class="title-row">
 			<div class="title-editable-wrap">
 				{#if editingField === 'name'}
-					<h1
-						bind:this={fieldEditEl}
+					<EmojiInlineInput
+						tag="h1"
 						class="inline-editing"
-						contenteditable="plaintext-only"
-						onblur={() => commitEdit('name')}
-						onkeydown={(e) => handleInlineKeydown(e, 'name', false)}
-					>
-						{name}
-					</h1>
+						value={name}
+						oncommit={(val) => commitEdit('name', val)}
+						oncancel={() => (editingField = null)}
+					/>
 				{:else}
 					<h1 class="editable-target">
 						<button
 							type="button"
 							class="inline-edit-trigger"
 							class:is-empty={!name}
-							onclick={() => void startEdit('name')}
+							onclick={() => startEdit('name')}
 						>
 							{#if name}
-								<span>{name}</span>
+								<span><EmojiText text={name} /></span>
 							{:else}
 								<span class="skel-inline skel-title">project name...</span>
 							{/if}
@@ -571,25 +551,23 @@
 		</div>
 
 		{#if editingField === 'description'}
-			<p
-				bind:this={fieldEditEl}
+			<EmojiInlineInput
 				class="project-desc inline-editing"
-				contenteditable="plaintext-only"
-				onblur={() => commitEdit('description')}
-				onkeydown={(e) => handleInlineKeydown(e, 'description', true)}
-			>
-				{description}
-			</p>
+				value={description}
+				multiline
+				oncommit={(val) => commitEdit('description', val)}
+				oncancel={() => (editingField = null)}
+			/>
 		{:else}
 			<p class="project-desc editable-target">
 				<button
 					type="button"
 					class="inline-edit-trigger"
 					class:is-empty={!description}
-					onclick={() => void startEdit('description')}
+					onclick={() => startEdit('description')}
 				>
 					{#if description}
-						<span>{description}</span>
+						<span><EmojiText text={description} /></span>
 					{:else}
 						<span class="skel-line-group">
 							<span class="skel-bar" style:width="260px"></span>
@@ -611,25 +589,22 @@
 						<span>replaces</span>
 					</span>
 					{#if editingField === 'replacesWhat'}
-						<p
-							bind:this={fieldEditEl}
+						<EmojiInlineInput
 							class="replaces-v inline-editing"
-							contenteditable="plaintext-only"
-							onblur={() => commitEdit('replacesWhat')}
-							onkeydown={(e) => handleInlineKeydown(e, 'replacesWhat', false)}
-						>
-							{replacesWhat}
-						</p>
+							value={replacesWhat}
+							oncommit={(val) => commitEdit('replacesWhat', val)}
+							oncancel={() => (editingField = null)}
+						/>
 					{:else}
 						<p class="replaces-v editable-target">
 							<button
 								type="button"
 								class="inline-edit-trigger"
 								class:is-empty={!replacesWhat}
-								onclick={() => void startEdit('replacesWhat')}
+								onclick={() => startEdit('replacesWhat')}
 							>
 								{#if replacesWhat}
-									<span>{replacesWhat}</span>
+									<span><EmojiText text={replacesWhat} /></span>
 								{:else}
 									<span class="skel-bar" style:width="170px"></span>
 								{/if}
@@ -706,25 +681,23 @@
 					</div>
 
 					{#if editingField === 'whatGotWorse'}
-						<p
-							bind:this={fieldEditEl}
+						<EmojiInlineInput
 							class="replaces-v is-body inline-editing"
-							contenteditable="plaintext-only"
-							onblur={() => commitEdit('whatGotWorse')}
-							onkeydown={(e) => handleInlineKeydown(e, 'whatGotWorse', true)}
-						>
-							{whatGotWorse}
-						</p>
+							value={whatGotWorse}
+							multiline
+							oncommit={(val) => commitEdit('whatGotWorse', val)}
+							oncancel={() => (editingField = null)}
+						/>
 					{:else}
 						<p class="replaces-v is-body editable-target">
 							<button
 								type="button"
 								class="inline-edit-trigger"
 								class:is-empty={!whatGotWorse}
-								onclick={() => void startEdit('whatGotWorse')}
+								onclick={() => startEdit('whatGotWorse')}
 							>
 								{#if whatGotWorse}
-									<span>{whatGotWorse}</span>
+									<span><EmojiText text={whatGotWorse} /></span>
 								{:else}
 									<span class="skel-bar" style:width="210px"></span>
 								{/if}
@@ -856,6 +829,39 @@
 		overflow: hidden;
 		clip: rect(0, 0, 0, 0);
 		border: 0;
+	}
+
+	.top-cover-wrap {
+		position: relative;
+		width: 100%;
+	}
+
+	.cover-back-btn {
+		position: absolute;
+		top: 24px;
+		left: 20px;
+		z-index: 6;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 6px 11px;
+		border: var(--ui-border-width, 2px) solid var(--ui-border, #230b47);
+		border-radius: var(--ui-radius-sm, 7px);
+		background: rgba(255, 245, 237, 0.92);
+		color: var(--ui-ink, #2b0f54);
+		font-family: var(--ui-font-heading);
+		font-size: 0.85rem;
+		line-height: 1.2;
+		text-decoration: none;
+		box-shadow: 0 2px 8px rgba(35, 11, 71, 0.14);
+		transition:
+			background-color 0.14s ease,
+			transform 0.14s ease;
+	}
+
+	.cover-back-btn:hover {
+		background: var(--ui-surface, #ffffff);
+		transform: translateY(-1px);
 	}
 
 	.top-cover {
@@ -1028,14 +1034,6 @@
 	.inline-edit-trigger:hover .hover-pencil,
 	.inline-edit-trigger:focus-visible .hover-pencil {
 		opacity: 0.78;
-	}
-
-	.inline-editing {
-		outline: none;
-		border-bottom: 1.5px dashed var(--ui-border, #230b47);
-		padding-bottom: 1px;
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
 	}
 
 	.title-actions {
