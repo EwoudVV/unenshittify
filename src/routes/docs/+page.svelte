@@ -314,7 +314,6 @@
 					<div class="topbar">
 						<nav class="topnav" aria-label="site navigation">
 							<a href="/#in">rsvp</a>
-							<a class="nav-pill" href="/account">log in</a>
 						</nav>
 					</div>
 				{/if}
@@ -499,13 +498,6 @@
 		text-decoration: none;
 	}
 
-	.topnav .nav-pill {
-		padding: 4px 10px;
-		border: 2px solid var(--ui-border, var(--color-ink));
-		border-radius: 7px;
-		background: var(--ui-surface, #ffffff);
-		color: var(--ui-ink, var(--color-ink));
-	}
 
 	.docs-head {
 		position: relative;

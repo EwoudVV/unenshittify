@@ -103,7 +103,6 @@
 				id={panelId}
 				role="region"
 				aria-labelledby={triggerId}
-				hidden={!open}
 				inert={!open}
 				class="ui-acc-collapse"
 				class:is-open={open}
@@ -204,7 +203,28 @@
 	}
 
 	.ui-acc-body {
+		min-height: 0;
 		overflow: hidden;
+		opacity: 0;
+		transition: opacity 0.18s ease;
+	}
+
+	.ui-acc-collapse.is-open .ui-acc-body {
+		opacity: 1;
+	}
+
+	:global([data-ui-motion='reduced']) .ui-acc-chev,
+	:global([data-ui-motion='reduced']) .ui-acc-collapse,
+	:global([data-ui-motion='reduced']) .ui-acc-body {
+		transition: none;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.ui-acc-chev,
+		.ui-acc-collapse,
+		.ui-acc-body {
+			transition: none;
+		}
 	}
 
 	.ui-acc-body p {
