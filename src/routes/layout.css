@@ -68,18 +68,4 @@
 		background: var(--color-blush);
 		color: var(--color-ink);
 	}
-
-	:root[data-ui-mode='dark'] ::selection {
-		background: #7655f2;
-		color: #fff5ed;
-	}
-
-	:root[data-ui-mode='dark'] a:hover {
-		background: rgba(135, 104, 247, 0.32);
-		color: #fff5ed;
-	}
-
-	:root[data-ui-mode='dark'] :focus-visible {
-		outline-color: #c2b2ff;
-	}
 }
