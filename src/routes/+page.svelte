@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import { version } from '../../package.json';
 	import RsvpForm from '#lib/components/RsvpForm.svelte';
+	import SiteFooter from '#lib/components/SiteFooter.svelte';
 	import Wobble from '#lib/components/Wobble.svelte';
 	import Accordion, { type AccordionItem } from '#ui/Accordion.svelte';
 	import Badge from '#ui/Badge.svelte';
@@ -314,22 +315,15 @@
 	</section>
 </main>
 
-<footer>
-	<p><a href="/docs">read the docs</a></p>
-	<p>mascot by httperry. fonts: pirkkala by otto ojala, pixellari by zacchary dempsey-plante.</p>
-	<p>
-		event photos from outernet by hack club,
-		<a href="https://creativecommons.org/licenses/by/4.0/">cc by 4.0</a>.
-	</p>
-	<p>no trackers, no popups, and no cookies unless you log in.</p>
-	<p class="version">v{version}</p>
-</footer>
+<SiteFooter docsLink showPhotoCredit {version} />
 
 <style>
 	.sheet {
 		position: relative;
 		isolation: isolate;
-		--fill: var(--color-paper);
+		--fill: var(--ui-bg, var(--color-paper));
+		--wobble-stroke: var(--ui-border, var(--color-ink));
+		color: var(--ui-ink, var(--color-ink));
 		--line: 4px;
 		--pad: 22px;
 		width: min(740px, 100% - 24px);
@@ -376,9 +370,10 @@
 
 	.topnav .nav-pill {
 		padding: 4px 10px;
-		border: 2px solid var(--color-ink);
+		border: 2px solid var(--ui-border, var(--color-ink));
 		border-radius: 7px;
 		background: var(--ui-surface, #ffffff);
+		color: var(--ui-ink, var(--color-ink));
 	}
 
 	.hero {
@@ -409,7 +404,7 @@
 
 	.kicker {
 		margin: 6px 0 0;
-		color: var(--color-eyes);
+		color: var(--ui-muted, var(--color-eyes));
 	}
 
 	.lede {
@@ -417,7 +412,7 @@
 		margin-bottom: 12px;
 		font-size: clamp(0.95rem, 3.7vw, 1.85rem);
 		line-height: 1.3;
-		color: var(--color-ink);
+		color: var(--ui-ink, var(--color-ink));
 	}
 
 	.lede-line {
@@ -426,8 +421,12 @@
 	}
 
 	.hl {
-		background: linear-gradient(transparent 12%, var(--color-blush) 12% 94%, transparent 94%);
-		color: inherit;
+		background: linear-gradient(
+			transparent 12%,
+			var(--ui-accent, var(--color-blush)) 12% 94%,
+			transparent 94%
+		);
+		color: var(--ui-accent-ink, inherit);
 		border-radius: 3px 6px 4px 5px;
 		padding: 0 5px;
 		margin: 0 -2px;
@@ -439,7 +438,7 @@
 		margin-bottom: 26px;
 		font-size: 1rem;
 		line-height: 1.5;
-		color: var(--color-eyes);
+		color: var(--ui-muted, var(--color-eyes));
 	}
 
 	.sec {
@@ -470,9 +469,15 @@
 		height: 10px;
 		border: 0;
 		margin: 0 6px;
-		background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='10'><g fill='%23f1e6dc'><rect x='8' y='1' width='26' height='8' rx='4'/><rect x='48' y='0' width='24' height='9' rx='4.5'/><rect x='86' y='1.5' width='27' height='7.5' rx='3.75'/></g></svg>")
-			center / 120px 10px;
-		background-repeat: round no-repeat;
+		background-color: #f1e6dc;
+		-webkit-mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='10'><g fill='%23000'><rect x='8' y='1' width='26' height='8' rx='4'/><rect x='48' y='0' width='24' height='9' rx='4.5'/><rect x='86' y='1.5' width='27' height='7.5' rx='3.75'/></g></svg>")
+			center / 120px 10px round no-repeat;
+		mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='10'><g fill='%23000'><rect x='8' y='1' width='26' height='8' rx='4'/><rect x='48' y='0' width='24' height='9' rx='4.5'/><rect x='86' y='1.5' width='27' height='7.5' rx='3.75'/></g></svg>")
+			center / 120px 10px round no-repeat;
+	}
+
+	:global([data-ui-mode='dark']) .perf {
+		background-color: var(--ui-border-soft, #33312e);
 	}
 
 	/* made worse on purpose */
@@ -515,7 +520,7 @@
 		position: relative;
 		text-decoration: none;
 		white-space: nowrap;
-		color: var(--color-eyes);
+		color: var(--ui-muted, var(--color-eyes));
 	}
 
 	.strike {
@@ -545,7 +550,7 @@
 	.strike path,
 	.arrow path {
 		fill: none;
-		stroke: var(--color-ink);
+		stroke: var(--ui-ink, var(--color-ink));
 		stroke-width: 2px;
 		stroke-linecap: round;
 		stroke-linejoin: round;
@@ -596,30 +601,6 @@
 
 	.in-copy {
 		margin-bottom: 18px;
-	}
-
-	footer {
-		padding: 40px 16px 64px;
-		text-align: center;
-	}
-
-	footer p {
-		display: inline;
-		background: var(--color-blush);
-		box-decoration-break: clone;
-		-webkit-box-decoration-break: clone;
-		padding: 2px 6px;
-		line-height: 2;
-	}
-
-	footer p + p::before {
-		content: '\A';
-		white-space: pre;
-	}
-
-	footer .version {
-		opacity: 0.7;
-		font-size: 0.8rem;
 	}
 
 	@media (min-width: 680px) {

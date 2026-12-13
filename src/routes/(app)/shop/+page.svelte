@@ -330,6 +330,17 @@
 			aria-label="request a hardware grant"
 			transition:scale={{ start: 0.96, duration: 200, easing: cubicOut }}
 		>
+			<canvas
+				class="grant-paper-bg"
+				use:paperTexture={{
+					seed: 707,
+					tileWidth: 420,
+					tileHeight: 525,
+					centered: true
+				}}
+				aria-hidden="true"
+			></canvas>
+
 			<div class="grant-left-pane">
 				<div class="grant-left-inner">
 					<div class="grant-visual-card">
@@ -380,9 +391,9 @@
 						side="right"
 						bgColor="transparent"
 						color="var(--ui-surface, #fff8f0)"
-						midColor="#59296b"
-						cellSize={6}
-						rows={16}
+						midColor="var(--grant-seam-mid, #532985)"
+						cellSize={4}
+						rows={24}
 						layers={5}
 						seed={91}
 					/>
@@ -390,17 +401,6 @@
 			</div>
 
 			<div class="grant-right-pane">
-				<canvas
-					class="grant-paper-bg"
-					use:paperTexture={{
-						seed: 707,
-						tileWidth: 420,
-						tileHeight: 525,
-						centered: true
-					}}
-					aria-hidden="true"
-				></canvas>
-
 				<div class="grant-right-content">
 					<div class="grant-modal-head">
 						<h2>request a hardware grant</h2>
@@ -685,15 +685,27 @@
 		position: relative;
 		z-index: 1;
 		display: grid;
-		grid-template-columns: minmax(340px, 1.05fr) minmax(0, 1.15fr);
-		width: min(940px, 95vw);
+		grid-template-columns: minmax(360px, 1.08fr) minmax(0, 1.12fr);
+		width: min(960px, 95vw);
 		min-height: 520px;
 		max-height: 90vh;
 		overflow: hidden;
+		--grant-seam-mid: #532985;
 		border: var(--ui-border-width, 2px) solid var(--ui-border, #230b47);
 		border-radius: 16px;
 		background: var(--ui-surface, #fff8f0);
 		box-shadow: 0 22px 60px rgba(24, 6, 48, 0.38);
+	}
+
+	:global([data-ui-mode='dark']) .grant-split-modal {
+		--grant-seam-mid: #221738;
+	}
+
+	:global([data-ui-mode='dark']) .grant-left-pane {
+		background:
+			radial-gradient(circle at 25% 20%, rgba(255, 191, 234, 0.12), transparent 58%),
+			radial-gradient(circle at 75% 82%, rgba(124, 77, 178, 0.16), transparent 55%),
+			linear-gradient(to right, #180832 0%, #1e0a3c 55%, #291352 84%, #291352 100%);
 	}
 
 	.grant-left-pane {
@@ -701,7 +713,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		padding: 36px 84px 36px 36px;
+		padding: 36px 116px 36px 36px;
 		background:
 			radial-gradient(circle at 25% 20%, rgba(255, 191, 234, 0.16), transparent 60%),
 			radial-gradient(circle at 75% 82%, rgba(124, 77, 178, 0.24), transparent 55%),
@@ -711,7 +723,7 @@
 
 	.grant-left-inner {
 		position: relative;
-		z-index: 1;
+		z-index: 3;
 		width: 100%;
 		max-width: 340px;
 		display: grid;
@@ -859,7 +871,7 @@
 		top: 0;
 		bottom: 0;
 		right: -2px;
-		z-index: 2;
+		z-index: 1;
 		display: flex;
 		align-items: stretch;
 		pointer-events: none;
@@ -874,22 +886,39 @@
 	.grant-right-pane {
 		position: relative;
 		overflow-y: auto;
-		background: var(--ui-surface, #fff8f0);
+		background: transparent;
 	}
 
 	.grant-paper-bg {
 		position: absolute;
 		inset: 0;
+		z-index: 2;
 		width: 100%;
 		height: 100%;
 		display: block;
 		pointer-events: none;
 		opacity: 0.85;
+		-webkit-mask-image: linear-gradient(
+			to right,
+			transparent 0%,
+			transparent 38%,
+			rgba(0, 0, 0, 0.35) 44%,
+			#000 50%,
+			#000 100%
+		);
+		mask-image: linear-gradient(
+			to right,
+			transparent 0%,
+			transparent 38%,
+			rgba(0, 0, 0, 0.35) 44%,
+			#000 50%,
+			#000 100%
+		);
 	}
 
 	.grant-right-content {
 		position: relative;
-		z-index: 1;
+		z-index: 3;
 		padding: 32px 34px;
 		display: grid;
 		gap: 18px;

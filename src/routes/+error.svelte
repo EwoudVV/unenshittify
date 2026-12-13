@@ -30,7 +30,9 @@
 	.sheet {
 		position: relative;
 		isolation: isolate;
-		--fill: var(--color-paper);
+		--fill: var(--ui-bg, var(--color-paper));
+		--wobble-stroke: var(--ui-border, var(--color-ink));
+		color: var(--ui-ink, var(--color-ink));
 		--line: 4px;
 		--pad: 20px;
 		width: min(640px, 100% - 32px);

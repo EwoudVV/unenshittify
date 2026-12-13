@@ -3,7 +3,7 @@
 	import { onMount } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { fade } from 'svelte/transition';
-	import { version } from '../../../package.json';
+	import SiteFooter from '#lib/components/SiteFooter.svelte';
 	import Wobble from '#lib/components/Wobble.svelte';
 	import Badge from '#ui/Badge.svelte';
 	import Button from '#ui/Button.svelte';
@@ -310,15 +310,14 @@
 				class="sheet-body-inner"
 				in:fade={{ duration: motionMs(200), delay: motionMs(40), easing: cubicOut }}
 			>
-				<div class="topbar">
-					<nav class="topnav" aria-label="site navigation">
-						{#if data.signedIn}
-							<a href="/projects">projects</a>
-						{/if}
-						<a href="/#in">rsvp</a>
-						<a class="nav-pill" href="/account">{data.signedIn ? 'account' : 'log in'}</a>
-					</nav>
-				</div>
+				{#if !data.signedIn}
+					<div class="topbar">
+						<nav class="topnav" aria-label="site navigation">
+							<a href="/#in">rsvp</a>
+							<a class="nav-pill" href="/account">log in</a>
+						</nav>
+					</div>
+				{/if}
 
 		<header class="docs-head">
 			<div class="head-copy">
@@ -454,18 +453,15 @@
 </main>
 </div>
 
-<footer>
-	<p><a href="/">back to home</a></p>
-	<p>mascot by httperry. fonts: pirkkala by otto ojala, pixellari by zacchary dempsey-plante.</p>
-	<p>no trackers, no popups, and no cookies unless you log in.</p>
-	<p class="version">v{version}</p>
-</footer>
+<SiteFooter showMascot homeLink={!data.signedIn} />
 
 <style>
 	.sheet {
 		position: relative;
 		isolation: isolate;
-		--fill: var(--color-paper);
+		--fill: var(--ui-bg, var(--color-paper));
+		--wobble-stroke: var(--ui-border, var(--color-ink));
+		color: var(--ui-ink, var(--color-ink));
 		--line: 4px;
 		--pad: 20px;
 		width: min(980px, 100% - 24px);
@@ -505,9 +501,10 @@
 
 	.topnav .nav-pill {
 		padding: 4px 10px;
-		border: 2px solid var(--color-ink);
+		border: 2px solid var(--ui-border, var(--color-ink));
 		border-radius: 7px;
 		background: var(--ui-surface, #ffffff);
+		color: var(--ui-ink, var(--color-ink));
 	}
 
 	.docs-head {
@@ -537,7 +534,7 @@
 	}
 
 	.intro {
-		color: var(--color-eyes);
+		color: var(--ui-muted, var(--color-eyes));
 		font-size: 1.08rem;
 	}
 
@@ -552,9 +549,15 @@
 		height: 10px;
 		border: 0;
 		margin: 0 6px;
-		background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='10'><g fill='%23f1e6dc'><rect x='8' y='1' width='26' height='8' rx='4'/><rect x='48' y='0' width='24' height='9' rx='4.5'/><rect x='86' y='1.5' width='27' height='7.5' rx='3.75'/></g></svg>")
-			center / 120px 10px;
-		background-repeat: round no-repeat;
+		background-color: #f1e6dc;
+		-webkit-mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='10'><g fill='%23000'><rect x='8' y='1' width='26' height='8' rx='4'/><rect x='48' y='0' width='24' height='9' rx='4.5'/><rect x='86' y='1.5' width='27' height='7.5' rx='3.75'/></g></svg>")
+			center / 120px 10px round no-repeat;
+		mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='10'><g fill='%23000'><rect x='8' y='1' width='26' height='8' rx='4'/><rect x='48' y='0' width='24' height='9' rx='4.5'/><rect x='86' y='1.5' width='27' height='7.5' rx='3.75'/></g></svg>")
+			center / 120px 10px round no-repeat;
+	}
+
+	:global([data-ui-mode='dark']) .perf {
+		background-color: var(--ui-border-soft, #33312e);
 	}
 
 	.docs-body {
@@ -571,13 +574,13 @@
 	.sidebar-label {
 		font-family: var(--font-heading);
 		font-size: 0.92rem;
-		color: var(--color-eyes);
+		color: var(--ui-muted, var(--color-eyes));
 		padding-left: 2px;
 	}
 
 	.sidebar-help {
 		font-size: 0.88rem;
-		color: var(--color-eyes);
+		color: var(--ui-muted, var(--color-eyes));
 		padding: 2px 4px 0;
 	}
 
@@ -659,7 +662,9 @@
 	.num {
 		position: relative;
 		isolation: isolate;
-		--fill: var(--color-blush);
+		--fill: var(--ui-accent, var(--color-blush));
+		--wobble-stroke: var(--ui-border, var(--color-ink));
+		color: var(--ui-accent-ink, var(--color-ink));
 		--line: 3px;
 		flex: none;
 		display: grid;
@@ -732,13 +737,14 @@
 
 	.prose :global(li::marker) {
 		font-family: var(--font-heading);
-		color: var(--color-eyes);
+		color: var(--ui-muted, var(--color-eyes));
 	}
 
 	/* pixel fonts have no bold, so key phrases get a pink highlighter */
 	.prose :global(strong) {
 		font-weight: normal;
-		background: linear-gradient(transparent 12%, var(--color-blush) 12% 94%, transparent 94%);
+		background: linear-gradient(transparent 12%, var(--ui-accent, var(--color-blush)) 12% 94%, transparent 94%);
+		color: var(--ui-accent-ink, var(--color-ink));
 		border-radius: 3px 6px 4px 5px;
 		padding: 0 3px;
 		margin: 0 -1px;
@@ -756,7 +762,7 @@
 
 	.prose :global(code) {
 		font-family: inherit;
-		background: var(--color-perf);
+		background: var(--ui-surface-muted, var(--color-perf));
 		border-radius: 4px;
 		padding: 0 4px;
 	}
@@ -770,7 +776,7 @@
 
 	.prose :global(th),
 	.prose :global(td) {
-		border: 2px solid var(--color-ink);
+		border: 2px solid var(--ui-border, var(--color-ink));
 		padding: 6px 12px;
 		text-align: left;
 		vertical-align: top;
@@ -779,7 +785,7 @@
 	.prose :global(th) {
 		font-family: var(--font-heading);
 		font-weight: normal;
-		background: var(--color-perf);
+		background: var(--ui-surface-muted, var(--color-perf));
 	}
 
 	.inner-perf {
@@ -802,30 +808,6 @@
 		:global(html) {
 			scroll-behavior: smooth;
 		}
-	}
-
-	footer {
-		padding: 40px 16px 64px;
-		text-align: center;
-	}
-
-	footer p {
-		display: inline;
-		background: var(--color-blush);
-		box-decoration-break: clone;
-		-webkit-box-decoration-break: clone;
-		padding: 2px 6px;
-		line-height: 2;
-	}
-
-	footer p + p::before {
-		content: '\A';
-		white-space: pre;
-	}
-
-	footer .version {
-		opacity: 0.7;
-		font-size: 0.8rem;
 	}
 
 	@media (min-width: 640px) {

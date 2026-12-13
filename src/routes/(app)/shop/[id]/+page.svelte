@@ -532,7 +532,7 @@
 		padding: 6px 11px;
 		border: var(--ui-border-width, 2px) solid var(--ui-border, #230b47);
 		border-radius: var(--ui-radius-sm, 7px);
-		background: rgba(255, 245, 237, 0.92);
+		background: color-mix(in srgb, var(--ui-bg, #fff5ed) 92%, transparent);
 		color: var(--ui-ink, #2b0f54);
 		font-family: var(--ui-font-heading);
 		font-size: 0.85rem;

@@ -1,11 +1,29 @@
 <script lang="ts">
 	import './layout.css';
+	import { onMount } from 'svelte';
+	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
+	import { applyA11yPrefs, loadA11yPrefs } from '#lib/accessibility.ts';
 	import WorkspaceSidebar from '#lib/components/WorkspaceSidebar.svelte';
 	import type { WorkspaceShellData } from '#lib/server/workspaceShell.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+
+	onMount(() => {
+		applyA11yPrefs(loadA11yPrefs());
+		const mq = window.matchMedia('(prefers-color-scheme: dark)');
+		const onSystemThemeChange = () => {
+			const prefs = loadA11yPrefs();
+			if (prefs.theme === 'system') applyA11yPrefs(prefs);
+		};
+		mq.addEventListener('change', onSystemThemeChange);
+		return () => mq.removeEventListener('change', onSystemThemeChange);
+	});
+
+	afterNavigate(() => {
+		applyA11yPrefs(loadA11yPrefs());
+	});
 
 	const workspaceShell = $derived.by<WorkspaceShellData | null>(() => {
 		const path = page.url.pathname;

@@ -25,7 +25,13 @@
 		if (path === '/projects' || path.startsWith('/projects/')) return 'projects';
 		if (path === '/shop' || path.startsWith('/shop/')) return 'shop';
 		if (path === '/docs' || path.startsWith('/docs/')) return 'docs';
-		if (path === '/account' || path.startsWith('/account/')) return 'account';
+		if (
+			path === '/settings' ||
+			path.startsWith('/settings/') ||
+			path === '/account' ||
+			path.startsWith('/account/')
+		)
+			return 'account';
 		if (path === '/review' || path.startsWith('/review/')) return 'review';
 		if (path === '/fulfillment/items' || path.startsWith('/fulfillment/items/'))
 			return 'fulfillment-items';
@@ -333,7 +339,7 @@
 
 	function navigateByCompactId(nextId: string) {
 		if (nextId === 'account') {
-			if (activeId !== 'account') void goto('/account');
+			if (activeId !== 'account') void goto('/settings');
 			return;
 		}
 		for (const g of sidebarSections) {
@@ -449,7 +455,7 @@
 
 	<!-- Bottom-left circular PFP account/settings button with hover slide-out Slack username -->
 	<a
-		href="/account"
+		href="/settings"
 		class="pfp-corner ui-theme"
 		class:is-active={activeId === 'account'}
 		aria-label="{data.userName ?? 'account'} — account and settings"
@@ -594,8 +600,8 @@
 			font-weight: 700;
 			text-transform: uppercase;
 			letter-spacing: 0.08em;
-			color: var(--color-eyes);
-			background: var(--color-perf);
+			color: var(--ui-muted, var(--color-eyes));
+			background: var(--ui-surface-muted, var(--color-perf));
 			padding: 2px 7px;
 			border-radius: 5px;
 		}
@@ -615,8 +621,8 @@
 			right: 0;
 			z-index: 0;
 			box-sizing: border-box;
-			background: var(--color-blush);
-			border: 2px solid var(--color-ink);
+			background: var(--ui-accent, var(--color-blush));
+			border: 2px solid var(--ui-border, var(--color-ink));
 			border-radius: 8px;
 			pointer-events: none;
 			transition:
@@ -640,7 +646,7 @@
 			border: 2px solid transparent;
 			font-family: var(--font-heading);
 			font-size: 0.92rem;
-			color: var(--color-ink);
+			color: var(--ui-ink, var(--color-ink));
 			text-decoration: none;
 			touch-action: none;
 			user-select: none;
@@ -656,13 +662,13 @@
 
 		@media (hover: hover) {
 			.sidebar-section-nav:not(.is-dragging) .sidebar-section-item:hover:not(.is-active) {
-				background: var(--color-perf);
+				background: var(--ui-surface-muted, var(--color-perf));
 			}
 		}
 
 		.sidebar-section-nav:not(.has-pill) .sidebar-section-item.is-active {
-			background: var(--color-blush);
-			border-color: var(--color-ink);
+			background: var(--ui-accent, var(--color-blush));
+			border-color: var(--ui-border, var(--color-ink));
 		}
 
 		.sidebar-section-label {
@@ -680,8 +686,9 @@
 			font-size: 0.7rem;
 			padding: 0 5px;
 			border-radius: 9999px;
-			border: 1.5px solid var(--color-ink);
+			border: 1.5px solid var(--ui-border, var(--color-ink));
 			background: var(--ui-surface, #ffffff);
+			color: var(--ui-ink, var(--color-ink));
 			opacity: 0;
 			transition: opacity 0.16s ease;
 		}
@@ -719,8 +726,8 @@
 			width: 7px;
 			height: 7px;
 			border-radius: 9999px;
-			background: var(--color-blush);
-			border: 1.5px solid var(--color-ink);
+			background: var(--ui-accent, var(--color-blush));
+			border: 1.5px solid var(--ui-border, var(--color-ink));
 			transition: opacity 0.12s ease;
 		}
 
@@ -745,7 +752,7 @@
 			display: inline-flex;
 			align-items: center;
 			text-decoration: none;
-			color: var(--color-ink);
+			color: var(--ui-ink, var(--color-ink));
 			border-radius: 9999px;
 		}
 
@@ -779,7 +786,7 @@
 			margin-left: -26px;
 			padding: 0 14px 0 34px;
 			background: var(--ui-surface, #ffffff);
-			border: 2px solid var(--color-ink);
+			border: 2px solid var(--ui-border, var(--color-ink));
 			border-radius: 0 9999px 9999px 0;
 			box-shadow: 0 4px 10px color-mix(in srgb, var(--color-ink) 14%, transparent);
 			max-width: 0;
@@ -804,6 +811,6 @@
 		.pfp-username {
 			font-family: var(--font-heading);
 			font-size: 0.9rem;
-			color: var(--color-ink);
+			color: var(--ui-ink, var(--color-ink));
 		}
 </style>

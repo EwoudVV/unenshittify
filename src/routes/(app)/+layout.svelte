@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { cubicOut } from 'svelte/easing';
 	import { fade } from 'svelte/transition';
+	import SiteFooter from '#lib/components/SiteFooter.svelte';
 	import Wobble from '#lib/components/Wobble.svelte';
 	import { animateElementHeight, motionMs, rollNavState } from '#ui/motion.svelte.ts';
 	import '#ui/tokens.css';
@@ -83,7 +84,7 @@
 
 	const showWorkspaceNav = $derived(data.signedIn);
 	const isProjectDetail = $derived(
-		/^\/(?:projects\/(?:\d+|new)|shop\/(?:\d+|orders\/\d+))\/?$/.test(page.url.pathname)
+		/^\/(?:projects\/(?:\d+|new)|shop\/(?:\d+|orders\/\d+)|settings)\/?$/.test(page.url.pathname)
 	);
 </script>
 
@@ -119,11 +120,7 @@
 		</main>
 	</div>
 
-	<footer>
-		<img class="mascot" src="/mascot.svg" width="300" height="300" alt="" />
-		<p>mascot by httperry. fonts: pirkkala by otto ojala, pixellari by zacchary dempsey-plante.</p>
-		<p>no trackers, no popups, and no cookies unless you log in.</p>
-	</footer>
+	<SiteFooter showMascot />
 </div>
 
 <style>
@@ -144,7 +141,9 @@
 		position: relative;
 		z-index: 2;
 		isolation: isolate;
-		--fill: var(--color-paper);
+		--fill: var(--ui-bg, var(--color-paper));
+		--wobble-stroke: var(--ui-border, var(--color-ink));
+		color: var(--ui-ink, var(--color-ink));
 		--line: 4px;
 		--pad: 20px;
 		width: 100%;
@@ -153,14 +152,6 @@
 
 	.sheet.no-top-pad {
 		padding-top: 0;
-	}
-
-	.mascot {
-		display: block;
-		width: 68px;
-		height: auto;
-		margin: 0 auto 14px;
-		rotate: 6deg;
 	}
 
 	.app-stage.has-sidebar-gutter {
@@ -228,38 +219,21 @@
 		height: 10px;
 		border: 0;
 		margin: 0 6px;
-		background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='10'><g fill='%23f1e6dc'><rect x='8' y='1' width='26' height='8' rx='4'/><rect x='48' y='0' width='24' height='9' rx='4.5'/><rect x='86' y='1.5' width='27' height='7.5' rx='3.75'/></g></svg>")
-			center / 120px 10px;
-		background-repeat: round no-repeat;
+		background-color: #f1e6dc;
+		-webkit-mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='10'><g fill='%23000'><rect x='8' y='1' width='26' height='8' rx='4'/><rect x='48' y='0' width='24' height='9' rx='4.5'/><rect x='86' y='1.5' width='27' height='7.5' rx='3.75'/></g></svg>")
+			center / 120px 10px round no-repeat;
+		mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='10'><g fill='%23000'><rect x='8' y='1' width='26' height='8' rx='4'/><rect x='48' y='0' width='24' height='9' rx='4.5'/><rect x='86' y='1.5' width='27' height='7.5' rx='3.75'/></g></svg>")
+			center / 120px 10px round no-repeat;
 	}
 
-	footer {
-		padding: 36px 16px 64px;
-		text-align: center;
-	}
-
-	footer p {
-		display: inline;
-		background: var(--color-blush);
-		box-decoration-break: clone;
-		-webkit-box-decoration-break: clone;
-		padding: 2px 6px;
-		line-height: 2;
-	}
-
-	footer p + p::before {
-		content: '\A';
-		white-space: pre;
+	:global([data-ui-mode='dark']) .sheet :global(hr.perf) {
+		background-color: var(--ui-border-soft, #33312e);
 	}
 
 	@media (min-width: 640px) {
 		.sheet {
 			--pad: 38px;
 			padding-bottom: 56px;
-		}
-
-		.mascot {
-			width: 84px;
 		}
 
 		.sheet :global(h1) {

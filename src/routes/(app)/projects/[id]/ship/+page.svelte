@@ -572,7 +572,9 @@
 	.num {
 		position: relative;
 		isolation: isolate;
-		--fill: var(--color-blush);
+		--fill: var(--ui-accent, var(--color-blush));
+		--wobble-stroke: var(--ui-border, var(--color-ink));
+		color: var(--ui-accent-ink, var(--color-ink));
 		--line: 3px;
 		display: inline-grid;
 		place-items: center;

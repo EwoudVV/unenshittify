@@ -41,7 +41,9 @@
 	.paper-button {
 		position: relative;
 		isolation: isolate;
-		--fill: var(--color-blush);
+		--fill: var(--ui-accent, var(--color-blush));
+		--wobble-stroke: var(--ui-border, var(--color-ink));
+		color: var(--ui-accent-ink, var(--color-ink));
 		display: inline-flex;
 		align-items: center;
 		height: 48px;
@@ -53,16 +55,17 @@
 	}
 
 	.quiet {
-		--fill: var(--color-paper);
+		--fill: var(--ui-bg, var(--color-paper));
+		color: var(--ui-ink, var(--color-ink));
 	}
 
 	.paper-button:hover {
-		--fill: color-mix(in srgb, var(--color-blush), var(--color-ink) 12%);
+		--fill: var(--ui-accent-hover, color-mix(in srgb, var(--color-blush), var(--color-ink) 12%));
 		background: none;
 	}
 
 	.quiet:hover {
-		--fill: var(--color-perf);
+		--fill: var(--ui-surface-muted, var(--color-perf));
 	}
 
 	.paper-button:active {
@@ -71,6 +74,7 @@
 
 	.paper-button:disabled {
 		cursor: progress;
-		--fill: var(--color-perf);
+		--fill: var(--ui-surface-muted, var(--color-perf));
+		color: var(--ui-muted, var(--color-eyes));
 	}
 </style>

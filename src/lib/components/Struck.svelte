@@ -37,7 +37,7 @@
 
 	path {
 		fill: none;
-		stroke: var(--color-ink);
+		stroke: var(--ui-ink, var(--color-ink));
 		stroke-width: 2px;
 		stroke-linecap: round;
 		stroke-linejoin: round;

@@ -102,7 +102,9 @@
 }
 
 .ui-theme[data-ui-font='dyslexic'],
-.ui-theme[data-ui-dyslexic='true'] {
+.ui-theme[data-ui-dyslexic='true'],
+:root[data-ui-font='dyslexic'] .ui-theme,
+:root[data-ui-dyslexic='true'] .ui-theme {
 	--ui-font-dyslexic: 'OpenDyslexic', ui-sans-serif, system-ui, -apple-system, sans-serif;
 	--ui-font-heading: var(--ui-font-dyslexic);
 	--ui-font-body: var(--ui-font-dyslexic);
@@ -117,12 +119,21 @@
 		'clig' 0;
 }
 
-.ui-theme[data-ui-font='dyslexic']:not([data-ui-mode='dark']),
-.ui-theme[data-ui-dyslexic='true']:not([data-ui-mode='dark']) {
+:is(
+		.ui-theme[data-ui-font='dyslexic'],
+		.ui-theme[data-ui-dyslexic='true'],
+		:root[data-ui-font='dyslexic'] .ui-theme,
+		:root[data-ui-dyslexic='true'] .ui-theme
+	):not([data-ui-mode='dark']) {
 	--ui-surface: #fff9f3;
 }
 
-:is(.ui-theme[data-ui-font='dyslexic'], .ui-theme[data-ui-dyslexic='true'])
+:is(
+		.ui-theme[data-ui-font='dyslexic'],
+		.ui-theme[data-ui-dyslexic='true'],
+		:root[data-ui-font='dyslexic'] .ui-theme,
+		:root[data-ui-dyslexic='true'] .ui-theme
+	)
 	:is(button, input, textarea, select, label, p, li, th, td, a) {
 	letter-spacing: inherit;
 	word-spacing: inherit;
@@ -130,7 +141,8 @@
 }
 
 /* Dark mode: charcoal surfaces + 3px lighter luminous rim, violet substituting pink */
-.ui-theme[data-ui-mode='dark'] {
+.ui-theme[data-ui-mode='dark'],
+:root[data-ui-mode='dark'] .ui-theme:not([data-ui-mode='light']) {
 	--ui-bg: #141414;
 	--ui-surface: #1c1c1c;
 	--ui-surface-muted: #262523;
@@ -162,7 +174,10 @@
 
 .ui-theme[data-ui-motion='reduced'] *,
 .ui-theme[data-ui-motion='reduced'] *::before,
-.ui-theme[data-ui-motion='reduced'] *::after {
+.ui-theme[data-ui-motion='reduced'] *::after,
+:root[data-ui-motion='reduced'] .ui-theme *,
+:root[data-ui-motion='reduced'] .ui-theme *::before,
+:root[data-ui-motion='reduced'] .ui-theme *::after {
 	animation-duration: 0.01ms !important;
 	animation-iteration-count: 1 !important;
 	transition-duration: 0.01ms !important;

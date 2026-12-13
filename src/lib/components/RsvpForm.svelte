@@ -242,7 +242,7 @@
 
 	.note {
 		margin-top: 12px;
-		color: var(--color-eyes);
+		color: var(--ui-muted, var(--color-eyes));
 	}
 
 	.trap {

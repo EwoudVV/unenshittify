@@ -204,11 +204,13 @@
 		}
 	}
 
-	:global([data-ui-motion='reduced']) .boil-svg path {
+	:global([data-ui-motion='reduced']) .boil-svg path,
+	:global([data-ui-wobble='off']) .boil-svg path {
 		animation: none;
 	}
 
-	:global([data-ui-motion='reduced']) .boil-svg path:first-child {
+	:global([data-ui-motion='reduced']) .boil-svg path:first-child,
+	:global([data-ui-wobble='off']) .boil-svg path:first-child {
 		visibility: visible;
 	}
 </style>

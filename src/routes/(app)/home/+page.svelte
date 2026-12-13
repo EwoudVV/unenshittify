@@ -69,7 +69,7 @@
 	}
 
 	.note {
-		color: var(--color-eyes);
+		color: var(--ui-muted, var(--color-eyes));
 	}
 
 	.soon-card {
@@ -91,7 +91,7 @@
 	}
 
 	.soon-copy {
-		color: var(--color-eyes);
+		color: var(--ui-muted, var(--color-eyes));
 		max-width: 60ch;
 	}
 

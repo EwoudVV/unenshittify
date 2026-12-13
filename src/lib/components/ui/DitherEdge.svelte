@@ -11,6 +11,7 @@
 		rows?: number;
 		layers?: number;
 		seed?: number;
+		spread?: number;
 		paper?: boolean;
 		class?: string;
 	}
@@ -25,6 +26,7 @@
 		rows = 22,
 		layers = 3,
 		seed = 77,
+		spread = 0.56,
 		paper = false,
 		class: className = ''
 	}: Props = $props();
@@ -35,7 +37,7 @@
 
 	const cell = $derived(Math.min(10, Math.max(3, Math.round(cellSize))));
 	const rowCount = $derived(Math.min(36, Math.max(6, Math.round(rows))));
-	const layerCount = $derived(Math.min(5, Math.max(3, Math.round(layers))));
+	const layerCount = $derived(Math.min(8, Math.max(3, Math.round(layers))));
 	const W = $derived(COLS * cell);
 	const H = $derived(rowCount * cell);
 	const isVertical = $derived(side === 'left' || side === 'right');
@@ -68,7 +70,8 @@
 					0.08 * Math.sin(5 * a + p1 * 0.7);
 				const center = 0.5 + 0.14 * rawWave;
 				const noise = (rng() - 0.5) * 0.28;
-				let val = Math.max(0, Math.min(1, 0.5 + (base - center) / 0.56 + noise));
+				const s = Math.max(0.25, Math.min(1.1, spread));
+				let val = Math.max(0, Math.min(1, 0.5 + (base - center) / s + noise));
 				if (r === 0) val = 0;
 				if (r === rowCount - 1) val = 1;
 				grid[r][c] = val;
@@ -81,7 +84,23 @@
 				? ['', 'var(--d5-1)', 'var(--d5-2)', 'var(--d5-3)', 'var(--d5-4)', 'var(--d5-5)']
 				: layerCount === 4
 					? ['', 'var(--d4-1)', 'var(--d4-2)', 'var(--d4-3)', 'var(--d4-4)']
-					: ['', 'var(--d1)', 'var(--d2)', 'var(--d3)'];
+					: layerCount === 3
+						? ['', 'var(--d1)', 'var(--d2)', 'var(--d3)']
+						: Array.from({ length: layerCount + 1 }, (_, k) => {
+								if (k === 0) return '';
+								const t = k / layerCount;
+								const mid = 0.35;
+								if (t <= mid) {
+									const u = Math.round((t / mid) * 100);
+									return u === 100
+										? 'var(--d-accent)'
+										: `color-mix(in srgb, var(--d-accent) ${u}%, var(--d-base))`;
+								}
+								const u = Math.round(((t - mid) / (1 - mid)) * 100);
+								return u === 100
+									? 'var(--d-deep)'
+									: `color-mix(in srgb, var(--d-deep) ${u}%, var(--d-accent))`;
+							});
 		const out: { x: number; y: number; fill: string }[] = [];
 
 		for (let r = 0; r < rowCount; r++) {
