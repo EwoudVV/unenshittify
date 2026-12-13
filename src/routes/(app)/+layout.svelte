@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { beforeNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { cubicOut } from 'svelte/easing';
 	import { fade } from 'svelte/transition';
@@ -38,6 +38,15 @@
 			rollMainEl.style.transition = 'none';
 			rollMainEl.style.height = `${startH}px`;
 			isRolling = true;
+		}
+	});
+
+	afterNavigate(() => {
+		if (rollMainEl && !cancelPendingHeight) {
+			rollMainEl.style.height = '';
+			rollMainEl.style.transition = '';
+			isRolling = false;
+			pendingFromHeight = null;
 		}
 	});
 

@@ -3,11 +3,14 @@
 	import type { Snippet } from 'svelte';
 	import { firstEnabledIndex, lastEnabledIndex, nextEnabledIndex } from './a11y.ts';
 	import { projectSlidingPill, trackPointerDrag } from './drag.ts';
+	import Icon from './Icon.svelte';
+	import type { PixelIconName } from './pixelarticons.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	export interface TabItem {
 		value: string;
 		label: string;
+		icon?: PixelIconName;
 		content?: string;
 		disabled?: boolean;
 	}
@@ -283,7 +286,12 @@
 				onkeydown={(e) => onKeyDown(i, e)}
 				onkeyup={wob.onkeyup}
 			>
-				<span class="ui-tab-label">{item.label}</span>
+				<span class="ui-tab-label">
+					{#if item.icon}
+						<Icon name={item.icon} size={14} />
+					{/if}
+					<span>{item.label}</span>
+				</span>
 			</button>
 		{/each}
 	</div>
@@ -400,6 +408,12 @@
 		cursor: pointer;
 		touch-action: none;
 		transition: color 0.14s ease;
+	}
+
+	.ui-tab-label {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 	}
 
 	.ui-tabs-sm .ui-tab-btn {

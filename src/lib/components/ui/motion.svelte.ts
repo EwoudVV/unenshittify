@@ -90,6 +90,9 @@ export function animateElementHeight(
 		if (timer) clearTimeout(timer);
 		ro?.disconnect();
 		container.removeEventListener('transitionend', onTransitionEnd);
+		container.style.height = '';
+		container.style.transition = '';
+		onSettle();
 	};
 }
 

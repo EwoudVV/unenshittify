@@ -34,10 +34,10 @@
 	let isDesktop = $state(true);
 
 	const sectionTabs: TabItem[] = [
-		{ value: 'account', label: '1. account' },
-		{ value: 'shipping', label: '2. shop & shipping' },
-		{ value: 'accessibility', label: '3. accessibility' },
-		{ value: 'appearance', label: '4. appearance' }
+		{ value: 'account', label: '1. account', icon: 'user' },
+		{ value: 'shipping', label: '2. shop & shipping', icon: 'truck' },
+		{ value: 'accessibility', label: '3. accessibility', icon: 'sliders-horizontal' },
+		{ value: 'appearance', label: '4. appearance', icon: 'sun' }
 	];
 
 	let shopRegionOverride = $state<ShopRegion | null>(null);
@@ -340,36 +340,52 @@
 						<Card paper seed={511} padding="lg" wobble="interact">
 							<div class="a11y-stack">
 								<div class="appear-group">
-									<span class="appear-label">site theme</span>
+									<span class="appear-label">
+										<Icon name="moon" size={14} />
+										<span>site theme</span>
+									</span>
 									<Tabs
 										orientation="horizontal"
 										size="sm"
 										wobble="interact"
 										bind:value={() => a11y.theme, (v) => (a11y.theme = v as SiteTheme)}
 										items={[
-											{ value: 'system', label: 'system (auto)' },
-											{ value: 'light', label: 'light' },
-											{ value: 'dark', label: 'dark' }
+											{ value: 'system', label: 'system (auto)', icon: 'laptop' },
+											{ value: 'light', label: 'light', icon: 'sun' },
+											{ value: 'dark', label: 'dark', icon: 'moon' }
 										]}
 										label="site theme"
 									/>
+									<p class="hint">
+										{#if a11y.theme === 'system'}
+											follows your device light or dark mode automatically.
+										{:else if a11y.theme === 'dark'}
+											deep charcoal paper with violet accents.
+										{:else}
+											warm cream toilet paper sheet.
+										{/if}
+									</p>
 								</div>
 
 								<div class="appear-group">
-									<span class="appear-label">site background</span>
+									<span class="appear-label">
+										<Icon name="grid-2x2-2" size={14} />
+										<span>site background</span>
+									</span>
 									<Tabs
 										orientation="horizontal"
 										size="sm"
 										wobble="interact"
 										bind:value={() => a11y.bgPreset, (v) => (a11y.bgPreset = v as BgPreset)}
 										items={[
-											{ value: 'pink-tile', label: 'default tile' },
-											{ value: 'mint-tile', label: 'mint tile' },
-											{ value: 'plum-grid', label: 'plum grid' },
-											{ value: 'custom', label: 'custom image' }
+											{ value: 'pink-tile', label: 'default tile', icon: 'grid-2x2-2' },
+											{ value: 'mint-tile', label: 'mint tile', icon: 'grid-3x3' },
+											{ value: 'plum-grid', label: 'plum grid', icon: 'grid-2x3' },
+											{ value: 'custom', label: 'custom image', icon: 'image' }
 										]}
 										label="site background"
 									/>
+									<p class="hint">pick the tile pattern or custom image behind the paper roll.</p>
 								</div>
 
 								{#if a11y.bgPreset === 'custom'}
@@ -641,6 +657,9 @@
 	}
 
 	.appear-label {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 		font-family: var(--ui-font-heading);
 		font-size: 0.92rem;
 		color: var(--ui-ink);
