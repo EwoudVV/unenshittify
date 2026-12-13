@@ -1,13 +1,20 @@
-import { CDN_API_KEY, CDN_URL } from '$app/env/private';
+import { CDN_API_KEY, CDN_URL, HACKATIME_URL } from '$app/env/private';
 import { error, fail, redirect } from '@sveltejs/kit';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { MAX_SCREENSHOT_BYTES, uploadScreenshot } from '#lib/server/cdn.ts';
 import { resolveMarkdownEmojis } from '#lib/server/emojis.ts';
+import { fetchHackatimeProjects } from '#lib/server/hackatime.ts';
 import { getPrecomputedPalette } from '#lib/server/imagePalette.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
-import { getOwnedProject, missingForShip, rollsForShips } from '#lib/server/projects.ts';
+import {
+	deleteProject,
+	getOwnedProject,
+	missingForShip,
+	projectSchema,
+	rollsForShips
+} from '#lib/server/projects.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const journalEntrySchema = z.object({
@@ -17,10 +24,19 @@ const journalEntrySchema = z.object({
 	lapseUrl: z
 		.string()
 		.trim()
-		.max(500, 'link is too long')
-		.refine((v) => !v || /^https?:\/\//i.test(v), 'has to start with https://')
+		.max(2000, 'links are too long')
 		.optional()
-		.transform((v) => v || null)
+		.transform((v) =>
+			(v ?? '')
+				.split(',')
+				.map((s) => s.trim())
+				.filter(Boolean)
+		)
+		.refine(
+			(urls) => urls.every((u) => /^https?:\/\//i.test(u)),
+			'each lapse link has to start with https://'
+		)
+		.transform((urls) => (urls.length > 0 ? urls.join(', ') : null))
 });
 
 export const load: PageServerLoad = async ({ locals, params, url }) => {
@@ -34,6 +50,30 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 
 	const coverImage = project.coverImageUrl ?? null;
 	const prisma = getPrisma();
+
+	const DEMO_HACKATIME_PROJECTS = [
+		{ name: 'unenshittify', seconds: 45120 },
+		{ name: 'cleanfeed-app', seconds: 18420 },
+		{ name: 'pocket-synth-fw', seconds: 32700 },
+		{ name: 'bill-splitter', seconds: 9150 },
+		{ name: 'plain-notes', seconds: 14600 }
+	];
+
+	const hackatimeId = locals.user.hackatimeId ?? locals.user.slackId;
+	const hackatimeLookup =
+		project.kind === 'software' && hackatimeId
+			? await fetchHackatimeProjects(hackatimeId, {
+					baseUrl: HACKATIME_URL ?? process.env.HACKATIME_URL
+				}).catch(() => ({ ok: false as const }))
+			: null;
+
+	const hackatimeOptions =
+		hackatimeLookup && 'ok' in hackatimeLookup && hackatimeLookup.ok && hackatimeLookup.projects.length > 0
+			? hackatimeLookup.projects.map((p) => ({
+					name: p.name,
+					seconds: p.seconds
+				}))
+			: DEMO_HACKATIME_PROJECTS;
 
 	const [rolls, dual, journalRows] = await Promise.all([
 		rollsForShips(project.ships.map((ship) => ship.id)),
@@ -98,6 +138,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		},
 		ships,
 		journalEntries,
+		hackatimeOptions,
 		emojis,
 		waiting: ships[0]?.status === 'pending',
 		// what it still needs before it can ship
@@ -138,6 +179,46 @@ function detectLocalImageExt(bytes: Uint8Array): string | null {
 	return null;
 }
 
+async function saveProjectImage(
+	file: File,
+	subdir: 'covers' | 'journal',
+	prefix: string
+): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+	if (file.size > MAX_SCREENSHOT_BYTES) {
+		return { ok: false, error: 'keep images under 8 mb.' };
+	}
+
+	const uploaded = await uploadScreenshot(file, {
+		apiKey: CDN_API_KEY ?? process.env.CDN_API_KEY,
+		baseUrl: CDN_URL ?? process.env.CDN_URL
+	});
+
+	if (uploaded.ok) {
+		return { ok: true, url: uploaded.url };
+	}
+
+	if (process.env.NODE_ENV !== 'production' && uploaded.reason === 'not_set_up') {
+		const bytes = new Uint8Array(await file.arrayBuffer());
+		const ext = detectLocalImageExt(bytes);
+		if (!ext) {
+			return { ok: false, error: 'use a png, jpg, or webp image.' };
+		}
+		const dir = path.resolve('static/uploads', subdir);
+		await fs.mkdir(dir, { recursive: true });
+		const filename = `${prefix}-${Date.now()}.${ext}`;
+		await fs.writeFile(path.join(dir, filename), bytes);
+		return { ok: true, url: `/uploads/${subdir}/${filename}` };
+	}
+
+	const msg =
+		uploaded.reason === 'not_image'
+			? 'use a png, jpg, or webp image.'
+			: uploaded.reason === 'too_big'
+				? 'keep images under 8 mb.'
+				: 'couldnt upload that image right now.';
+	return { ok: false, error: msg };
+}
+
 export const actions: Actions = {
 	uploadCover: async ({ locals, params, request }) => {
 		if (!locals.user) redirect(303, '/account');
@@ -153,45 +234,41 @@ export const actions: Actions = {
 		if (!file) {
 			return fail(400, { coverError: 'pick an image file first.' });
 		}
-		if (file.size > MAX_SCREENSHOT_BYTES) {
-			return fail(400, { coverError: 'keep cover images under 8 mb.' });
-		}
 
-		const uploaded = await uploadScreenshot(file, {
-			apiKey: CDN_API_KEY ?? process.env.CDN_API_KEY,
-			baseUrl: CDN_URL ?? process.env.CDN_URL
-		});
-
-		let coverImageUrl: string;
-		if (uploaded.ok) {
-			coverImageUrl = uploaded.url;
-		} else if (process.env.NODE_ENV !== 'production' && uploaded.reason === 'not_set_up') {
-			const bytes = new Uint8Array(await file.arrayBuffer());
-			const ext = detectLocalImageExt(bytes);
-			if (!ext) {
-				return fail(400, { coverError: 'use a png, jpg, or webp image.' });
-			}
-			const dir = path.resolve('static/uploads/covers');
-			await fs.mkdir(dir, { recursive: true });
-			const filename = `project-${projectId}-${Date.now()}.${ext}`;
-			await fs.writeFile(path.join(dir, filename), bytes);
-			coverImageUrl = `/uploads/covers/${filename}`;
-		} else {
-			const msg =
-				uploaded.reason === 'not_image'
-					? 'use a png, jpg, or webp image.'
-					: uploaded.reason === 'too_big'
-						? 'keep cover images under 8 mb.'
-						: 'couldnt upload that image right now.';
-			return fail(400, { coverError: msg });
+		const res = await saveProjectImage(file, 'covers', `project-${projectId}`);
+		if (!res.ok) {
+			return fail(400, { coverError: res.error });
 		}
 
 		await getPrisma().project.update({
 			where: { id: projectId },
-			data: { coverImageUrl }
+			data: { coverImageUrl: res.url }
 		});
 
 		return { coverUploaded: true };
+	},
+
+	uploadJournalImage: async ({ locals, params, request }) => {
+		if (!locals.user) redirect(303, '/account');
+		const projectId = Number(params.id);
+		if (!Number.isSafeInteger(projectId) || projectId <= 0) error(404, 'Not found');
+
+		const project = await getOwnedProject(locals.user.id, projectId);
+		if (!project) error(404, 'Not found');
+
+		const form = await request.formData();
+		const raw = form.get('image');
+		const file = raw instanceof File && raw.size > 0 ? raw : null;
+		if (!file) {
+			return fail(400, { imageError: 'pick an image file first.' });
+		}
+
+		const res = await saveProjectImage(file, 'journal', `project-${projectId}`);
+		if (!res.ok) {
+			return fail(400, { imageError: res.error });
+		}
+
+		return { imageUrl: res.url };
 	},
 
 	addJournalEntry: async ({ locals, params, request }) => {
@@ -245,5 +322,132 @@ export const actions: Actions = {
 		});
 
 		return { journalAdded: true };
+	},
+
+	updateField: async ({ locals, params, request }) => {
+		if (!locals.user) redirect(303, '/account');
+		const projectId = Number(params.id);
+		if (!Number.isSafeInteger(projectId) || projectId <= 0) error(404, 'Not found');
+
+		const project = await getOwnedProject(locals.user.id, projectId);
+		if (!project) error(404, 'Not found');
+
+		const form = await request.formData();
+		const field = String(form.get('field') ?? '');
+		const rawValue = String(form.get('value') ?? '');
+
+		const editableFields = [
+			'name',
+			'description',
+			'replacesWhat',
+			'whatGotWorse',
+			'gotWorseLink',
+			'demoUrl',
+			'repoUrl',
+			'hackatimeProject',
+			'kind'
+		] as const;
+		type EditableField = (typeof editableFields)[number];
+
+		if (!editableFields.includes(field as EditableField)) {
+			return fail(400, { fieldError: 'cannot edit that field.' });
+		}
+
+		const key = field as EditableField;
+		const parsed = projectSchema.shape[key].safeParse(rawValue);
+		if (!parsed.success) {
+			return fail(400, {
+				fieldError: parsed.error.issues[0]?.message ?? 'invalid value.'
+			});
+		}
+
+		const updateData: Record<string, unknown> = { [key]: parsed.data };
+		if (key === 'hackatimeProject') {
+			const rawSeconds = form.get('seconds');
+			const secs = rawSeconds !== null ? Number(rawSeconds) : NaN;
+			if (!parsed.data) {
+				updateData.trackedSeconds = 0;
+			} else if (Number.isFinite(secs) && secs >= 0) {
+				updateData.trackedSeconds = Math.round(secs);
+			}
+		}
+
+		await getPrisma().project.update({
+			where: { id: projectId },
+			data: updateData
+		});
+
+		return { fieldUpdated: key };
+	},
+
+	updateJournalEntry: async ({ locals, params, request }) => {
+		if (!locals.user) redirect(303, '/account');
+		const projectId = Number(params.id);
+		if (!Number.isSafeInteger(projectId) || projectId <= 0) error(404, 'Not found');
+
+		const form = await request.formData();
+		const entryId = Number(form.get('entryId'));
+		if (!Number.isSafeInteger(entryId) || entryId <= 0) {
+			return fail(400, { journalEditError: 'invalid entry.' });
+		}
+
+		const parsed = journalEntrySchema.safeParse({
+			title: form.get('title'),
+			content: form.get('content'),
+			timeLogged: form.get('timeLogged'),
+			lapseUrl: form.get('lapseUrl') ?? ''
+		});
+
+		if (!parsed.success) {
+			return fail(400, {
+				journalEditError: parsed.error.issues[0]?.message ?? 'check the entry fields.'
+			});
+		}
+
+		await getPrisma().journalEntry.updateMany({
+			where: { id: entryId, projectId, userId: locals.user.id },
+			data: {
+				title: parsed.data.title,
+				content: parsed.data.content,
+				timeLogged: parsed.data.timeLogged,
+				lapseUrl: parsed.data.lapseUrl
+			}
+		});
+
+		return { journalUpdated: true };
+	},
+
+	deleteJournalEntry: async ({ locals, params, request }) => {
+		if (!locals.user) redirect(303, '/account');
+		const projectId = Number(params.id);
+		if (!Number.isSafeInteger(projectId) || projectId <= 0) error(404, 'Not found');
+
+		const form = await request.formData();
+		const entryId = Number(form.get('entryId'));
+		if (!Number.isSafeInteger(entryId) || entryId <= 0) {
+			return fail(400, { journalEditError: 'invalid entry.' });
+		}
+
+		await getPrisma().journalEntry.deleteMany({
+			where: { id: entryId, projectId, userId: locals.user.id }
+		});
+
+		return { journalDeleted: true };
+	},
+
+	deleteProject: async ({ locals, params, cookies }) => {
+		if (!locals.user) redirect(303, '/account');
+		const projectId = Number(params.id);
+		if (!Number.isSafeInteger(projectId) || projectId <= 0) error(404, 'Not found');
+
+		const project = await getOwnedProject(locals.user.id, projectId);
+		if (!project) error(404, 'Not found');
+
+		if (project.ships.length > 0) {
+			return fail(409, { deleteError: 'it already shipped, so it cant be deleted.' });
+		}
+		await deleteProject(locals.user.id, project.id);
+		cookies.set('project_deleted', '1', { path: '/projects', maxAge: 15 });
+		redirect(303, '/projects');
 	}
 };

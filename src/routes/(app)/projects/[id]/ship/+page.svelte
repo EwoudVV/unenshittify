@@ -169,7 +169,7 @@
 						</a>: hit "choose a license template", pick one and commit it. gpl and agpl are
 						encouraged.
 					{:else}
-						<a href="/projects/{data.project.id}/edit">edit the project</a>
+						<a href="/projects/{data.project.id}">edit the project</a>
 					{/if}
 				</Alert>
 			</div>
@@ -522,7 +522,7 @@
 							<a href={form.addLicenseUrl} target="_blank" rel="noreferrer">add one on github</a>,
 							then ship again. github can take a minute to notice a new license.
 						{:else}
-							<a href="/projects/{data.project.id}/edit">edit the project</a>
+							<a href="/projects/{data.project.id}">edit the project</a>
 						{/if}
 					</Alert>
 				{:else if Object.keys(errors).length > 0}

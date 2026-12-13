@@ -63,10 +63,17 @@
 	bind:clientWidth={width}
 	bind:clientHeight={height}
 	{@attach (el) => {
-		if (el.clientWidth && el.clientHeight) {
-			width = el.clientWidth;
-			height = el.clientHeight;
-		}
+		const sync = () => {
+			if (el.clientWidth && el.clientHeight) {
+				width = el.clientWidth;
+				height = el.clientHeight;
+			}
+		};
+		sync();
+		const ro = new ResizeObserver(sync);
+		ro.observe(el);
+		if (el.parentElement) ro.observe(el.parentElement);
+		return () => ro.disconnect();
 	}}
 	aria-hidden="true"
 >

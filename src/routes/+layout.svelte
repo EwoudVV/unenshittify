@@ -13,7 +13,6 @@
 			path === '/' ||
 			path.startsWith('/ui') ||
 			path.startsWith('/auth') ||
-			path === '/projects/new' ||
 			/^\/projects\/[^/]+\/(edit|ship)$/.test(path) ||
 			/^\/review\/[^/]+$/.test(path) ||
 			/^\/admin\/projects\/[^/]+$/.test(path)

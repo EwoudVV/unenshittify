@@ -82,7 +82,7 @@
 	}
 
 	const showWorkspaceNav = $derived(data.signedIn);
-	const isProjectDetail = $derived(/^\/projects\/\d+\/?$/.test(page.url.pathname));
+	const isProjectDetail = $derived(/^\/projects\/(?:\d+|new)\/?$/.test(page.url.pathname));
 </script>
 
 <div class="app-stage ui-theme" class:has-sidebar-gutter={showWorkspaceNav}>

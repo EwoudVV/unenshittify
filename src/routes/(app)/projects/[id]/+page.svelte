@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
-	import { goto } from '$app/navigation';
+	import { deserialize, enhance } from '$app/forms';
+	import { goto, invalidateAll } from '$app/navigation';
 	import EmojiText from '#lib/components/EmojiText.svelte';
+	import JournalComposer from '#lib/components/JournalComposer.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
 	import { formatAmount, formatDate, SHIP_STATUS, shipStatusBadge, shipStatusLabel } from '#lib/ships.ts';
 	import { formatDuration } from '#lib/time.ts';
@@ -9,12 +10,16 @@
 	import Badge from '#ui/Badge.svelte';
 	import Button from '#ui/Button.svelte';
 	import Card from '#ui/Card.svelte';
+	import Dialog from '#ui/Dialog.svelte';
 	import DitherEdge from '#ui/DitherEdge.svelte';
 	import DropdownMenu, { type DropdownMenuItem } from '#ui/DropdownMenu.svelte';
 	import Icon from '#ui/Icon.svelte';
 	import Input from '#ui/Input.svelte';
-	import Textarea from '#ui/Textarea.svelte';
+	import Popover from '#ui/Popover.svelte';
 	import '#ui/tokens.css';
+	import { tick } from 'svelte';
+	import { cubicOut } from 'svelte/easing';
+	import { slide } from 'svelte/transition';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -26,8 +31,388 @@
 	let uploadingCover = $state(false);
 	let todoExpanded = $state(false);
 	let journalFormOpen = $state(false);
-	let savingJournal = $state(false);
 	let journalSectionEl = $state<HTMLElement | undefined>(undefined);
+
+	// In-place project field editing
+	type EditableProjectField = 'name' | 'description' | 'replacesWhat' | 'whatGotWorse';
+	let editingField = $state<EditableProjectField | null>(null);
+	let fieldEditEl = $state<HTMLElement | undefined>(undefined);
+	let fieldError = $state('');
+	let savingField = $state(false);
+
+	// Flyout overlays for source URL & demo URL
+	let sourceOverlayOpen = $state(false);
+	let sourceDraftUrl = $state('');
+	let savingSource = $state(false);
+
+	let demoOverlayOpen = $state(false);
+	let demoDraftUrl = $state('');
+	let savingDemo = $state(false);
+
+	let repoOverlayOpen = $state(false);
+	let repoDraftUrl = $state('');
+	let savingRepo = $state(false);
+
+	let hackatimeOverlayOpen = $state(false);
+	let hackatimeFilter = $state('');
+	let savingHackatime = $state(false);
+
+	const selectedHackatimeSet = $derived(
+		new Set(
+			(project.hackatimeProject ?? '')
+				.split(',')
+				.map((s) => s.trim())
+				.filter(Boolean)
+		)
+	);
+
+	const selectedHackatimeList = $derived(Array.from(selectedHackatimeSet));
+
+	let deleteOpen = $state(false);
+	let deletingProject = $state(false);
+
+	let highlightedTarget = $state<string | null>(null);
+	let highlightTimer: ReturnType<typeof setTimeout> | undefined;
+
+	let coverEl = $state<HTMLElement | undefined>(undefined);
+	let descEl = $state<HTMLElement | undefined>(undefined);
+	let replacesEl = $state<HTMLElement | undefined>(undefined);
+	let worseEl = $state<HTMLElement | undefined>(undefined);
+	let demoBtnWrapEl = $state<HTMLElement | undefined>(undefined);
+	let hackatimeBtnWrapEl = $state<HTMLElement | undefined>(undefined);
+	let repoBtnWrapEl = $state<HTMLElement | undefined>(undefined);
+
+	function flashTarget(name: string, el?: HTMLElement) {
+		clearTimeout(highlightTimer);
+		highlightedTarget = name;
+		el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+		highlightTimer = setTimeout(() => {
+			if (highlightedTarget === name) highlightedTarget = null;
+		}, 1500);
+	}
+
+	// In-place journal entry editing
+	type JournalEntryItem = (typeof data.journalEntries)[number];
+	let editingEntryId = $state<number | null>(null);
+	let entryEditError = $state('');
+
+	function parseLapseUrls(raw: string | null): string[] {
+		if (!raw) return [];
+		return raw
+			.split(',')
+			.map((s) => s.trim())
+			.filter(Boolean);
+	}
+
+	function focusAtEnd(el: HTMLElement) {
+		el.focus();
+		const sel = window.getSelection();
+		if (!sel) return;
+		const range = document.createRange();
+		range.selectNodeContents(el);
+		range.collapse(false);
+		sel.removeAllRanges();
+		sel.addRange(range);
+	}
+
+	async function startProjectEdit(field: EditableProjectField) {
+		fieldError = '';
+		editingField = field;
+		await tick();
+		if (fieldEditEl) focusAtEnd(fieldEditEl);
+	}
+
+	async function commitProjectEdit(field: EditableProjectField) {
+		if (editingField !== field || savingField) return;
+		const raw = (fieldEditEl?.innerText ?? '').replace(/\r/g, '').trim();
+		const current =
+			field === 'name'
+				? project.name
+				: field === 'description'
+					? project.description
+					: field === 'replacesWhat'
+						? project.replacesWhat
+						: project.whatGotWorse;
+
+		editingField = null;
+		if (raw === current) return;
+
+		savingField = true;
+		fieldError = '';
+		try {
+			const fd = new FormData();
+			fd.append('field', field);
+			fd.append('value', raw);
+			const res = await fetch('?/updateField', { method: 'POST', body: fd });
+			const parsed = deserialize(await res.text());
+			if (parsed.type === 'failure' && parsed.data && typeof parsed.data.fieldError === 'string') {
+				fieldError = parsed.data.fieldError;
+			} else {
+				await invalidateAll();
+			}
+		} catch {
+			fieldError = 'couldnt save that change.';
+		} finally {
+			savingField = false;
+		}
+	}
+
+	function handleInlineFieldKeydown(
+		e: KeyboardEvent,
+		field: EditableProjectField,
+		multiline: boolean
+	) {
+		if (e.key === 'Escape') {
+			e.preventDefault();
+			editingField = null;
+			return;
+		}
+		if (e.key === 'Enter' && (!multiline || e.metaKey || e.ctrlKey)) {
+			e.preventDefault();
+			void commitProjectEdit(field);
+		}
+	}
+
+	function openSourceOverlay() {
+		fieldError = '';
+		sourceDraftUrl = project.gotWorseLink ?? '';
+		sourceOverlayOpen = true;
+	}
+
+	async function saveSourceUrl(clear = false) {
+		savingSource = true;
+		fieldError = '';
+		try {
+			const fd = new FormData();
+			fd.append('field', 'gotWorseLink');
+			fd.append('value', clear ? '' : sourceDraftUrl.trim());
+			const res = await fetch('?/updateField', { method: 'POST', body: fd });
+			const parsed = deserialize(await res.text());
+			if (parsed.type === 'failure' && parsed.data && typeof parsed.data.fieldError === 'string') {
+				fieldError = parsed.data.fieldError;
+			} else {
+				sourceOverlayOpen = false;
+				await invalidateAll();
+			}
+		} catch {
+			fieldError = 'couldnt save source url.';
+		} finally {
+			savingSource = false;
+		}
+	}
+
+	function openDemoOverlay() {
+		fieldError = '';
+		demoDraftUrl = data.demoUrl ?? '';
+		demoOverlayOpen = true;
+	}
+
+	async function saveDemoUrl(clear = false) {
+		savingDemo = true;
+		fieldError = '';
+		try {
+			const fd = new FormData();
+			fd.append('field', 'demoUrl');
+			fd.append('value', clear ? '' : demoDraftUrl.trim());
+			const res = await fetch('?/updateField', { method: 'POST', body: fd });
+			const parsed = deserialize(await res.text());
+			if (parsed.type === 'failure' && parsed.data && typeof parsed.data.fieldError === 'string') {
+				fieldError = parsed.data.fieldError;
+			} else {
+				demoOverlayOpen = false;
+				await invalidateAll();
+			}
+		} catch {
+			fieldError = 'couldnt save demo url.';
+		} finally {
+			savingDemo = false;
+		}
+	}
+
+	function openRepoOverlay() {
+		fieldError = '';
+		repoDraftUrl = project.repoUrl ?? '';
+		repoOverlayOpen = true;
+	}
+
+	async function saveRepoUrl(clear = false) {
+		savingRepo = true;
+		fieldError = '';
+		try {
+			const fd = new FormData();
+			fd.append('field', 'repoUrl');
+			fd.append('value', clear ? '' : repoDraftUrl.trim());
+			const res = await fetch('?/updateField', { method: 'POST', body: fd });
+			const parsed = deserialize(await res.text());
+			if (parsed.type === 'failure' && parsed.data && typeof parsed.data.fieldError === 'string') {
+				fieldError = parsed.data.fieldError;
+			} else {
+				repoOverlayOpen = false;
+				await invalidateAll();
+			}
+		} catch {
+			fieldError = 'couldnt save repo url.';
+		} finally {
+			savingRepo = false;
+		}
+	}
+
+	const filteredHackatime = $derived.by(() => {
+		const q = hackatimeFilter.trim().toLowerCase();
+		if (!q) return data.hackatimeOptions;
+		return data.hackatimeOptions.filter((p) => p.name.toLowerCase().includes(q));
+	});
+
+	async function handleHackatimeOptionClick(
+		e: MouseEvent,
+		opt: { name: string; seconds: number }
+	) {
+		if (e.shiftKey) {
+			const next = new Set(selectedHackatimeSet);
+			if (next.has(opt.name)) {
+				next.delete(opt.name);
+			} else {
+				next.add(opt.name);
+			}
+			const names = Array.from(next);
+			const totalSeconds = data.hackatimeOptions
+				.filter((p) => next.has(p.name))
+				.reduce((sum, p) => sum + p.seconds, 0);
+			await saveHackatimeSelection(names.join(', '), totalSeconds, false);
+			return;
+		}
+		await saveHackatimeSelection(opt.name, opt.seconds, true);
+	}
+
+	async function saveHackatimeSelection(value: string, seconds: number, closeAfter: boolean) {
+		savingHackatime = true;
+		fieldError = '';
+		try {
+			const fd = new FormData();
+			fd.append('field', 'hackatimeProject');
+			fd.append('value', value);
+			fd.append('seconds', String(seconds));
+			const res = await fetch('?/updateField', { method: 'POST', body: fd });
+			const parsed = deserialize(await res.text());
+			if (parsed.type === 'failure' && parsed.data && typeof parsed.data.fieldError === 'string') {
+				fieldError = parsed.data.fieldError;
+			} else {
+				if (closeAfter) hackatimeOverlayOpen = false;
+				await invalidateAll();
+			}
+		} catch {
+			fieldError = 'couldnt update hackatime project.';
+		} finally {
+			savingHackatime = false;
+		}
+	}
+
+	async function toggleProjectKind() {
+		const nextKind = project.kind === 'software' ? 'hardware' : 'software';
+		fieldError = '';
+		try {
+			const fd = new FormData();
+			fd.append('field', 'kind');
+			fd.append('value', nextKind);
+			const res = await fetch('?/updateField', { method: 'POST', body: fd });
+			const parsed = deserialize(await res.text());
+			if (parsed.type === 'failure' && parsed.data && typeof parsed.data.fieldError === 'string') {
+				fieldError = parsed.data.fieldError;
+			} else {
+				await invalidateAll();
+			}
+		} catch {
+			fieldError = 'couldnt change project kind.';
+		}
+	}
+
+	function handleMissingClick(item: string) {
+		if (item === 'a cover image') {
+			flashTarget('cover', coverEl);
+			coverInputEl?.click();
+			return;
+		}
+		if (item === 'a journal entry') {
+			flashTarget('journal', journalSectionEl);
+			openInlineJournalForm();
+			return;
+		}
+		if (item === 'a demo link') {
+			flashTarget('demo', demoBtnWrapEl);
+			openDemoOverlay();
+			return;
+		}
+		if (item === 'the hackatime project') {
+			flashTarget('hackatime', hackatimeBtnWrapEl);
+			hackatimeFilter = '';
+			hackatimeOverlayOpen = true;
+			return;
+		}
+		if (item === 'the repo') {
+			flashTarget('repo', repoBtnWrapEl);
+			openRepoOverlay();
+			return;
+		}
+		if (item === 'what it replaces') {
+			flashTarget('replaces', replacesEl);
+			void startProjectEdit('replacesWhat');
+			return;
+		}
+		if (item === 'what got worse, with a link') {
+			flashTarget('worse', worseEl);
+			if (!project.whatGotWorse) {
+				void startProjectEdit('whatGotWorse');
+			} else {
+				openSourceOverlay();
+			}
+			return;
+		}
+		if (item === 'what it does') {
+			flashTarget('desc', descEl);
+			void startProjectEdit('description');
+		}
+	}
+
+	function startEntryEdit(entry: JournalEntryItem) {
+		entryEditError = '';
+		editingEntryId = entry.id;
+	}
+
+	function shortUrl(url: string): string {
+		return url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+	}
+
+	async function deleteJournalEntry(entryId: number) {
+		try {
+			const fd = new FormData();
+			fd.append('entryId', String(entryId));
+			await fetch('?/deleteJournalEntry', { method: 'POST', body: fd });
+			if (editingEntryId === entryId) editingEntryId = null;
+			await invalidateAll();
+			await tick();
+			window.dispatchEvent(new Event('resize'));
+		} catch {
+			entryEditError = 'couldnt delete that entry.';
+		}
+	}
+
+	function entryMenuItems(): DropdownMenuItem[] {
+		return [
+			{ id: 'edit', label: 'edit in place', icon: 'pencil' },
+			{ id: 'delete', label: 'delete entry', icon: 'trash', danger: true }
+		];
+	}
+
+	$effect(() => {
+		if (typeof window === 'undefined') return;
+		try {
+			if (window.localStorage.getItem(`unenshittify:journal-draft:${project.id}`)) {
+				journalFormOpen = true;
+			}
+		} catch {
+			// ignore storage errors
+		}
+	});
 
 	function openInlineJournalForm() {
 		journalFormOpen = true;
@@ -72,17 +457,22 @@
 
 	const menuItems = $derived<DropdownMenuItem[]>([
 		{
-			id: 'edit',
-			label: 'edit project',
-			icon: 'pencil',
-			href: `/projects/${project.id}/edit`
+			id: 'toggle-kind',
+			label: project.kind === 'software' ? 'switch to hardware' : 'switch to software',
+			icon: 'repeat'
 		},
 		{
 			id: 'back',
 			label: 'all projects',
 			icon: 'arrow-left',
 			href: '/projects'
-		}
+		},
+		...(data.ships.length === 0
+			? [
+					{ id: 'sep', separator: true },
+					{ id: 'delete', label: 'delete project', icon: 'trash' as const, danger: true }
+				]
+			: [])
 	]);
 
 	type Ship = (typeof data.ships)[number];
@@ -234,7 +624,7 @@
 		return blocks;
 	});
 
-	const hasLeftCard = $derived(Boolean(project.replacesWhat || project.whatGotWorse));
+	const hasLeftCard = true;
 </script>
 
 <svelte:head>
@@ -264,9 +654,11 @@
 			onchange={(e) => e.currentTarget.form?.requestSubmit()}
 		/>
 		<button
+			bind:this={coverEl}
 			type="button"
 			class="top-cover"
 			class:is-uploading={uploadingCover}
+			class:is-highlighted={highlightedTarget === 'cover'}
 			onclick={() => coverInputEl?.click()}
 			aria-label={project.coverImage ? 'change cover image' : 'upload cover image'}
 		>
@@ -356,8 +748,9 @@
 					side="bottom"
 					bgColor="transparent"
 					color="var(--ui-bg, #fff5ed)"
-					cellSize={5}
-					rows={22}
+					midColor={project.coverImage ? (project.paletteBottom?.mid ?? undefined) : undefined}
+					cellSize={6}
+					rows={18}
 					layers={5}
 					seed={77 + project.id}
 				/>
@@ -369,36 +762,260 @@
 		{#if form?.coverError}
 			<Alert variant="danger">{form.coverError}</Alert>
 		{/if}
+		{#if fieldError}
+			<Alert variant="danger">{fieldError}</Alert>
+		{/if}
 		<div class="title-row">
-			<h1><EmojiText text={project.name} emojis={data.emojis} /></h1>
-			<div class="title-actions">
-				{#if data.demoUrl}
-					<a class="repo-btn" href={data.demoUrl} target="_blank" rel="noopener nofollow">
-						<Icon name="external-link" size={16} />
-						<span>open demo</span>
-					</a>
-				{:else if project.kind === 'software'}
-					<a class="repo-btn is-missing" href="/projects/{project.id}/edit">
-						<Icon name="external-link" size={16} />
-						<span>add demo</span>
-					</a>
-				{/if}
-				{#if project.repoUrl}
-					<a
-						class="repo-btn"
-						href={project.repoUrl}
-						target="_blank"
-						rel="noopener nofollow"
+			<div class="title-editable-wrap">
+				{#if editingField === 'name'}
+					<h1
+						bind:this={fieldEditEl}
+						class="inline-editing"
+						contenteditable="plaintext-only"
+						onblur={() => void commitProjectEdit('name')}
+						onkeydown={(e) => handleInlineFieldKeydown(e, 'name', false)}
 					>
-						<Icon name={repoIcon(project.repoUrl)} size={16} />
-						<span>open repository</span>
-					</a>
+						{project.name}
+					</h1>
 				{:else}
-					<a class="repo-btn is-missing" href="/projects/{project.id}/edit">
-						<Icon name="code" size={16} />
-						<span>add repo</span>
-					</a>
+					<h1 class="editable-target">
+						<button
+							type="button"
+							class="inline-edit-trigger"
+							onclick={() => void startProjectEdit('name')}
+							title="Click to edit title"
+						>
+							<span><EmojiText text={project.name} emojis={data.emojis} /></span>
+							<span class="hover-pencil" aria-hidden="true">
+								<Icon name="pencil" size={16} />
+							</span>
+						</button>
+					</h1>
 				{/if}
+			</div>
+			<div class="title-actions">
+				{#if data.demoUrl || project.kind === 'software'}
+					<div bind:this={demoBtnWrapEl} class:is-highlighted={highlightedTarget === 'demo'}>
+						<Popover bind:open={demoOverlayOpen} placement="bottom" align="end" torn>
+							{#snippet trigger({ open, controls })}
+								{#if data.demoUrl}
+									<a
+										class="repo-btn"
+										href={data.demoUrl}
+										target="_blank"
+										rel="noopener nofollow"
+										aria-expanded={open}
+										aria-controls={controls}
+										title="Right-click to change demo URL"
+										oncontextmenu={(e) => {
+											e.preventDefault();
+											openDemoOverlay();
+										}}
+									>
+										<Icon name="external-link" size={16} />
+										<span>open demo</span>
+									</a>
+								{:else}
+									<button
+										type="button"
+										class="repo-btn is-missing"
+										aria-expanded={open}
+										aria-controls={controls}
+										onclick={openDemoOverlay}
+									>
+										<Icon name="external-link" size={16} />
+										<span>add demo</span>
+									</button>
+								{/if}
+							{/snippet}
+							<form
+								onsubmit={(e) => {
+									e.preventDefault();
+									void saveDemoUrl(false);
+								}}
+								class="flyout-form"
+							>
+								<span class="flyout-label">demo url</span>
+								<Input
+									type="url"
+									size="sm"
+									placeholder="https://..."
+									bind:value={demoDraftUrl}
+								/>
+								<div class="flyout-actions">
+									{#if data.demoUrl}
+										<Button
+											variant="outline"
+											size="sm"
+											disabled={savingDemo}
+											onclick={() => void saveDemoUrl(true)}
+										>
+											clear
+										</Button>
+									{/if}
+									<Button
+										variant="outline"
+										size="sm"
+										onclick={() => (demoOverlayOpen = false)}
+									>
+										cancel
+									</Button>
+									<Button type="submit" variant="primary" size="sm" loading={savingDemo}>
+										save
+									</Button>
+								</div>
+							</form>
+						</Popover>
+					</div>
+				{/if}
+
+				{#if project.kind === 'software'}
+					<div bind:this={hackatimeBtnWrapEl} class:is-highlighted={highlightedTarget === 'hackatime'}>
+						<Popover bind:open={hackatimeOverlayOpen} placement="bottom" align="end" torn>
+							{#snippet trigger({ open, controls })}
+								<button
+									type="button"
+									class="repo-btn"
+									class:is-missing={!project.hackatimeProject}
+									aria-expanded={open}
+									aria-controls={controls}
+									onclick={() => {
+										hackatimeFilter = '';
+										hackatimeOverlayOpen = !hackatimeOverlayOpen;
+									}}
+								>
+									<Icon name="clock" size={16} />
+									<span title={project.hackatimeProject || undefined}>
+										{#if selectedHackatimeList.length > 1}
+											{selectedHackatimeList.length} hackatime projects
+										{:else if selectedHackatimeList.length === 1}
+											{selectedHackatimeList[0]}
+										{:else}
+											add hackatime
+										{/if}
+									</span>
+								</button>
+							{/snippet}
+							<div class="flyout-form">
+								<span class="flyout-label">hackatime project</span>
+								<Input
+									size="sm"
+									placeholder="filter projects..."
+									bind:value={hackatimeFilter}
+								/>
+								<div class="hackatime-list">
+									{#each filteredHackatime as opt (opt.name)}
+										<button
+											type="button"
+											class="hackatime-opt"
+											class:is-selected={selectedHackatimeSet.has(opt.name)}
+											disabled={savingHackatime}
+											onclick={(e) => void handleHackatimeOptionClick(e, opt)}
+										>
+											<span class="hackatime-name">{opt.name}</span>
+											<span class="hackatime-time">{formatDuration(opt.seconds)}</span>
+										</button>
+									{:else}
+										<p class="hackatime-empty">no matching projects</p>
+									{/each}
+								</div>
+								<span class="flyout-hint">hold shift + click to select multiple</span>
+								{#if project.hackatimeProject}
+									<div class="flyout-actions">
+										<Button
+											variant="outline"
+											size="sm"
+											disabled={savingHackatime}
+											onclick={() => void saveHackatimeSelection('', 0, true)}
+										>
+											clear
+										</Button>
+										<Button
+											variant="primary"
+											size="sm"
+											onclick={() => (hackatimeOverlayOpen = false)}
+										>
+											done
+										</Button>
+									</div>
+								{/if}
+							</div>
+						</Popover>
+					</div>
+				{/if}
+
+				<div bind:this={repoBtnWrapEl} class:is-highlighted={highlightedTarget === 'repo'}>
+					<Popover bind:open={repoOverlayOpen} placement="bottom" align="end" torn>
+						{#snippet trigger({ open, controls })}
+							{#if project.repoUrl}
+								<a
+									class="repo-btn"
+									href={project.repoUrl}
+									target="_blank"
+									rel="noopener nofollow"
+									aria-expanded={open}
+									aria-controls={controls}
+									title="Right-click to change repository URL"
+									oncontextmenu={(e) => {
+										e.preventDefault();
+										openRepoOverlay();
+									}}
+								>
+									<Icon name={repoIcon(project.repoUrl)} size={16} />
+									<span>open repository</span>
+								</a>
+							{:else}
+								<button
+									type="button"
+									class="repo-btn is-missing"
+									aria-expanded={open}
+									aria-controls={controls}
+									onclick={openRepoOverlay}
+								>
+									<Icon name="code" size={16} />
+									<span>add repo</span>
+								</button>
+							{/if}
+						{/snippet}
+						<form
+							onsubmit={(e) => {
+								e.preventDefault();
+								void saveRepoUrl(false);
+							}}
+							class="flyout-form"
+						>
+							<span class="flyout-label">repository url</span>
+							<Input
+								type="url"
+								size="sm"
+								placeholder="https://github.com/..."
+								bind:value={repoDraftUrl}
+							/>
+							<div class="flyout-actions">
+								{#if project.repoUrl}
+									<Button
+										variant="outline"
+										size="sm"
+										disabled={savingRepo}
+										onclick={() => void saveRepoUrl(true)}
+									>
+										clear
+									</Button>
+								{/if}
+								<Button
+									variant="outline"
+									size="sm"
+									onclick={() => (repoOverlayOpen = false)}
+								>
+									cancel
+								</Button>
+								<Button type="submit" variant="primary" size="sm" loading={savingRepo}>
+									save
+								</Button>
+							</div>
+						</form>
+					</Popover>
+				</div>
 
 				<DropdownMenu
 					items={menuItems}
@@ -406,7 +1023,9 @@
 					size="sm"
 					label="project actions"
 					onSelect={(item) => {
-						if (item.href) void goto(item.href);
+						if (item.id === 'toggle-kind') void toggleProjectKind();
+						else if (item.id === 'delete') deleteOpen = true;
+						else if (item.href) void goto(item.href);
 					}}
 				>
 					{#snippet trigger()}
@@ -433,63 +1052,217 @@
 			</Badge>
 		</div>
 
-		{#if project.description}
-			<p class="project-desc"><EmojiText text={project.description} emojis={data.emojis} /></p>
-		{/if}
+		<div bind:this={descEl} class:is-highlighted={highlightedTarget === 'desc'}>
+			{#if editingField === 'description'}
+				<p
+					bind:this={fieldEditEl}
+					class="project-desc inline-editing"
+					contenteditable="plaintext-only"
+					onblur={() => void commitProjectEdit('description')}
+					onkeydown={(e) => handleInlineFieldKeydown(e, 'description', true)}
+				>
+					{project.description}
+				</p>
+			{:else}
+				<p class="project-desc editable-target">
+					<button
+						type="button"
+						class="inline-edit-trigger"
+						class:is-empty={!project.description}
+						onclick={() => void startProjectEdit('description')}
+						title="Click to edit description"
+					>
+						<span>
+							{#if project.description}
+								<EmojiText text={project.description} emojis={data.emojis} />
+							{:else}
+								add a description...
+							{/if}
+						</span>
+						<span class="hover-pencil" aria-hidden="true">
+							<Icon name="pencil" size={14} />
+						</span>
+					</button>
+				</p>
+			{/if}
+		</div>
 
 		<div class="main-cards-grid" class:is-single={!hasLeftCard}>
 			{#if hasLeftCard}
-				<div
-					class="replaces-card"
-					class:is-split={Boolean(project.replacesWhat && project.whatGotWorse)}
-				>
-					{#if project.replacesWhat}
-						<div class="replaces-section">
+				<div class="replaces-card is-split">
+					<div
+						bind:this={replacesEl}
+						class="replaces-section"
+						class:is-highlighted={highlightedTarget === 'replaces'}
+					>
+						<span class="replaces-head">
+							<Icon name="repeat" size={16} />
+							<span>replaces</span>
+						</span>
+						{#if editingField === 'replacesWhat'}
+							<p
+								bind:this={fieldEditEl}
+								class="replaces-v inline-editing"
+								contenteditable="plaintext-only"
+								onblur={() => void commitProjectEdit('replacesWhat')}
+								onkeydown={(e) => handleInlineFieldKeydown(e, 'replacesWhat', false)}
+							>
+								{project.replacesWhat}
+							</p>
+						{:else}
+							<p class="replaces-v editable-target">
+								<button
+									type="button"
+									class="inline-edit-trigger"
+									class:is-empty={!project.replacesWhat}
+									onclick={() => void startProjectEdit('replacesWhat')}
+									title="Click to edit what it replaces"
+								>
+									<span>
+										{#if project.replacesWhat}
+											<EmojiText text={project.replacesWhat} emojis={data.emojis} />
+										{:else}
+											add what it replaces...
+										{/if}
+									</span>
+									<span class="hover-pencil" aria-hidden="true">
+										<Icon name="pencil" size={14} />
+									</span>
+								</button>
+							</p>
+						{/if}
+					</div>
+
+					<svg
+						class="replaces-divider-svg"
+						viewBox="0 0 200 8"
+						preserveAspectRatio="none"
+						aria-hidden="true"
+					>
+						<path d="M0 4 C45 2.4 115 5.6 200 4" />
+					</svg>
+
+					<div
+						bind:this={worseEl}
+						class="replaces-section"
+						class:is-highlighted={highlightedTarget === 'worse'}
+					>
+						<div class="section-head-row">
 							<span class="replaces-head">
-								<Icon name="repeat" size={16} />
-								<span>replaces</span>
+								<Icon name="warning-diamond" size={16} />
+								<span>what got worse</span>
 							</span>
-							<p class="replaces-v">
-								<EmojiText text={project.replacesWhat} emojis={data.emojis} />
-							</p>
-						</div>
-					{/if}
-
-					{#if project.replacesWhat && project.whatGotWorse}
-						<svg
-							class="replaces-divider-svg"
-							viewBox="0 0 200 8"
-							preserveAspectRatio="none"
-							aria-hidden="true"
-						>
-							<path d="M0 4 C45 2.4 115 5.6 200 4" />
-						</svg>
-					{/if}
-
-					{#if project.whatGotWorse}
-						<div class="replaces-section">
-							<div class="section-head-row">
-								<span class="replaces-head">
-									<Icon name="warning-diamond" size={16} />
-									<span>what got worse</span>
-								</span>
-								{#if project.gotWorseLink}
-									<a
-										class="source-btn"
-										href={project.gotWorseLink}
-										target="_blank"
-										rel="noopener nofollow"
+							<div class="source-wrap">
+								<Popover bind:open={sourceOverlayOpen} placement="bottom" align="end" torn>
+									{#snippet trigger({ open, controls })}
+										{#if project.gotWorseLink}
+											<a
+												class="source-btn"
+												href={project.gotWorseLink}
+												target="_blank"
+												rel="noopener nofollow"
+												aria-expanded={open}
+												aria-controls={controls}
+												title="Right-click to change source URL"
+												oncontextmenu={(e) => {
+													e.preventDefault();
+													openSourceOverlay();
+												}}
+											>
+												<Icon name="link" size={14} />
+												<span>source</span>
+											</a>
+										{:else}
+											<button
+												type="button"
+												class="source-btn is-empty"
+												aria-expanded={open}
+												aria-controls={controls}
+												onclick={openSourceOverlay}
+												oncontextmenu={(e) => {
+													e.preventDefault();
+													openSourceOverlay();
+												}}
+											>
+												<Icon name="link" size={14} />
+												<span>add source</span>
+											</button>
+										{/if}
+									{/snippet}
+									<form
+										onsubmit={(e) => {
+											e.preventDefault();
+											void saveSourceUrl(false);
+										}}
+										class="flyout-form"
 									>
-										<Icon name="link" size={14} />
-										<span>source</span>
-									</a>
-								{/if}
+										<span class="flyout-label">source url</span>
+										<Input
+											type="url"
+											size="sm"
+											placeholder="https://..."
+											bind:value={sourceDraftUrl}
+										/>
+										<div class="flyout-actions">
+											{#if project.gotWorseLink}
+												<Button
+													variant="outline"
+													size="sm"
+													disabled={savingSource}
+													onclick={() => void saveSourceUrl(true)}
+												>
+													clear
+												</Button>
+											{/if}
+											<Button
+												variant="outline"
+												size="sm"
+												onclick={() => (sourceOverlayOpen = false)}
+											>
+												cancel
+											</Button>
+											<Button type="submit" variant="primary" size="sm" loading={savingSource}>
+												save
+											</Button>
+										</div>
+									</form>
+								</Popover>
 							</div>
-							<p class="replaces-v is-body">
-								<EmojiText text={project.whatGotWorse} emojis={data.emojis} />
-							</p>
 						</div>
-					{/if}
+
+						{#if editingField === 'whatGotWorse'}
+							<p
+								bind:this={fieldEditEl}
+								class="replaces-v is-body inline-editing"
+								contenteditable="plaintext-only"
+								onblur={() => void commitProjectEdit('whatGotWorse')}
+								onkeydown={(e) => handleInlineFieldKeydown(e, 'whatGotWorse', true)}
+							>
+								{project.whatGotWorse}
+							</p>
+						{:else}
+							<p class="replaces-v is-body editable-target">
+								<button
+									type="button"
+									class="inline-edit-trigger"
+									class:is-empty={!project.whatGotWorse}
+									onclick={() => void startProjectEdit('whatGotWorse')}
+									title="Click to edit what got worse"
+								>
+									<span>
+										{#if project.whatGotWorse}
+											<EmojiText text={project.whatGotWorse} emojis={data.emojis} />
+										{:else}
+											add what got worse...
+										{/if}
+									</span>
+									<span class="hover-pencil" aria-hidden="true">
+										<Icon name="pencil" size={14} />
+									</span>
+								</button>
+							</p>
+						{/if}
+					</div>
 				</div>
 			{/if}
 
@@ -512,30 +1285,23 @@
 							>
 								<div class="todo-links">
 									{#each data.missing as item (item)}
-										{#if item === 'a cover image'}
-											<button
-												type="button"
-												class="todo-item-link"
-												onclick={() => coverInputEl?.click()}
-											>
-												<span>add {item}</span>
-												<Icon name="image-new" size={14} />
-											</button>
-										{:else if item === 'a journal entry'}
-											<button
-												type="button"
-												class="todo-item-link"
-												onclick={openInlineJournalForm}
-											>
-												<span>add {item}</span>
-												<Icon name="plus" size={14} />
-											</button>
-										{:else}
-											<a class="todo-item-link" href="/projects/{project.id}/edit">
-												<span>add {item}</span>
-												<Icon name="arrow-right" size={14} />
-											</a>
-										{/if}
+										<button
+											type="button"
+											class="todo-item-link"
+											onclick={() => handleMissingClick(item)}
+										>
+											<span>add {item}</span>
+											<Icon
+												name={item === 'a cover image'
+													? 'image'
+													: item === 'a journal entry'
+														? 'plus'
+														: item === 'the hackatime project'
+															? 'clock'
+															: 'pencil'}
+												size={14}
+											/>
+										</button>
 									{/each}
 									{#if !data.canShip}
 										<a class="todo-item-link" href="/account">
@@ -607,7 +1373,7 @@
 		</div>
 
 		{#if journalFormOpen}
-			<div class="inline-composer">
+			<div class="inline-composer" transition:slide={{ duration: 240, easing: cubicOut }}>
 				<Card
 					torn
 					tornEdges={['top', 'right', 'bottom', 'left']}
@@ -615,81 +1381,14 @@
 					padding="md"
 					seed={project.id + 55}
 				>
-					<form
-						method="POST"
-						action="?/addJournalEntry"
-						class="journal-form"
-						use:enhance={() => {
-							savingJournal = true;
-							return async ({ result, update }) => {
-								savingJournal = false;
-								await update();
-								if (result.type === 'success') {
-									journalFormOpen = false;
-								}
-							};
-						}}
-					>
-						{#if form?.journalError}
-							<Alert variant="danger">{form.journalError}</Alert>
-						{/if}
-
-						<label class="j-field">
-							<span class="j-label">title</span>
-							<Input
-								name="title"
-								placeholder="wired up the rotary encoder"
-								value={form?.journalValues?.title ?? ''}
-								required
-							/>
-						</label>
-
-						<div class="j-row">
-							<label class="j-field">
-								<span class="j-label">hours logged</span>
-								<Input
-									name="timeLogged"
-									type="number"
-									step="0.1"
-									min="0.1"
-									max="200"
-									placeholder="1.5"
-									value={form?.journalValues?.timeLogged ?? '1'}
-									required
-								/>
-							</label>
-
-							<label class="j-field">
-								<span class="j-label">lapse / media link (optional)</span>
-								<Input
-									name="lapseUrl"
-									type="url"
-									placeholder="https://..."
-									value={form?.journalValues?.lapseUrl ?? ''}
-								/>
-							</label>
-						</div>
-
-						<label class="j-field">
-							<span class="j-label">what did you work on?</span>
-							<Textarea
-								name="content"
-								rows={3}
-								placeholder="notes, decisions, or anything you fixed..."
-								value={form?.journalValues?.content ?? ''}
-								required
-							/>
-						</label>
-
-						<div class="j-actions">
-							<Button variant="outline" size="sm" onclick={() => (journalFormOpen = false)}>
-								cancel
-							</Button>
-							<Button type="submit" variant="primary" size="sm" loading={savingJournal}>
-								save entry
-							</Button>
-						</div>
-					</form>
+					<JournalComposer
+						projectId={project.id}
+						emojis={data.emojis}
+						initialValues={form?.journalValues}
+						errorMessage={form?.journalError}
+						onSuccess={() => (journalFormOpen = false)}
+						onCancel={() => (journalFormOpen = false)}
+					/>
 				</Card>
 			</div>
 		{/if}
@@ -721,7 +1420,7 @@
 				<ol class="journal-timeline">
 					{#each block.events as ev, i (ev.key)}
 						{@const isLast = i === block.events.length - 1}
-						<li class="jt-item">
+						<li class="jt-item" transition:slide={{ duration: 220, easing: cubicOut }}>
 							<div class="jt-rail" aria-hidden="true">
 								<span class="jt-icon">
 									<Icon name={ev.icon} size={18} />
@@ -742,25 +1441,39 @@
 
 							<div class="jt-body">
 								{#if ev.kind === 'journal'}
+									{@const entry = ev.entry}
+									{@const isEditing = editingEntryId === entry.id}
+									{@const lapseUrls = parseLapseUrls(entry.lapseUrl)}
 									<div class="entry-head">
 										<div class="entry-title-row">
 											<h3 class="entry-title">
-												<EmojiText text={ev.entry.title} emojis={data.emojis} />
+												<EmojiText text={entry.title} emojis={data.emojis} />
 											</h3>
 											<div class="entry-meta">
 												<Badge variant="outline" size="sm">
-													{formatAmount(ev.entry.timeLogged)} h
+													{formatAmount(entry.timeLogged)} h
 												</Badge>
-												{#if ev.entry.lapseUrl}
-													<a
-														class="source-btn"
-														href={ev.entry.lapseUrl}
-														target="_blank"
-														rel="noopener nofollow"
+												{#if !isEditing}
+													<DropdownMenu
+														items={entryMenuItems()}
+														placement="bottom-end"
+														size="sm"
+														label="journal entry actions"
+														onSelect={(item) => {
+															if (item.id === 'edit') startEntryEdit(entry);
+															else if (item.id === 'delete') void deleteJournalEntry(entry.id);
+														}}
 													>
-														<Icon name="link" size={13} />
-														<span>lapse</span>
-													</a>
+														{#snippet trigger()}
+															<span class="entry-more-btn" aria-hidden="true">
+																<svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+																	<rect x="2" y="6.5" width="3" height="3" />
+																	<rect x="6.5" y="6.5" width="3" height="3" />
+																	<rect x="11" y="6.5" width="3" height="3" />
+																</svg>
+															</span>
+														{/snippet}
+													</DropdownMenu>
 												{/if}
 											</div>
 										</div>
@@ -768,15 +1481,67 @@
 									</div>
 
 									<div class="jt-card">
-										<Card
-											torn
-											tornEdges={['top', 'right', 'bottom', 'left']}
-											paper
-											padding="md"
-											seed={ev.entry.id + 100}
-										>
-											<Markdown source={ev.entry.content} emojis={data.emojis} />
-										</Card>
+										{#if isEditing}
+											<div class="entry-editor-box" transition:slide={{ duration: 220, easing: cubicOut }}>
+												<JournalComposer
+													projectId={project.id}
+													action="?/updateJournalEntry"
+													entryId={entry.id}
+													submitLabel="save changes"
+													emojis={data.emojis}
+													initialValues={{
+														title: entry.title,
+														content: entry.content,
+														timeLogged: String(entry.timeLogged),
+														lapseUrl: entry.lapseUrl ?? ''
+													}}
+													errorMessage={entryEditError || form?.journalEditError}
+													onSuccess={() => (editingEntryId = null)}
+													onCancel={() => (editingEntryId = null)}
+												/>
+											</div>
+										{:else}
+											<Card
+												torn
+												tornEdges={['top', 'right', 'bottom', 'left']}
+												paper
+												padding="md"
+												seed={entry.id + 100}
+											>
+												<Markdown source={entry.content} emojis={data.emojis} />
+												{#if lapseUrls.length > 0}
+													<svg
+														class="card-dashed-sep"
+														viewBox="0 0 200 8"
+														preserveAspectRatio="none"
+														aria-hidden="true"
+													>
+														<path d="M0 4 C45 2.6 115 5.4 200 4" />
+													</svg>
+													<div class="lapse-cards-grid">
+														{#each lapseUrls as url, lIdx (url + lIdx)}
+															<a
+																class="lapse-card"
+																href={url}
+																target="_blank"
+																rel="noopener nofollow"
+															>
+																<div class="lapse-card-left">
+																	<Icon name="link" size={14} />
+																	<div class="lapse-card-text">
+																		<span class="lapse-card-title">
+																			{lapseUrls.length === 1 ? 'lapse' : `lapse ${lIdx + 1}`}
+																		</span>
+																		<span class="lapse-card-url">{shortUrl(url)}</span>
+																	</div>
+																</div>
+																<Icon name="external-link" size={14} />
+															</a>
+														{/each}
+													</div>
+												{/if}
+											</Card>
+										{/if}
 									</div>
 								{:else if ev.kind === 'ship_submitted'}
 									<div class="entry-head">
@@ -861,6 +1626,32 @@
 			{/if}
 		{/each}
 	</section>
+
+	<Dialog bind:open={deleteOpen} title="delete {project.name}?" torn size="sm">
+		<form
+			method="POST"
+			action="?/deleteProject"
+			class="delete-form"
+			use:enhance={() => {
+				deletingProject = true;
+				return async ({ update }) => {
+					deletingProject = false;
+					await update();
+				};
+			}}
+		>
+			{#if form?.deleteError}
+				<Alert variant="danger">{form.deleteError}</Alert>
+			{/if}
+			<p class="delete-copy">this removes the project and its journal entries. it cant be undone.</p>
+			<div class="delete-actions">
+				<Button variant="outline" size="sm" onclick={() => (deleteOpen = false)}>cancel</Button>
+				<Button type="submit" variant="danger" size="sm" loading={deletingProject}>
+					delete project
+				</Button>
+			</div>
+		</form>
+	</Dialog>
 </div>
 
 <style>
@@ -1178,6 +1969,259 @@
 		line-height: 1.5;
 	}
 
+	.title-editable-wrap {
+		min-width: 0;
+		flex: 1 1 auto;
+	}
+
+	.editable-target {
+		display: block;
+	}
+
+	.inline-edit-trigger {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 8px;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		font: inherit;
+		color: inherit;
+		text-align: left;
+		cursor: pointer;
+		user-select: none;
+		-webkit-user-select: none;
+		max-width: 100%;
+	}
+
+	.inline-edit-trigger.is-empty {
+		color: var(--ui-muted);
+		font-style: italic;
+		font-weight: normal;
+	}
+
+	.hover-pencil {
+		display: inline-flex;
+		align-items: center;
+		color: var(--ui-muted);
+		opacity: 0;
+		flex: none;
+		transition: opacity 0.14s ease;
+	}
+
+	.inline-edit-trigger:hover .hover-pencil,
+	.inline-edit-trigger:focus-visible .hover-pencil {
+		opacity: 0.78;
+	}
+
+	.inline-editing {
+		outline: none;
+		border-bottom: 1.5px dashed var(--ui-border, #230b47);
+		padding-bottom: 1px;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+
+	.source-wrap {
+		position: relative;
+	}
+
+	.source-btn.is-empty {
+		border-style: dashed;
+		color: var(--ui-muted);
+		cursor: pointer;
+	}
+
+	.flyout-form {
+		display: grid;
+		gap: 8px;
+		min-width: 240px;
+	}
+
+	.flyout-label {
+		font-family: var(--ui-font-heading);
+		font-size: 0.8rem;
+		color: var(--ui-muted);
+	}
+
+	.flyout-hint {
+		font-size: 0.74rem;
+		color: var(--ui-muted);
+	}
+
+	.flyout-actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: 6px;
+	}
+
+	.hackatime-list {
+		display: grid;
+		gap: 3px;
+		max-height: 170px;
+		overflow-y: auto;
+	}
+
+	.hackatime-opt {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		width: 100%;
+		padding: 6px 8px;
+		border: 1.5px solid transparent;
+		border-radius: 6px;
+		background: transparent;
+		color: var(--ui-ink, #2b0f54);
+		font-family: var(--ui-font);
+		font-size: 0.85rem;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.hackatime-opt:hover,
+	.hackatime-opt.is-selected {
+		background: var(--ui-selected-bg, color-mix(in srgb, var(--ui-accent) 25%, #ffffff));
+		border-color: var(--ui-border-soft, #d5c6bd);
+	}
+
+	.hackatime-name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.hackatime-time {
+		flex: none;
+		font-size: 0.78rem;
+		color: var(--ui-muted);
+	}
+
+	.hackatime-empty {
+		margin: 6px 2px;
+		font-size: 0.82rem;
+		color: var(--ui-muted);
+	}
+
+	.entry-meta :global(.ui-menu-trigger) {
+		height: 25px;
+		min-height: 25px;
+		padding: 0 7px;
+		border-radius: 6px;
+		background: var(--ui-surface, #ffffff);
+		color: var(--ui-ink, #2b0f54);
+		border-color: var(--ui-border, #230b47);
+	}
+
+	.entry-meta :global(.ui-menu-trigger:hover) {
+		background: var(--ui-surface-hover);
+	}
+
+	.entry-meta :global(.ui-menu-chev) {
+		display: none;
+	}
+
+	.entry-more-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		line-height: 1;
+	}
+
+	.entry-editor-box {
+		padding: 14px;
+		border: 2px solid var(--ui-border, #230b47);
+		border-radius: var(--ui-radius, 10px);
+		background: var(--ui-surface, #ffffff);
+	}
+
+	.card-dashed-sep {
+		display: block;
+		width: 100%;
+		height: 8px;
+		margin: 12px 0 10px;
+		overflow: visible;
+	}
+
+	.card-dashed-sep path {
+		fill: none;
+		stroke: var(--ui-border-soft, #d5c6bd);
+		stroke-width: 2;
+		stroke-dasharray: 6 5;
+		stroke-linecap: round;
+		vector-effect: non-scaling-stroke;
+	}
+
+	.lapse-cards-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+		gap: 8px;
+	}
+
+	.lapse-card {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding: 8px 12px;
+		border: 1.5px solid var(--ui-border-soft, #d5c6bd);
+		border-radius: 7px;
+		background: var(--ui-surface, #ffffff);
+		color: var(--ui-ink, #2b0f54);
+		text-decoration: none;
+		min-width: 0;
+		transition:
+			border-color 0.14s ease,
+			background-color 0.14s ease;
+	}
+
+	.lapse-card:hover {
+		border-color: var(--ui-border, #230b47);
+		background: var(--ui-surface-hover);
+	}
+
+	.lapse-card-left {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+	}
+
+	.lapse-card-text {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+
+	.lapse-card-title {
+		font-family: var(--ui-font-heading);
+		font-size: 0.82rem;
+		line-height: 1.2;
+	}
+
+	.lapse-card-url {
+		font-size: 0.76rem;
+		color: var(--ui-muted);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.is-highlighted {
+		border-radius: 7px;
+		box-shadow: 0 0 0 3px var(--ui-accent, #ffbfea);
+		animation: target-pulse 1.4s ease-out;
+	}
+
+	@keyframes target-pulse {
+		0% {
+			box-shadow: 0 0 0 5px var(--ui-accent, #ffbfea);
+		}
+		100% {
+			box-shadow: 0 0 0 0 transparent;
+		}
+	}
+
 	.main-cards-grid {
 		margin-top: 6px;
 		display: grid;
@@ -1325,6 +2369,23 @@
 		margin-top: 0;
 	}
 
+	.delete-form {
+		display: grid;
+		gap: 14px;
+	}
+
+	.delete-copy {
+		margin: 0;
+		color: var(--ui-muted);
+		line-height: 1.5;
+	}
+
+	.delete-actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: 8px;
+	}
+
 	.journal-part {
 		padding-top: 24px;
 		padding-bottom: 28px;
@@ -1350,6 +2411,8 @@
 	}
 
 	.inline-composer {
+		position: relative;
+		z-index: 25;
 		margin-bottom: 24px;
 	}
 
@@ -1492,41 +2555,261 @@
 		color: var(--ui-muted);
 	}
 
-	.journal-form {
-		display: grid;
-		gap: 14px;
+	@media (max-width: 720px) {
+		.title-editable-wrap {
+		min-width: 0;
+		flex: 1 1 auto;
 	}
 
-	.j-row {
-		display: grid;
-		grid-template-columns: 140px minmax(0, 1fr);
-		gap: 12px;
+	.editable-target {
+		display: block;
 	}
 
-	.j-field {
-		display: grid;
-		gap: 6px;
+	.inline-edit-trigger {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 8px;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		font: inherit;
+		color: inherit;
+		text-align: left;
+		cursor: pointer;
+		user-select: none;
+		-webkit-user-select: none;
+		max-width: 100%;
 	}
 
-	.j-label {
+	.inline-edit-trigger.is-empty {
+		color: var(--ui-muted);
+		font-style: italic;
+		font-weight: normal;
+	}
+
+	.hover-pencil {
+		display: inline-flex;
+		align-items: center;
+		color: var(--ui-muted);
+		opacity: 0;
+		flex: none;
+		transition: opacity 0.14s ease;
+	}
+
+	.inline-edit-trigger:hover .hover-pencil,
+	.inline-edit-trigger:focus-visible .hover-pencil {
+		opacity: 0.78;
+	}
+
+	.inline-editing {
+		outline: none;
+		border-bottom: 1.5px dashed var(--ui-border, #230b47);
+		padding-bottom: 1px;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+
+	.source-wrap {
+		position: relative;
+	}
+
+	.source-btn.is-empty {
+		border-style: dashed;
+		color: var(--ui-muted);
+		cursor: pointer;
+	}
+
+	.flyout-form {
+		display: grid;
+		gap: 8px;
+		min-width: 240px;
+	}
+
+	.flyout-label {
 		font-family: var(--ui-font-heading);
-		font-size: 0.86rem;
+		font-size: 0.8rem;
 		color: var(--ui-muted);
 	}
 
-	.j-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: 8px;
-		margin-top: 4px;
+	.flyout-hint {
+		font-size: 0.74rem;
+		color: var(--ui-muted);
 	}
 
-	@media (max-width: 720px) {
-		.main-cards-grid {
-			grid-template-columns: 1fr;
-		}
+	.flyout-actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: 6px;
+	}
 
-		.j-row {
+	.hackatime-list {
+		display: grid;
+		gap: 3px;
+		max-height: 170px;
+		overflow-y: auto;
+	}
+
+	.hackatime-opt {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		width: 100%;
+		padding: 6px 8px;
+		border: 1.5px solid transparent;
+		border-radius: 6px;
+		background: transparent;
+		color: var(--ui-ink, #2b0f54);
+		font-family: var(--ui-font);
+		font-size: 0.85rem;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.hackatime-opt:hover,
+	.hackatime-opt.is-selected {
+		background: var(--ui-selected-bg, color-mix(in srgb, var(--ui-accent) 25%, #ffffff));
+		border-color: var(--ui-border-soft, #d5c6bd);
+	}
+
+	.hackatime-name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.hackatime-time {
+		flex: none;
+		font-size: 0.78rem;
+		color: var(--ui-muted);
+	}
+
+	.hackatime-empty {
+		margin: 6px 2px;
+		font-size: 0.82rem;
+		color: var(--ui-muted);
+	}
+
+	.entry-meta :global(.ui-menu-trigger) {
+		height: 25px;
+		min-height: 25px;
+		padding: 0 7px;
+		border-radius: 6px;
+		background: var(--ui-surface, #ffffff);
+		color: var(--ui-ink, #2b0f54);
+		border-color: var(--ui-border, #230b47);
+	}
+
+	.entry-meta :global(.ui-menu-trigger:hover) {
+		background: var(--ui-surface-hover);
+	}
+
+	.entry-meta :global(.ui-menu-chev) {
+		display: none;
+	}
+
+	.entry-more-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		line-height: 1;
+	}
+
+	.entry-editor-box {
+		padding: 14px;
+		border: 2px solid var(--ui-border, #230b47);
+		border-radius: var(--ui-radius, 10px);
+		background: var(--ui-surface, #ffffff);
+	}
+
+	.card-dashed-sep {
+		display: block;
+		width: 100%;
+		height: 8px;
+		margin: 12px 0 10px;
+		overflow: visible;
+	}
+
+	.card-dashed-sep path {
+		fill: none;
+		stroke: var(--ui-border-soft, #d5c6bd);
+		stroke-width: 2;
+		stroke-dasharray: 6 5;
+		stroke-linecap: round;
+		vector-effect: non-scaling-stroke;
+	}
+
+	.lapse-cards-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+		gap: 8px;
+	}
+
+	.lapse-card {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding: 8px 12px;
+		border: 1.5px solid var(--ui-border-soft, #d5c6bd);
+		border-radius: 7px;
+		background: var(--ui-surface, #ffffff);
+		color: var(--ui-ink, #2b0f54);
+		text-decoration: none;
+		min-width: 0;
+		transition:
+			border-color 0.14s ease,
+			background-color 0.14s ease;
+	}
+
+	.lapse-card:hover {
+		border-color: var(--ui-border, #230b47);
+		background: var(--ui-surface-hover);
+	}
+
+	.lapse-card-left {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+	}
+
+	.lapse-card-text {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+
+	.lapse-card-title {
+		font-family: var(--ui-font-heading);
+		font-size: 0.82rem;
+		line-height: 1.2;
+	}
+
+	.lapse-card-url {
+		font-size: 0.76rem;
+		color: var(--ui-muted);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.is-highlighted {
+		border-radius: 7px;
+		box-shadow: 0 0 0 3px var(--ui-accent, #ffbfea);
+		animation: target-pulse 1.4s ease-out;
+	}
+
+	@keyframes target-pulse {
+		0% {
+			box-shadow: 0 0 0 5px var(--ui-accent, #ffbfea);
+		}
+		100% {
+			box-shadow: 0 0 0 0 transparent;
+		}
+	}
+
+	.main-cards-grid {
 			grid-template-columns: 1fr;
 		}
 	}

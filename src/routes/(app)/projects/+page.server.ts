@@ -5,7 +5,7 @@ import { getPrecomputedPalette } from '#lib/server/imagePalette.ts';
 import { listProjects, refreshTrackedSecondsLater } from '#lib/server/projects.ts';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, url }) => {
+export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	const hackatimeLinkOpen = getHackatimeConfig() !== null;
 	if (!locals.user) {
 		return {
@@ -50,13 +50,18 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		.join('\n');
 	const emojis = await resolveMarkdownEmojis(emojiSource);
 
+	const deleted = Boolean(cookies.get('project_deleted'));
+	if (deleted) {
+		cookies.delete('project_deleted', { path: '/projects' });
+	}
+
 	return {
 		projects,
 		emojis,
 		loginOpen: true,
 		// so they hear about the id check before they fill in a whole project
 		verified: locals.user.yswsEligible,
-		deleted: url.searchParams.has('deleted'),
+		deleted,
 		// linking is optional: without it, hours are found through their slack id
 		hackatimeLinked: Boolean(locals.user.hackatimeId),
 		hackatime: url.searchParams.get('hackatime'),
