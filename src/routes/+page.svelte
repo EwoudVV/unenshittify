@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { version } from '../../package.json';
 	import RsvpForm from '#lib/components/RsvpForm.svelte';
+	import RsvpVisualizer from '#lib/components/RsvpVisualizer.svelte';
 	import SiteFooter from '#lib/components/SiteFooter.svelte';
 	import Wobble from '#lib/components/Wobble.svelte';
 	import Accordion, { type AccordionItem } from '#ui/Accordion.svelte';
@@ -90,6 +90,13 @@
 	];
 
 	let openFaq = $state<string>('who');
+	let rsvpRefreshKey = $state(0);
+
+	$effect(() => {
+		if (form?.ok) {
+			rsvpRefreshKey += 1;
+		}
+	});
 
 	const howTimeline: TimelineItem[] = [
 		{
@@ -148,11 +155,7 @@
 			/>
 		</a>
 		<nav class="topnav" aria-label="site navigation">
-			{#if data.signedIn}
-				<a href="/projects">projects</a>
-			{/if}
-			<a href="/docs">docs</a>
-			<a class="nav-pill" href="/account">{data.signedIn ? 'account' : 'log in'}</a>
+			<a class="docs-ghost" href="/docs">docs</a>
 		</nav>
 	</div>
 
@@ -187,6 +190,7 @@
 			hcaEnabled={data.hcaEnabled}
 			hcaUrl={data.hcaUrl}
 		/>
+		<RsvpVisualizer initialStats={data.rsvpStats} refreshKey={rsvpRefreshKey} />
 	</section>
 
 	<hr class="perf" />
@@ -315,7 +319,7 @@
 	</section>
 </main>
 
-<SiteFooter docsLink showPhotoCredit {version} />
+<SiteFooter showMascot showPhotoCredit />
 
 <style>
 	.sheet {
@@ -368,13 +372,26 @@
 		text-decoration: none;
 	}
 
-	.topnav .nav-pill {
-		padding: 4px 10px;
-		border: 2px solid var(--ui-border, var(--color-ink));
-		border-radius: 7px;
-		background: var(--ui-surface, #ffffff);
+	.topnav .docs-ghost {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		height: 32px;
+		padding: 0 12px;
+		border: 2px solid transparent;
+		border-radius: 10px;
+		background: transparent;
 		color: var(--ui-ink, var(--color-ink));
+		transition:
+			background-color 0.14s ease,
+			border-color 0.14s ease;
 	}
+
+	.topnav .docs-ghost:hover {
+		background: var(--ui-surface-muted, #f1e6dc);
+		border-color: var(--ui-border-soft, rgba(43, 15, 84, 0.28));
+	}
+
 
 	.hero {
 		position: relative;
