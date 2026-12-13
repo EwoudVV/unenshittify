@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { copyToClipboard } from '#lib/clipboard.ts';
 	import EmojiText from '#lib/components/EmojiText.svelte';
 	import { formatDate } from '#lib/ships.ts';
 	import {
@@ -30,16 +31,12 @@
 	let cancelFormEl: HTMLFormElement | undefined = $state();
 
 	async function copyOrderId() {
-		try {
-			await navigator.clipboard.writeText(String(order.id));
-			copiedId = true;
-			clearTimeout(copyTimer);
-			copyTimer = setTimeout(() => {
-				copiedId = false;
-			}, 1600);
-		} catch {
-			// Ignore clipboard failures.
-		}
+		await copyToClipboard(String(order.id));
+		copiedId = true;
+		clearTimeout(copyTimer);
+		copyTimer = setTimeout(() => {
+			copiedId = false;
+		}, 1600);
 	}
 
 	const submitCancel: SubmitFunction = ({ cancel }) => {

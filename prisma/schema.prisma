@@ -137,6 +137,11 @@ enum ShopOrderStatus {
   rejected
 }
 
+enum ShopGrantRequestType {
+  merge
+  cancel
+}
+
 enum RollsLedgerType {
   project_payout
   shop_order
@@ -173,10 +178,12 @@ model User {
   projects       Project[]
   journals       Journal[]
   journalEntries JournalEntry[]
-  shopOrders     ShopOrder[]    @relation("OrderBuyer")
-  handledOrders  ShopOrder[]    @relation("OrderHandler")
-  grantRequests  GrantRequest[]
-  rollBalance    RollBalance?
+  shopOrders            ShopOrder[]        @relation("OrderBuyer")
+  handledOrders         ShopOrder[]        @relation("OrderHandler")
+  grantRequests         GrantRequest[]
+  shopGrantRequests     ShopGrantRequest[] @relation("ShopGrantRequester")
+  handledGrantRequests  ShopGrantRequest[] @relation("ShopGrantHandler")
+  rollBalance           RollBalance?
   rollsLedger    RollsLedger[]
   sessions       Session[]
   quickChecks    Ship[]         @relation("QuickChecks")
@@ -450,6 +457,25 @@ model GrantRequest {
   @@index([userId, createdAt(sort: Desc)])
   @@index([projectId])
   @@map("grant_requests")
+}
+
+model ShopGrantRequest {
+  id                Int                  @id @default(autoincrement())
+  userId            Int                  @map("user_id")
+  type              ShopGrantRequestType
+  grantLinks        String[]             @default([]) @map("grant_links")
+  noteToFulfiller   String?              @map("note_to_fulfiller")
+  noteFromFulfiller String?              @map("note_from_fulfiller")
+  handledByUserId   Int?                 @map("handled_by_user_id")
+  status            ShopOrderStatus      @default(pending)
+  createdAt         DateTime             @default(now()) @map("created_at")
+  updatedAt         DateTime             @updatedAt @map("updated_at")
+
+  user          User  @relation("ShopGrantRequester", fields: [userId], references: [id])
+  handledByUser User? @relation("ShopGrantHandler", fields: [handledByUserId], references: [id])
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("shop_grant_requests")
 }
 
 model RollBalance {

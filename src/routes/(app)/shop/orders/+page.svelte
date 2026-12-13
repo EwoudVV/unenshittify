@@ -25,8 +25,7 @@
 
 <div class="ui-theme">
 	<div class="part header-part">
-		<div class="title-header">
-			<h1>your orders</h1>
+		<div class="top-nav">
 			<Button variant="outline" size="sm" onclick={() => void goto('/shop')}>
 				<span class="btn-with-icon">
 					<Icon name="arrow-left" size={14} />
@@ -34,6 +33,7 @@
 				</span>
 			</Button>
 		</div>
+		<h1>your orders</h1>
 
 		{#if !data.orders}
 			<p class="lede">log in to see your orders.</p>
@@ -149,12 +149,8 @@
 		padding-bottom: 18px;
 	}
 
-	.title-header {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px 16px;
+	.top-nav {
+		margin-bottom: 12px;
 	}
 
 	.btn-with-icon {

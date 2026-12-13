@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { type ActorType, Prisma, type ShipStatus, type ShopRegion } from '@prisma/client';
 import {
 	type ChosenOption,
@@ -525,6 +525,7 @@ export async function createGrantRequest(input: {
 
 		const grant = await tx.grantRequest.create({
 			data: {
+				id: randomInt(10_000_000, 100_000_000),
 				userId: input.userId,
 				projectId: input.projectId,
 				amountUsd: amountRolls,
@@ -571,6 +572,59 @@ export async function loadGrantRequests(userId: number) {
 		status: row.status,
 		createdAt: row.createdAt,
 		project: row.project
+	}));
+}
+
+export async function createShopGrantRequest(input: {
+	userId: number;
+	type: 'merge' | 'cancel';
+	grantLinks: string[];
+	noteToFulfiller?: string | null;
+}) {
+	return getPrisma().shopGrantRequest.create({
+		data: {
+			id: randomInt(10_000_000, 100_000_000),
+			userId: input.userId,
+			type: input.type,
+			grantLinks: input.grantLinks,
+			noteToFulfiller: input.noteToFulfiller?.trim() || null
+		},
+		select: { id: true }
+	});
+}
+
+export async function loadShopGrantRequests(userId: number) {
+	const rows = await getPrisma().shopGrantRequest.findMany({
+		where: { userId },
+		orderBy: { createdAt: 'desc' },
+		select: {
+			id: true,
+			type: true,
+			grantLinks: true,
+			noteToFulfiller: true,
+			noteFromFulfiller: true,
+			status: true,
+			createdAt: true,
+			updatedAt: true,
+			handledByUser: { select: { slackUsername: true, firstName: true, lastName: true } }
+		}
+	});
+	return rows.map((row) => ({
+		id: row.id,
+		type: row.type,
+		grantLinks: row.grantLinks,
+		noteToFulfiller: row.noteToFulfiller,
+		noteFromFulfiller: row.noteFromFulfiller,
+		handledBy:
+			row.handledByUser?.slackUsername ||
+			[row.handledByUser?.firstName, row.handledByUser?.lastName]
+				.filter(Boolean)
+				.join(' ')
+				.trim() ||
+			null,
+		status: row.status,
+		createdAt: row.createdAt,
+		updatedAt: row.updatedAt
 	}));
 }
 
@@ -664,6 +718,7 @@ export async function placeOrder(
 
 		const order = await tx.shopOrder.create({
 			data: {
+				id: randomInt(10_000_000, 100_000_000),
 				userId: input.userId,
 				shopItemId: item.id,
 				shopSnapshotId: snapshot.id,
