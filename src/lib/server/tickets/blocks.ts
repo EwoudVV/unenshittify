@@ -42,6 +42,11 @@ export function sanitizeBroadcastMentions(text: string): string {
 		.replace(GROUP_MENTION_GLOBAL_RE, (_match, label?: string) => label || '@group');
 }
 
+/** a reply in a ticket thread that starts with ! is a note for the team, not for the asker */
+export function isTeamOnlyNote(text: string | undefined | null): boolean {
+	return (text ?? '').trimStart().startsWith('!');
+}
+
 export function startsWithStaffSkipPrefix(text: string | undefined | null): boolean {
 	const trimmed = (text ?? '').trimStart().toLowerCase();
 	return STAFF_SKIP_PREFIXES.some((prefix) => trimmed.startsWith(prefix));

@@ -33,6 +33,11 @@ export const TICKET_MESSAGES = {
 		return `:arrows_counterclockwise: ${who} reopened this ticket`;
 	},
 
+	/** only the staffer sees these, in the ticket thread in #unenshittify-tickets */
+	filesNotRelayed:
+		'files here only show for the team, so they werent sent to the help thread. post them there yourself',
+	relayFailed: 'that didnt make it to the help thread. try again, or reply there yourself',
+
 	unauthorizedResolve:
 		'Only the person who created this ticket or unenshittify support staff can mark it resolved.',
 	unauthorizedReopen:
