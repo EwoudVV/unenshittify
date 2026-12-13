@@ -18,8 +18,11 @@
 		tearEdges?: readonly TornEdge[];
 		/** deterministic seed for outline & tear teeth */
 		seed?: number;
+		/** draw only the border stroke above content (no fill) */
+		strokeOnly?: boolean;
 	}
-	let { radius = 10, jitter = 1.5, tear = 0, tearEdges, seed }: Props = $props();
+	let { radius = 10, jitter = 1.5, tear = 0, tearEdges, seed, strokeOnly = false }: Props =
+		$props();
 
 	// so two outlines never wobble the same way
 	const fallbackSeed = Math.floor(Math.random() * 2 ** 31);
@@ -53,6 +56,7 @@
 <span
 	class="wobble"
 	class:drawn={frames.length > 0}
+	class:stroke-only={strokeOnly}
 	class:torn-bottom-fallback={frames.length === 0 && hasBottomTearFallback}
 	style:--tear="{tear}px"
 	style:--fallback-radius="{radius}px"
@@ -100,6 +104,16 @@
 			no-repeat;
 		box-shadow: inset 0 0 0 var(--line, 3px)
 			var(--wobble-stroke, var(--ui-border, var(--color-ink)));
+	}
+
+	.wobble.stroke-only {
+		z-index: 10;
+		--fill: transparent;
+		background: none;
+	}
+
+	.wobble.stroke-only .fallback-body {
+		background: transparent;
 	}
 
 	.wobble.torn-bottom-fallback {

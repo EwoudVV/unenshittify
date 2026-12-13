@@ -9,6 +9,7 @@
 		bgColor?: string;
 		cellSize?: number;
 		rows?: number;
+		layers?: number;
 		seed?: number;
 		paper?: boolean;
 		class?: string;
@@ -22,6 +23,7 @@
 		bgColor = '',
 		cellSize = 5,
 		rows = 22,
+		layers = 3,
 		seed = 77,
 		paper = false,
 		class: className = ''
@@ -33,6 +35,7 @@
 
 	const cell = $derived(Math.min(10, Math.max(3, Math.round(cellSize))));
 	const rowCount = $derived(Math.min(36, Math.max(6, Math.round(rows))));
+	const layerCount = $derived(Math.min(5, Math.max(3, Math.round(layers))));
 	const W = $derived(COLS * cell);
 	const H = $derived(rowCount * cell);
 	const isVertical = $derived(side === 'left' || side === 'right');
@@ -66,14 +69,19 @@
 				const center = 0.5 + 0.14 * rawWave;
 				const noise = (rng() - 0.5) * 0.28;
 				let val = Math.max(0, Math.min(1, 0.5 + (base - center) / 0.56 + noise));
-				if (r === 0) val = rng() < 0.08 ? 0.15 : 0;
+				if (r === 0) val = 0;
 				if (r === rowCount - 1) val = 1;
 				grid[r][c] = val;
 			}
 		}
 
-		const levels = [0, 1 / 3, 2 / 3, 1];
-		const tones = ['', 'var(--d1)', 'var(--d2)', 'var(--d3)'];
+		const levels = Array.from({ length: layerCount + 1 }, (_, i) => i / layerCount);
+		const tones =
+			layerCount === 5
+				? ['', 'var(--d5-1)', 'var(--d5-2)', 'var(--d5-3)', 'var(--d5-4)', 'var(--d5-5)']
+				: layerCount === 4
+					? ['', 'var(--d4-1)', 'var(--d4-2)', 'var(--d4-3)', 'var(--d4-4)']
+					: ['', 'var(--d1)', 'var(--d2)', 'var(--d3)'];
 		const out: { x: number; y: number; fill: string }[] = [];
 
 		for (let r = 0; r < rowCount; r++) {
@@ -81,10 +89,10 @@
 				const old = Math.max(0, Math.min(1, grid[r][c]));
 				let lvl = 0;
 				if (r === rowCount - 1) {
-					lvl = 3;
+					lvl = layerCount;
 				} else {
 					let best = Infinity;
-					for (let k = 0; k < 4; k++) {
+					for (let k = 0; k <= layerCount; k++) {
 						const diff = Math.abs(old - levels[k]);
 						if (diff < best) {
 							best = diff;
@@ -146,7 +154,7 @@
 				{#each rects as p (p.x + ':' + p.y)}
 					<rect x={p.x} y={p.y + PAD} width={cell} height={cell} fill={p.fill} />
 				{/each}
-				<rect x="0" y={H + PAD} width={W} height={PAD} fill="var(--d3)" />
+				<rect x="0" y={H + PAD} width={W} height={PAD} fill="var(--d-deep)" />
 			</pattern>
 		</defs>
 		{#if bgColor !== 'transparent'}
@@ -171,6 +179,15 @@
 		--d1: color-mix(in srgb, var(--d-accent) 36%, var(--d-base));
 		--d2: var(--d-accent);
 		--d3: var(--d-deep);
+		--d4-1: color-mix(in srgb, var(--d-accent) 32%, var(--d-base));
+		--d4-2: color-mix(in srgb, var(--d-accent) 72%, var(--d-base));
+		--d4-3: color-mix(in srgb, var(--d-deep) 48%, var(--d-accent));
+		--d4-4: var(--d-deep);
+		--d5-1: color-mix(in srgb, var(--d-accent) 28%, var(--d-base));
+		--d5-2: color-mix(in srgb, var(--d-accent) 64%, var(--d-base));
+		--d5-3: var(--d-accent);
+		--d5-4: color-mix(in srgb, var(--d-deep) 55%, var(--d-accent));
+		--d5-5: var(--d-deep);
 		position: relative;
 		display: block;
 		width: 100%;
