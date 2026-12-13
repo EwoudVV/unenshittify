@@ -56,6 +56,9 @@ export type ProjectField = keyof ProjectInput;
 export function missingForShip(project: {
 	kind: 'software' | 'hardware';
 	hackatimeProject: string | null;
+	coverImageUrl?: string | null;
+	demoUrl?: string | null;
+	journal?: { _count: { entries: number } } | null;
 	replacesWhat: string | null;
 	whatGotWorse: string | null;
 	gotWorseLink: string | null;
@@ -66,7 +69,10 @@ export function missingForShip(project: {
 	// software hours come from hackatime, so it has to know which project is theirs
 	if (project.kind === 'software' && !project.hackatimeProject)
 		missing.push('the hackatime project');
+	if (!project.coverImageUrl) missing.push('a cover image');
+	if ((project.journal?._count.entries ?? 0) < 1) missing.push('a journal entry');
 	if (!project.repoUrl) missing.push('the repo');
+	if (project.kind === 'software' && !project.demoUrl) missing.push('a demo link');
 	if (!project.replacesWhat) missing.push('what it replaces');
 	if (!project.whatGotWorse || !project.gotWorseLink) missing.push('what got worse, with a link');
 	if (!project.description) missing.push('what it does');
@@ -183,7 +189,17 @@ export function refreshTrackedSecondsLater(
 export async function getOwnedProject(userId: number, projectId: number) {
 	return getPrisma().project.findFirst({
 		where: { id: projectId, userId, deletedAt: null },
-		include: { ships: { orderBy: { createdAt: 'desc' } } }
+		include: {
+			ships: {
+				orderBy: { createdAt: 'desc' },
+				include: {
+					reviewedBy: {
+						select: { slackUsername: true, githubUsername: true, firstName: true }
+					}
+				}
+			},
+			journal: { select: { _count: { select: { entries: true } } } }
+		}
 	});
 }
 

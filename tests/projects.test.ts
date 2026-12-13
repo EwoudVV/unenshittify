@@ -65,6 +65,9 @@ describe('what shipping needs', () => {
 	const done = {
 		kind: 'software' as const,
 		hackatimeProject: 'notes-app',
+		coverImageUrl: 'https://cdn.example/cover.png',
+		demoUrl: 'https://demo.example',
+		journal: { _count: { entries: 1 } },
 		replacesWhat: 'youtube',
 		whatGotWorse: 'ads',
 		gotWorseLink: 'https://example.com/a',
@@ -82,9 +85,20 @@ describe('what shipping needs', () => {
 		);
 	});
 
-	it('needs a hackatime project for software, but not for hardware', () => {
-		expect(missingForShip({ ...done, hackatimeProject: null })).toEqual(['the hackatime project']);
-		expect(missingForShip({ ...done, kind: 'hardware', hackatimeProject: null })).toEqual([]);
+	it('needs a hackatime project and demo link for software, but not for hardware', () => {
+		expect(missingForShip({ ...done, hackatimeProject: null, demoUrl: null })).toEqual([
+			'the hackatime project',
+			'a demo link'
+		]);
+		expect(
+			missingForShip({ ...done, kind: 'hardware', hackatimeProject: null, demoUrl: null })
+		).toEqual([]);
+	});
+
+	it('needs a cover image and at least one journal entry', () => {
+		expect(
+			missingForShip({ ...done, coverImageUrl: null, journal: { _count: { entries: 0 } } })
+		).toEqual(['a cover image', 'a journal entry']);
 	});
 });
 

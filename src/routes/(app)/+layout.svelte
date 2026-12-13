@@ -1,11 +1,9 @@
 <script lang="ts">
-	import { beforeNavigate, goto } from '$app/navigation';
+	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { cubicOut } from 'svelte/easing';
 	import { fade } from 'svelte/transition';
 	import Wobble from '#lib/components/Wobble.svelte';
-	import Badge from '#ui/Badge.svelte';
-	import Button from '#ui/Button.svelte';
 	import { animateElementHeight, motionMs, rollNavState } from '#ui/motion.svelte.ts';
 	import '#ui/tokens.css';
 	import type { LayoutProps } from './$types';
@@ -83,41 +81,15 @@
 		};
 	}
 
-	const rollsText = $derived(
-		data.rolls === null
-			? null
-			: new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(data.rolls)
-	);
-
 	const showWorkspaceNav = $derived(data.signedIn);
-
-	const sectionMeta = $derived.by(() => {
-		const path = page.url.pathname;
-		if (path === '/home' || path.startsWith('/home/')) return 'home';
-		if (path === '/projects/new') return 'new project';
-		if (path.endsWith('/ship')) return 'ship project';
-		if (path.endsWith('/edit')) return 'edit project';
-		if (path.startsWith('/projects/')) return 'project';
-		if (path === '/projects') return 'projects';
-		if (path === '/shop') return 'shop';
-		if (path === '/shop/orders') return 'your orders';
-		if (path.startsWith('/fulfillment/items')) return 'shop items';
-		if (path.startsWith('/fulfillment')) return 'fulfillment';
-		if (path === '/account') return data.signedIn ? 'account & settings' : 'log in';
-		if (path.startsWith('/review/')) return 'inspect ship';
-		if (path === '/review') return 'review queue';
-		if (path === '/admin/team') return 'team';
-		if (path === '/admin/log') return 'audit log';
-		if (path.startsWith('/admin')) return 'admin';
-		return 'app';
-	});
+	const isProjectDetail = $derived(/^\/projects\/\d+\/?$/.test(page.url.pathname));
 </script>
 
 <div class="app-stage ui-theme" class:has-sidebar-gutter={showWorkspaceNav}>
 	<div class="roll-stage">
 		<!-- same 980px hanging toilet paper roll width as /docs -->
-		<main class="sheet">
-			<Wobble tear={28} jitter={2} radius={6} />
+		<main class="sheet" class:no-top-pad={isProjectDetail}>
+			<Wobble tear={28} jitter={2} radius={6} seed={42} />
 
 			<div
 				bind:this={sheetBodyEl}
@@ -126,36 +98,6 @@
 				{@attach (el) => trackCrossLayoutRoll(el)}
 			>
 				<div bind:this={sheetBodyInnerEl} class="sheet-body-inner">
-					<header class="topbar">
-						<div class="topbar-left">
-							<span class="crumb-here">{sectionMeta}</span>
-						</div>
-
-						<div class="topbar-right">
-							{#if rollsText !== null}
-								<Badge variant="accent" size="md">
-									{rollsText}
-									{data.rolls === 1 ? 'roll' : 'rolls'}
-								</Badge>
-							{/if}
-							{#if showWorkspaceNav}
-								<div class="desktop-cta">
-									<Button
-										onclick={() => void goto('/projects/new')}
-										variant="primary"
-										size="sm"
-										wobble="interact"
-									>
-										+ new project
-									</Button>
-								</div>
-							{/if}
-							<img class="mascot" src="/mascot.svg" width="300" height="300" alt="" />
-						</div>
-					</header>
-
-					<hr class="perf" />
-
 					<div bind:this={rollMainEl} class="roll-main" class:is-rolling={isRolling}>
 						{#key page.url.pathname}
 							<div
@@ -170,10 +112,13 @@
 					</div>
 				</div>
 			</div>
+
+			<Wobble tear={28} jitter={2} radius={6} seed={42} strokeOnly />
 		</main>
 	</div>
 
 	<footer>
+		<img class="mascot" src="/mascot.svg" width="300" height="300" alt="" />
 		<p>mascot by httperry. fonts: pirkkala by otto ojala, pixellari by zacchary dempsey-plante.</p>
 		<p>no trackers, no popups, and no cookies unless you log in.</p>
 	</footer>
@@ -201,60 +146,19 @@
 		--line: 4px;
 		--pad: 20px;
 		width: 100%;
-		padding: 16px 0 44px;
+		padding: 34px 0 44px;
 	}
 
-	.topbar {
-		position: relative;
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px 16px;
-		padding: 18px var(--pad) 14px;
-	}
-
-	.topbar-left {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 8px;
-		min-width: 0;
-	}
-
-	.topbar-right {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 10px;
-	}
-
-	.crumb-here {
-		font-family: var(--font-heading);
-		color: var(--color-eyes);
-		font-size: 0.95rem;
+	.sheet.no-top-pad {
+		padding-top: 0;
 	}
 
 	.mascot {
+		display: block;
 		width: 68px;
 		height: auto;
-		flex: none;
+		margin: 0 auto 14px;
 		rotate: 6deg;
-	}
-
-	.perf {
-		height: 10px;
-		border: 0;
-		margin: 0 6px;
-		background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='10'><g fill='%23f1e6dc'><rect x='8' y='1' width='26' height='8' rx='4'/><rect x='48' y='0' width='24' height='9' rx='4.5'/><rect x='86' y='1.5' width='27' height='7.5' rx='3.75'/></g></svg>")
-			center / 120px 10px;
-		background-repeat: round no-repeat;
-	}
-
-	@media (max-width: 639px) {
-		.desktop-cta {
-			display: none;
-		}
 	}
 
 	.app-stage.has-sidebar-gutter {
@@ -272,6 +176,12 @@
 	.sheet-body,
 	.sheet-body-inner {
 		min-width: 0;
+	}
+
+	.sheet-body {
+		position: relative;
+		z-index: 1;
+		overflow: hidden;
 	}
 
 	.sheet-body.is-rolling {
@@ -359,16 +269,4 @@
 		}
 	}
 
-	@media (min-width: 1360px) {
-		.mascot {
-			position: absolute;
-			top: 14px;
-			right: -88px;
-			width: 150px;
-		}
-
-		.topbar-right {
-			padding-right: 52px;
-		}
-	}
 </style>

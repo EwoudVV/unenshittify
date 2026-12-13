@@ -1,6 +1,27 @@
-import { error, redirect } from '@sveltejs/kit';
+import { CDN_API_KEY, CDN_URL } from '$app/env/private';
+import { error, fail, redirect } from '@sveltejs/kit';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { z } from 'zod';
+import { MAX_SCREENSHOT_BYTES, uploadScreenshot } from '#lib/server/cdn.ts';
+import { resolveMarkdownEmojis } from '#lib/server/emojis.ts';
+import { getPrecomputedPalette } from '#lib/server/imagePalette.ts';
+import { getPrisma } from '#lib/server/prisma.ts';
 import { getOwnedProject, missingForShip, rollsForShips } from '#lib/server/projects.ts';
-import type { PageServerLoad } from './$types';
+import type { Actions, PageServerLoad } from './$types';
+
+const journalEntrySchema = z.object({
+	title: z.string().trim().min(1, 'give the entry a title').max(120, 'keep it under 120 characters'),
+	content: z.string().trim().min(1, 'write a bit about what you did').max(4000, 'keep it under 4000 characters'),
+	timeLogged: z.coerce.number().min(0.1, 'log at least 0.1 hours').max(200, 'keep it under 200 hours'),
+	lapseUrl: z
+		.string()
+		.trim()
+		.max(500, 'link is too long')
+		.refine((v) => !v || /^https?:\/\//i.test(v), 'has to start with https://')
+		.optional()
+		.transform((v) => v || null)
+});
 
 export const load: PageServerLoad = async ({ locals, params, url }) => {
 	if (!locals.user) redirect(303, '/account');
@@ -11,16 +32,51 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const project = await getOwnedProject(locals.user.id, projectId);
 	if (!project) error(404, 'Not found');
 
-	const rolls = await rollsForShips(project.ships.map((ship) => ship.id));
+	const coverImage = project.coverImageUrl ?? null;
+	const prisma = getPrisma();
+
+	const [rolls, dual, journalRows] = await Promise.all([
+		rollsForShips(project.ships.map((ship) => ship.id)),
+		getPrecomputedPalette(coverImage),
+		prisma.journalEntry.findMany({
+			where: { projectId: project.id, userId: locals.user.id },
+			orderBy: { loggedAt: 'desc' }
+		})
+	]);
+
+	const emojiSource = [
+		project.name,
+		project.description,
+		project.replacesWhat ?? '',
+		project.whatGotWorse ?? '',
+		...journalRows.flatMap((e) => [e.title, e.content])
+	].join('\n');
+	const emojis = await resolveMarkdownEmojis(emojiSource);
+
 	const ships = project.ships.map((ship, i) => ({
 		id: ship.id,
 		number: project.ships.length - i,
 		status: ship.status,
 		shipType: ship.shipType,
 		createdAt: ship.createdAt.toISOString(),
+		reviewedAt: ship.reviewedAt?.toISOString() ?? null,
 		approvedHours: ship.approvedHours === null ? null : Number(ship.approvedHours),
 		rolls: rolls.get(ship.id) ?? null,
-		noteToMaker: ship.noteToMaker
+		noteToMaker: ship.noteToMaker,
+		reviewerName:
+			ship.reviewedBy?.slackUsername ||
+			ship.reviewedBy?.githubUsername ||
+			ship.reviewedBy?.firstName ||
+			null
+	}));
+
+	const journalEntries = journalRows.map((entry) => ({
+		id: entry.id,
+		title: entry.title,
+		content: entry.content,
+		timeLogged: Number(entry.timeLogged),
+		lapseUrl: entry.lapseUrl,
+		loggedAt: entry.loggedAt.toISOString()
 	}));
 
 	return {
@@ -33,9 +89,16 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			whatGotWorse: project.whatGotWorse ?? '',
 			gotWorseLink: project.gotWorseLink,
 			repoUrl: project.repoUrl,
-			description: project.description
+			description: project.description,
+			hackatimeProject: project.hackatimeProject,
+			trackedSeconds: project.trackedSeconds,
+			createdAt: project.createdAt.toISOString(),
+			coverImage,
+			paletteBottom: dual?.bottom ?? null
 		},
 		ships,
+		journalEntries,
+		emojis,
 		waiting: ships[0]?.status === 'pending',
 		// what it still needs before it can ship
 		missing: missingForShip(project),
@@ -44,4 +107,143 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		justShipped: url.searchParams.has('shipped'),
 		canShip: locals.user.yswsEligible
 	};
+};
+
+function detectLocalImageExt(bytes: Uint8Array): string | null {
+	if (
+		bytes.length >= 8 &&
+		bytes[0] === 0x89 &&
+		bytes[1] === 0x50 &&
+		bytes[2] === 0x4e &&
+		bytes[3] === 0x47
+	) {
+		return 'png';
+	}
+	if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+		return 'jpg';
+	}
+	if (
+		bytes.length >= 12 &&
+		bytes[0] === 0x52 &&
+		bytes[1] === 0x49 &&
+		bytes[2] === 0x46 &&
+		bytes[3] === 0x46 &&
+		bytes[8] === 0x57 &&
+		bytes[9] === 0x45 &&
+		bytes[10] === 0x42 &&
+		bytes[11] === 0x50
+	) {
+		return 'webp';
+	}
+	return null;
+}
+
+export const actions: Actions = {
+	uploadCover: async ({ locals, params, request }) => {
+		if (!locals.user) redirect(303, '/account');
+		const projectId = Number(params.id);
+		if (!Number.isSafeInteger(projectId) || projectId <= 0) error(404, 'Not found');
+
+		const project = await getOwnedProject(locals.user.id, projectId);
+		if (!project) error(404, 'Not found');
+
+		const form = await request.formData();
+		const raw = form.get('cover');
+		const file = raw instanceof File && raw.size > 0 ? raw : null;
+		if (!file) {
+			return fail(400, { coverError: 'pick an image file first.' });
+		}
+		if (file.size > MAX_SCREENSHOT_BYTES) {
+			return fail(400, { coverError: 'keep cover images under 8 mb.' });
+		}
+
+		const uploaded = await uploadScreenshot(file, {
+			apiKey: CDN_API_KEY ?? process.env.CDN_API_KEY,
+			baseUrl: CDN_URL ?? process.env.CDN_URL
+		});
+
+		let coverImageUrl: string;
+		if (uploaded.ok) {
+			coverImageUrl = uploaded.url;
+		} else if (process.env.NODE_ENV !== 'production' && uploaded.reason === 'not_set_up') {
+			const bytes = new Uint8Array(await file.arrayBuffer());
+			const ext = detectLocalImageExt(bytes);
+			if (!ext) {
+				return fail(400, { coverError: 'use a png, jpg, or webp image.' });
+			}
+			const dir = path.resolve('static/uploads/covers');
+			await fs.mkdir(dir, { recursive: true });
+			const filename = `project-${projectId}-${Date.now()}.${ext}`;
+			await fs.writeFile(path.join(dir, filename), bytes);
+			coverImageUrl = `/uploads/covers/${filename}`;
+		} else {
+			const msg =
+				uploaded.reason === 'not_image'
+					? 'use a png, jpg, or webp image.'
+					: uploaded.reason === 'too_big'
+						? 'keep cover images under 8 mb.'
+						: 'couldnt upload that image right now.';
+			return fail(400, { coverError: msg });
+		}
+
+		await getPrisma().project.update({
+			where: { id: projectId },
+			data: { coverImageUrl }
+		});
+
+		return { coverUploaded: true };
+	},
+
+	addJournalEntry: async ({ locals, params, request }) => {
+		if (!locals.user) redirect(303, '/account');
+		const projectId = Number(params.id);
+		if (!Number.isSafeInteger(projectId) || projectId <= 0) error(404, 'Not found');
+
+		const project = await getOwnedProject(locals.user.id, projectId);
+		if (!project) error(404, 'Not found');
+
+		const form = await request.formData();
+		const parsed = journalEntrySchema.safeParse({
+			title: form.get('title'),
+			content: form.get('content'),
+			timeLogged: form.get('timeLogged'),
+			lapseUrl: form.get('lapseUrl') ?? ''
+		});
+
+		if (!parsed.success) {
+			const firstMsg = parsed.error.issues[0]?.message ?? 'check the entry fields.';
+			return fail(400, {
+				journalError: firstMsg,
+				journalValues: {
+					title: String(form.get('title') ?? ''),
+					content: String(form.get('content') ?? ''),
+					timeLogged: String(form.get('timeLogged') ?? ''),
+					lapseUrl: String(form.get('lapseUrl') ?? '')
+				}
+			});
+		}
+
+		const prisma = getPrisma();
+		const userId = locals.user.id;
+		const journal = await prisma.journal.upsert({
+			where: { projectId },
+			update: {},
+			create: { projectId, userId }
+		});
+
+		await prisma.journalEntry.create({
+			data: {
+				journalId: journal.id,
+				projectId,
+				userId,
+				loggedAt: new Date(),
+				timeLogged: parsed.data.timeLogged,
+				lapseUrl: parsed.data.lapseUrl,
+				title: parsed.data.title,
+				content: parsed.data.content
+			}
+		});
+
+		return { journalAdded: true };
+	}
 };

@@ -1,5 +1,7 @@
 import { HACKATIME_URL } from '$app/env/private';
 import { getHackatimeConfig, getHcaConfig } from '#lib/server/auth/config.ts';
+import { resolveMarkdownEmojis } from '#lib/server/emojis.ts';
+import { getPrecomputedPalette } from '#lib/server/imagePalette.ts';
 import { listProjects, refreshTrackedSecondsLater } from '#lib/server/projects.ts';
 import type { PageServerLoad } from './$types';
 
@@ -8,6 +10,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	if (!locals.user) {
 		return {
 			projects: null,
+			emojis: {},
 			loginOpen: getHcaConfig() !== null,
 			hackatimeLinked: false,
 			hackatime: null,
@@ -21,18 +24,35 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		baseUrl: HACKATIME_URL ?? process.env.HACKATIME_URL
 	});
 	const rows = await listProjects(locals.user.id);
+	const projects = await Promise.all(
+		rows.map(async (project) => {
+			const coverImage = project.coverImageUrl ?? null;
+			const dual = await getPrecomputedPalette(coverImage);
+			return {
+				id: project.id,
+				name: project.name,
+				kind: project.kind,
+				replacesWhat: project.replacesWhat ?? '',
+				description: project.description,
+				hackatimeProject: project.hackatimeProject,
+				trackedSeconds: project.trackedSeconds,
+				latestStatus: project.ships[0]?.status ?? null,
+				ships: project._count.ships,
+				coverImage,
+				paletteBottom: dual?.bottom ?? null,
+				paletteRight: dual?.right ?? null
+			};
+		})
+	);
+
+	const emojiSource = rows
+		.flatMap((p) => [p.name, p.description, p.replacesWhat ?? ''])
+		.join('\n');
+	const emojis = await resolveMarkdownEmojis(emojiSource);
+
 	return {
-		projects: rows.map((project) => ({
-			id: project.id,
-			name: project.name,
-			kind: project.kind,
-			replacesWhat: project.replacesWhat ?? '',
-			description: project.description,
-			hackatimeProject: project.hackatimeProject,
-			trackedSeconds: project.trackedSeconds,
-			latestStatus: project.ships[0]?.status ?? null,
-			ships: project._count.ships
-		})),
+		projects,
+		emojis,
 		loginOpen: true,
 		// so they hear about the id check before they fill in a whole project
 		verified: locals.user.yswsEligible,
