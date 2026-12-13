@@ -352,9 +352,9 @@
 
 	.projects-collection {
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		grid-auto-rows: 1fr;
-		gap: 20px;
+		gap: 16px;
 	}
 
 	.projects-collection.is-list {
@@ -395,7 +395,7 @@
 		position: relative;
 		width: 100%;
 		aspect-ratio: 16 / 10;
-		min-height: 190px;
+		min-height: 150px;
 		overflow: hidden;
 		background: var(--card-bg);
 		flex: none;
@@ -617,7 +617,13 @@
 		overflow: hidden;
 	}
 
-	@media (max-width: 820px) {
+	@media (max-width: 1020px) {
+		.projects-collection {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+
+	@media (max-width: 680px) {
 		.projects-collection {
 			grid-template-columns: 1fr;
 		}
