@@ -474,6 +474,11 @@
 		align-items: stretch;
 	}
 
+	.order-dither-seam :global(.ui-dither-edge) {
+		margin: 0;
+		height: 100%;
+	}
+
 	.order-content {
 		flex: 1 1 auto;
 		min-width: 0;

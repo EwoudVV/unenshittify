@@ -247,9 +247,9 @@
 		line-height: 0;
 	}
 
-	.dither-seam :global(svg) {
+	.dither-seam :global(.ui-dither-edge) {
+		margin: 0;
 		height: 100%;
-		width: auto;
 	}
 
 	.order-body {

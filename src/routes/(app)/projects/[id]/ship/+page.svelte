@@ -385,7 +385,7 @@
 		position: absolute;
 		left: 0;
 		right: 0;
-		bottom: -1px;
+		bottom: -2px;
 		pointer-events: none;
 		z-index: 2;
 	}

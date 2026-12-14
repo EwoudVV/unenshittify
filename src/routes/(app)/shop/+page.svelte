@@ -878,9 +878,9 @@
 		line-height: 0;
 	}
 
-	.grant-dither-seam :global(svg) {
+	.grant-dither-seam :global(.ui-dither-edge) {
+		margin: 0;
 		height: 100%;
-		width: auto;
 	}
 
 	.grant-right-pane {
