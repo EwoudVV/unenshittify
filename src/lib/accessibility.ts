@@ -5,6 +5,7 @@ export interface A11yPrefs {
 	reduceAnimations: boolean;
 	disableWiggle: boolean;
 	dyslexicFont: boolean;
+	compactSidebar: boolean;
 	theme: SiteTheme;
 	bgPreset: BgPreset;
 	customBgUrl: string;
@@ -16,6 +17,7 @@ export const DEFAULT_A11Y_PREFS: A11yPrefs = {
 	reduceAnimations: false,
 	disableWiggle: false,
 	dyslexicFont: false,
+	compactSidebar: false,
 	theme: 'system',
 	bgPreset: 'pink-tile',
 	customBgUrl: ''
@@ -40,6 +42,7 @@ export function loadA11yPrefs(): A11yPrefs {
 			reduceAnimations: Boolean(parsed.reduceAnimations),
 			disableWiggle: Boolean(parsed.disableWiggle),
 			dyslexicFont: Boolean(parsed.dyslexicFont),
+			compactSidebar: Boolean(parsed.compactSidebar),
 			theme:
 				parsed.theme === 'dark' || parsed.theme === 'light' || parsed.theme === 'system'
 					? parsed.theme
@@ -123,6 +126,9 @@ export function applyA11yPrefs(prefs: A11yPrefs): void {
 			el.removeAttribute('data-ui-dyslexic');
 			el.removeAttribute('data-ui-font');
 		}
+
+		if (prefs.compactSidebar) el.setAttribute('data-ui-sidebar', 'compact');
+		else el.removeAttribute('data-ui-sidebar');
 
 		if (effectiveTheme === 'dark') el.setAttribute('data-ui-mode', 'dark');
 		else el.removeAttribute('data-ui-mode');

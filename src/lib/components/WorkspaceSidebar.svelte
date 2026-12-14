@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Wobble from '#lib/components/Wobble.svelte';
@@ -196,6 +197,7 @@
 		void activeId;
 		void pendingNavId;
 		void sidebarSections;
+		void isCompact;
 		if (!dragSectionId) syncRestingPills();
 	});
 
@@ -350,6 +352,18 @@
 			}
 		}
 	}
+	let isCompact = $state(false);
+
+	onMount(() => {
+		const root = document.documentElement;
+		const syncCompact = () => {
+			isCompact = root.getAttribute('data-ui-sidebar') === 'compact';
+		};
+		syncCompact();
+		const mo = new MutationObserver(syncCompact);
+		mo.observe(root, { attributes: true, attributeFilter: ['data-ui-sidebar'] });
+		return () => mo.disconnect();
+	});
 </script>
 
 {#if showDock}
@@ -357,6 +371,7 @@
 	<aside
 		bind:this={dockEl}
 		class="sidebar-sections-dock ui-theme"
+		class:is-compact={isCompact}
 		aria-label="workspace sidebar sections"
 	>
 		{#each sidebarSections as section (section.id)}
@@ -380,7 +395,7 @@
 			>
 				<div class="sidebar-section-sheet" class:has-role={Boolean(section.roleLabel)}>
 					<Wobble
-						tear={9}
+						tear={isCompact ? 7 : 9}
 						tearEdges={['top', 'right', 'bottom']}
 						radius={0}
 						jitter={1.5}
@@ -440,7 +455,7 @@
 									<span class="sidebar-section-badge">{item.badge}</span>
 								{/if}
 								<span class="sidebar-section-ico">
-									<LazyIcon name={item.icon} size={17} />
+									<LazyIcon name={item.icon} size={isCompact ? 15 : 17} />
 									{#if item.badge}
 										<span class="sidebar-section-dot" aria-hidden="true"></span>
 									{/if}
@@ -508,6 +523,13 @@
 			pointer-events: none;
 		}
 
+		.sidebar-sections-dock.is-compact {
+			left: -10px;
+			top: 14px;
+			bottom: 80px;
+			gap: 7px;
+		}
+
 		.sidebar-section-wrap {
 			pointer-events: auto;
 			transform-origin: left center;
@@ -515,6 +537,10 @@
 			transition:
 				transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
 				filter 0.28s ease;
+		}
+
+		:where(.sidebar-sections-dock.is-compact) .sidebar-section-wrap {
+			transform: translateX(calc(-100% + 60px)) rotate(-2deg);
 		}
 
 		.sidebar-section-wrap:focus-within,
@@ -541,9 +567,20 @@
 			transition: filter 0.24s ease;
 		}
 
+		.sidebar-sections-dock.is-compact .sidebar-section-sheet {
+			--line: 3px;
+			width: 214px;
+			padding: 11px 15px 11px 20px;
+		}
+
 		.sidebar-section-sheet.has-role {
 			padding-top: 30px;
 			padding-bottom: 30px;
+		}
+
+		.sidebar-sections-dock.is-compact .sidebar-section-sheet.has-role {
+			padding-top: 18px;
+			padding-bottom: 12px;
 		}
 
 		.sidebar-section-wrap:focus-within .sidebar-section-sheet,
@@ -582,6 +619,12 @@
 			transition: opacity 0.16s ease;
 		}
 
+		.sidebar-sections-dock.is-compact .sidebar-section-role-head {
+			top: 7px;
+			left: 26px;
+			right: 12px;
+		}
+
 		.sidebar-section-wrap:focus-within .sidebar-section-role-head,
 		.sidebar-section-wrap.is-open .sidebar-section-role-head,
 		.sidebar-section-wrap.is-dragging-selection .sidebar-section-role-head {
@@ -612,6 +655,10 @@
 			display: grid;
 			gap: 4px;
 			user-select: none;
+		}
+
+		.sidebar-sections-dock.is-compact .sidebar-section-nav {
+			gap: 5px;
 		}
 
 		.sidebar-selection-pill {
@@ -653,6 +700,13 @@
 			-webkit-user-select: none;
 			-webkit-touch-callout: none;
 			transition: background-color 0.14s ease;
+		}
+
+		.sidebar-sections-dock.is-compact .sidebar-section-item {
+			gap: 7px;
+			padding: 6px 5px 6px 8px;
+			border-radius: 7px;
+			font-size: 0.84rem;
 		}
 
 		.sidebar-section-item:hover,
@@ -717,6 +771,11 @@
 			width: 28px;
 			height: 24px;
 			flex: none;
+		}
+
+		.sidebar-sections-dock.is-compact .sidebar-section-ico {
+			width: 24px;
+			height: 20px;
 		}
 
 		.sidebar-section-dot {
