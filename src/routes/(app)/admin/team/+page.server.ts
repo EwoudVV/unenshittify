@@ -15,6 +15,7 @@ import {
 	parseAddForm,
 	parseRemoveForm,
 	parseRolesForm,
+	SLACK_USER_ID,
 	sortRoles,
 	type TeamErrors,
 	type TeamValues
@@ -25,7 +26,7 @@ const roleStore = new PrismaRoleStore();
 
 const NOT_ON_TEAM = 'theyre not on the team anymore';
 
-type TeamAction = 'roles' | 'add' | 'remove';
+type TeamAction = 'roles' | 'add' | 'addMember' | 'remove';
 
 /** a form that needs fixing. the page shows it on that persons row, or on the add form */
 function failed(
@@ -56,7 +57,7 @@ function logTeamEvent(
 	tx: Prisma.TransactionClient,
 	event: {
 		actor: string;
-		action: `team.${TeamAction}`;
+		action: 'team.roles' | 'team.add' | 'team.remove';
 		slackId: string;
 		before: Role[];
 		after: Role[];
@@ -82,10 +83,25 @@ export const load: PageServerLoad = async ({ locals }) => {
 	// names for whoever has logged in. only names, this page never loads addresses or birthdays
 	const users = await getPrisma().user.findMany({
 		where: { slackId: { in: members.map((member) => member.slackUserId) } },
-		select: { slackId: true, firstName: true, lastName: true }
+		select: {
+			slackId: true,
+			firstName: true,
+			lastName: true,
+			slackUsername: true,
+			slackAvatarUrl: true
+		}
 	});
-	const names = new Map(
-		users.map((user) => [user.slackId, `${user.firstName} ${user.lastName}`.trim()])
+	const userBySlack = new Map(
+		users
+			.filter((u): u is typeof u & { slackId: string } => Boolean(u.slackId))
+			.map((u) => [
+				u.slackId,
+				{
+					name: `${u.firstName} ${u.lastName}`.trim(),
+					slackUsername: u.slackUsername ?? null,
+					avatar: u.slackAvatarUrl ?? null
+				}
+			])
 	);
 
 	// slack names and pictures for everyone, also people who never logged in to the site
@@ -98,10 +114,12 @@ export const load: PageServerLoad = async ({ locals }) => {
 		members: members
 			.map((member) => {
 				const slack = profiles.get(member.slackUserId);
+				const dbUser = userBySlack.get(member.slackUserId);
 				return {
 					slackId: member.slackUserId,
-					name: slack?.name || names.get(member.slackUserId) || null,
-					avatar: slack?.avatar ?? null,
+					name: slack?.name || dbUser?.name || null,
+					...(dbUser?.slackUsername ? { slackUsername: dbUser.slackUsername } : {}),
+					avatar: slack?.avatar ?? dbUser?.avatar ?? null,
 					roles: sortRoles(member.roles),
 					// why this person cant change their roles, if they cant
 					locked: cantEditReason(actor, member.slackUserId, member.roles),
@@ -129,7 +147,6 @@ export const actions: Actions = {
 			if (locked) return { status: 403, errors: { roles: locked } } as const;
 			const next = nextRoles(actor, member.roles, ticked);
 			if (!next.ok) return { status: 400, errors: { roles: next.error } } as const;
-			if (next.roles.length === 0) return { status: 400, errors: { roles: NEED_A_ROLE } } as const;
 			const before = sortRoles(member.roles);
 			const after = next.roles;
 			// the same roles again changes nothing, so theres nothing to log
@@ -189,6 +206,72 @@ export const actions: Actions = {
 			throw err;
 		}
 		return done('add', slackId);
+	},
+
+	addMember: async ({ locals, request }) => {
+		const actor = await teamActor(locals);
+		const form = await request.formData();
+		const slackIds = Array.from(
+			new Set(
+				form
+					.getAll('slackId')
+					.filter((v): v is string => typeof v === 'string')
+					.map((v) => v.trim().toUpperCase())
+					.filter(Boolean)
+			)
+		);
+
+		if (slackIds.length === 0) {
+			return failed(
+				400,
+				'addMember',
+				'',
+				{ slackId: 'pick at least one user or enter a slack id' },
+				{ slackId: '', roles: [] }
+			);
+		}
+		const bad = slackIds.find((id) => !SLACK_USER_ID.test(id));
+		if (bad) {
+			return failed(
+				400,
+				'addMember',
+				bad,
+				{ slackId: 'thats not a slack id. they look like U0123ABCDE' },
+				{ slackId: bad, roles: [] }
+			);
+		}
+
+		const addedIds: string[] = [];
+		await getPrisma().$transaction(async (tx) => {
+			const existing = await tx.teamMember.findMany({
+				where: { slackUserId: { in: slackIds } },
+				select: { slackUserId: true }
+			});
+			const have = new Set(existing.map((e) => e.slackUserId));
+			for (const slackId of slackIds) {
+				if (have.has(slackId)) continue;
+				await tx.teamMember.create({ data: { slackUserId: slackId, roles: [] } });
+				await logTeamEvent(tx, {
+					actor: actor.slackId,
+					action: 'team.add',
+					slackId,
+					before: [],
+					after: []
+				});
+				addedIds.push(slackId);
+			}
+		});
+
+		if (addedIds.length === 0) {
+			return failed(
+				400,
+				'addMember',
+				slackIds[0],
+				{ slackId: 'theyre already on the team — assign their roles in the table above' },
+				{ slackId: slackIds[0], roles: [] }
+			);
+		}
+		return done('addMember', addedIds.join(', '));
 	},
 
 	remove: async ({ locals, request }) => {
