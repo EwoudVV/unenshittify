@@ -3,14 +3,15 @@
 	import { openAdminSearch } from '#lib/adminSearchModal.svelte.ts';
 	import EmojiText from '#lib/components/EmojiText.svelte';
 	import { formatDate, shipStatusBadge, shipStatusLabel } from '#lib/ships.ts';
+	import Avatar from '#ui/Avatar.svelte';
 	import Badge from '#ui/Badge.svelte';
 	import Button from '#ui/Button.svelte';
 	import Card from '#ui/Card.svelte';
 	import Icon from '#ui/Icon.svelte';
+	import Input from '#ui/Input.svelte';
 	import Progress from '#ui/Progress.svelte';
 	import Separator from '#ui/Separator.svelte';
 	import Tabs, { type TabItem } from '#ui/Tabs.svelte';
-	import Timeline, { type TimelineItem } from '#ui/Timeline.svelte';
 	import '#ui/tokens.css';
 	import type { PageProps } from './$types';
 	import DonutChart, { type DonutSegment } from './DonutChart.svelte';
@@ -19,12 +20,64 @@
 
 	let activeTab = $state('summary');
 
-	const sectionTabs = $derived<TabItem[]>([
+	const sectionTabs: TabItem[] = [
 		{ value: 'summary', label: 'summary' },
 		{ value: 'makers', label: 'makers' },
-		{ value: 'projects', label: 'projects' },
-		...(data.log ? [{ value: 'activity', label: 'activity' }] : [])
-	]);
+		{ value: 'projects', label: 'projects' }
+	];
+
+	// Local quick filters for makers & projects tabs
+	let makerQuery = $state('');
+	let makerFilter = $state('all');
+	const MAKER_FILTER_ITEMS: TabItem[] = [
+		{ value: 'all', label: 'all' },
+		{ value: 'staff', label: 'staff' },
+		{ value: 'eligible', label: 'ysws eligible' },
+		{ value: 'active', label: 'has projects' }
+	];
+
+	const filteredMakers = $derived.by(() => {
+		const q = makerQuery.trim().toLowerCase();
+		return data.recentUsers.filter((m) => {
+			if (makerFilter === 'staff' && m.roles.length === 0) return false;
+			if (makerFilter === 'eligible' && !m.yswsEligible) return false;
+			if (makerFilter === 'active' && m.projectCount === 0) return false;
+			if (!q) return true;
+			return (
+				m.name.toLowerCase().includes(q) ||
+				(m.slackUsername?.toLowerCase().includes(q) ?? false) ||
+				(m.slackId?.toLowerCase().includes(q) ?? false)
+			);
+		});
+	});
+
+	let projectQuery = $state('');
+	let projectFilter = $state('all');
+	const PROJECT_FILTER_ITEMS: TabItem[] = [
+		{ value: 'all', label: 'all' },
+		{ value: 'software', label: 'software' },
+		{ value: 'hardware', label: 'hardware' },
+		{ value: 'approved', label: 'approved' },
+		{ value: 'pending', label: 'pending' },
+		{ value: 'hidden', label: 'hidden' }
+	];
+
+	const filteredProjects = $derived.by(() => {
+		const q = projectQuery.trim().toLowerCase();
+		return data.recentProjects.filter((p) => {
+			if (projectFilter === 'software' && p.kind !== 'software') return false;
+			if (projectFilter === 'hardware' && p.kind !== 'hardware') return false;
+			if (projectFilter === 'hidden' && !p.hidden) return false;
+			if (projectFilter === 'approved' && p.latestShipStatus !== 'approved') return false;
+			if (projectFilter === 'pending' && p.latestShipStatus !== 'pending') return false;
+			if (!q) return true;
+			return (
+				p.name.toLowerCase().includes(q) ||
+				p.makerName.toLowerCase().includes(q) ||
+				(p.makerUsername?.toLowerCase().includes(q) ?? false)
+			);
+		});
+	});
 
 	const totalApproved = $derived(data.stats.approvedShips + data.stats.approvedCutShips);
 	const totalReviewed = $derived(
@@ -82,16 +135,6 @@
 				]
 			: [])
 	]);
-
-	const timelineItems = $derived<TimelineItem[]>(
-		data.recentLogs.map((ev) => ({
-			id: String(ev.id),
-			title: ev.action,
-			description: `${ev.targetType} #${ev.targetId}${ev.projectId ? ` · project #${ev.projectId}` : ''}`,
-			date: formatDate(ev.createdAt),
-			status: ev.action.includes('reject') || ev.action.includes('hide') ? 'danger' : 'active'
-		}))
-	);
 </script>
 
 <svelte:head>
@@ -294,53 +337,117 @@
 	{:else}
 		<section class="part">
 			{#if activeTab === 'makers'}
-				<Card paper seed={41} padding="md" title="recent makers">
+				<div class="tab-summary">
+					<div class="mini-stat">
+						<span class="mini-val">{data.stats.users}</span>
+						<span class="mini-lbl">total makers</span>
+					</div>
+					<div class="mini-stat">
+						<span class="mini-val">+{data.stats.usersToday}</span>
+						<span class="mini-lbl">joined today</span>
+					</div>
+					<div class="mini-stat">
+						<span class="mini-val">{data.stats.yswsUsers}</span>
+						<span class="mini-lbl">ysws eligible</span>
+					</div>
+					<div class="mini-stat">
+						<span class="mini-val">{data.stats.teamMembers}</span>
+						<span class="mini-lbl">team members</span>
+					</div>
+				</div>
+
+				<div class="tab-controls">
+					<div class="tab-search">
+						<Input
+							type="search"
+							placeholder="filter recent makers by name or @username..."
+							bind:value={makerQuery}
+							aria-label="filter recent makers"
+						/>
+					</div>
+					<Tabs bind:value={makerFilter} items={MAKER_FILTER_ITEMS} size="sm" label="filter makers" />
+				</div>
+
+				<div class="sheet-table">
+					<div class="sheet-table-head">
+						<span class="btn-with-icon">
+							<Icon name="users" size={14} />
+							<span>recent makers</span>
+						</span>
+						<span class="sub">showing {filteredMakers.length} of {data.recentUsers.length}</span>
+					</div>
+
 					<div class="table-wrap">
 						<table class="data-table">
 							<thead>
 								<tr>
 									<th>maker</th>
 									<th>roles</th>
-									<th>verified</th>
+									<th>eligibility</th>
 									<th class="num">projects</th>
+									<th class="num">orders</th>
 									<th>joined</th>
 								</tr>
 							</thead>
 							<tbody>
-								{#each data.recentUsers as maker (maker.id)}
+								{#if filteredMakers.length === 0}
 									<tr>
-										<td>
-											<strong>{maker.name}</strong>
-											{#if maker.slackUsername}
-												<span class="sub">@{maker.slackUsername}</span>
-											{/if}
-										</td>
-										<td>
-											<div class="badges">
-												{#if maker.roles.length > 0}
-													{#each maker.roles as role (role)}
-														<Badge size="sm" variant={role === 'admin' ? 'accent' : 'outline'}>
-															{role}
-														</Badge>
-													{/each}
-												{:else}
-													<span class="sub">maker</span>
-												{/if}
-											</div>
-										</td>
-										<td>
-											<Badge size="sm" variant={maker.yswsEligible ? 'accent' : 'outline'}>
-												{maker.verificationStatus ?? 'unknown'}
-											</Badge>
-										</td>
-										<td class="num">{maker.projectCount}</td>
-										<td>{formatDate(maker.createdAt)}</td>
+										<td colspan="6" class="empty-cell">no makers match that filter.</td>
 									</tr>
-								{/each}
+								{:else}
+									{#each filteredMakers as maker (maker.id)}
+										<tr>
+											<td>
+												<a
+													class="person-cell"
+													href="/admin/search?q={encodeURIComponent(maker.slackUsername ? `@${maker.slackUsername}` : maker.name)}&type=users"
+												>
+													<Avatar src={maker.avatar ?? ''} name={maker.name} size="sm" shape="circle" />
+													<span class="person-text">
+														<strong>{maker.name}</strong>
+														<span class="sub">
+															{#if maker.slackUsername}@{maker.slackUsername}{/if}
+															{#if maker.slackId}
+																<span>{maker.slackId}</span>
+															{/if}
+														</span>
+													</span>
+												</a>
+											</td>
+											<td>
+												<div class="badges">
+													{#if maker.roles.length > 0}
+														{#each maker.roles as role (role)}
+															<Badge size="sm" variant={role === 'admin' ? 'accent' : 'outline'}>
+																{role}
+															</Badge>
+														{/each}
+													{:else}
+														<span class="sub">maker</span>
+													{/if}
+												</div>
+											</td>
+											<td>
+												<div class="badges">
+													<Badge size="sm" variant={maker.yswsEligible ? 'accent' : 'outline'}>
+														{maker.verificationStatus ?? 'unknown'}
+													</Badge>
+													{#if maker.yswsEligible}
+														<Badge size="sm" variant="success">ysws</Badge>
+													{/if}
+												</div>
+											</td>
+											<td class="num"><strong>{maker.projectCount}</strong></td>
+											<td class="num">{maker.orderCount}</td>
+											<td class="sub">{formatDate(maker.createdAt)}</td>
+										</tr>
+									{/each}
+								{/if}
 							</tbody>
 						</table>
 					</div>
-					{#snippet footer()}
+
+					<div class="sheet-table-foot">
 						<Button
 							onclick={() => void goto('/admin/search?type=users')}
 							variant="outline"
@@ -349,56 +456,139 @@
 						>
 							open full maker search →
 						</Button>
-					{/snippet}
-				</Card>
+					</div>
+				</div>
 			{:else if activeTab === 'projects'}
-				<Card paper seed={42} padding="md" title="recent projects">
+				<div class="tab-summary">
+					<div class="mini-stat">
+						<span class="mini-val">{data.stats.projects}</span>
+						<span class="mini-lbl">total projects</span>
+					</div>
+					<div class="mini-stat">
+						<span class="mini-val">{data.stats.softwareProjects}</span>
+						<span class="mini-lbl">software</span>
+					</div>
+					<div class="mini-stat">
+						<span class="mini-val">{data.stats.hardwareProjects}</span>
+						<span class="mini-lbl">hardware</span>
+					</div>
+					<div class="mini-stat">
+						<span class="mini-val">{data.stats.hiddenProjects}</span>
+						<span class="mini-lbl">hidden</span>
+					</div>
+				</div>
+
+				<div class="tab-controls">
+					<div class="tab-search">
+						<Input
+							type="search"
+							placeholder="filter recent projects or owners..."
+							bind:value={projectQuery}
+							aria-label="filter recent projects"
+						/>
+					</div>
+					<Tabs
+						bind:value={projectFilter}
+						items={PROJECT_FILTER_ITEMS}
+						size="sm"
+						label="filter projects"
+					/>
+				</div>
+
+				<div class="sheet-table">
+					<div class="sheet-table-head">
+						<span class="btn-with-icon">
+							<Icon name="folder" size={14} />
+							<span>recent projects</span>
+						</span>
+						<span class="sub">showing {filteredProjects.length} of {data.recentProjects.length}</span>
+					</div>
+
 					<div class="table-wrap">
 						<table class="data-table">
 							<thead>
 								<tr>
 									<th>project</th>
 									<th>owner</th>
-									<th>kind</th>
+									<th>type</th>
+									<th class="num">ships / logs</th>
 									<th>latest ship</th>
 									<th>updated</th>
 								</tr>
 							</thead>
 							<tbody>
-								{#each data.recentProjects as project (project.id)}
+								{#if filteredProjects.length === 0}
 									<tr>
-										<td>
-											{#if data.quickCheck}
-												<a href="/admin/projects/{project.id}">
-													<strong><EmojiText text={project.name} emojis={data.emojis} /></strong>
-												</a>
-											{:else}
-												<strong><EmojiText text={project.name} emojis={data.emojis} /></strong>
-											{/if}
-										</td>
-										<td>{project.makerName}</td>
-										<td>
-											<Badge size="sm" variant="outline">{project.kind}</Badge>
-											{#if project.tier}
-												<Badge size="sm" variant="outline">t{project.tier}</Badge>
-											{/if}
-										</td>
-										<td>
-											{#if project.latestShipStatus}
-												<Badge size="sm" variant={shipStatusBadge(project.latestShipStatus)}>
-													{shipStatusLabel(project.latestShipStatus)}
-												</Badge>
-											{:else}
-												<span class="sub">draft</span>
-											{/if}
-										</td>
-										<td>{formatDate(project.updatedAt)}</td>
+										<td colspan="6" class="empty-cell">no projects match that filter.</td>
 									</tr>
-								{/each}
+								{:else}
+									{#each filteredProjects as project (project.id)}
+										<tr>
+											<td>
+												<div class="proj-cell">
+													<div class="proj-title-row">
+														{#if data.quickCheck}
+															<a href="/admin/projects/{project.id}">
+																<strong><EmojiText text={project.name} emojis={data.emojis} /></strong>
+															</a>
+														{:else}
+															<strong><EmojiText text={project.name} emojis={data.emojis} /></strong>
+														{/if}
+														{#if project.hidden}
+															<Badge size="sm" variant="danger">hidden</Badge>
+														{/if}
+													</div>
+													{#if project.description}
+														<span class="proj-desc">{project.description}</span>
+													{/if}
+												</div>
+											</td>
+											<td>
+												<div class="person-cell">
+													<Avatar
+														src={project.makerAvatar ?? ''}
+														name={project.makerName}
+														size="sm"
+														shape="circle"
+													/>
+													<span class="person-text">
+														<span>{project.makerName}</span>
+														{#if project.makerUsername}
+															<span class="sub">@{project.makerUsername}</span>
+														{/if}
+													</span>
+												</div>
+											</td>
+											<td>
+												<div class="badges">
+													<Badge size="sm" variant="outline">{project.kind}</Badge>
+													{#if project.tier}
+														<Badge size="sm" variant="outline">t{project.tier}</Badge>
+													{/if}
+												</div>
+											</td>
+											<td class="num">
+												<strong>{project.shipCount ?? 0}</strong>
+												<span class="sub">/ {project.journalCount ?? 0}</span>
+											</td>
+											<td>
+												{#if project.latestShipStatus}
+													<Badge size="sm" variant={shipStatusBadge(project.latestShipStatus)}>
+														{shipStatusLabel(project.latestShipStatus)}
+													</Badge>
+												{:else}
+													<span class="sub">draft</span>
+												{/if}
+											</td>
+											<td class="sub">{formatDate(project.updatedAt)}</td>
+										</tr>
+									{/each}
+								{/if}
 							</tbody>
 						</table>
 					</div>
-					{#snippet footer()}
+
+					<div class="sheet-table-foot">
 						<Button
 							onclick={() => void goto('/admin/search?type=projects')}
 							variant="outline"
@@ -407,26 +597,8 @@
 						>
 							open full project search →
 						</Button>
-					{/snippet}
-				</Card>
-			{:else if activeTab === 'activity'}
-				<Card paper seed={43} padding="md" title="recent audit log">
-					{#if timelineItems.length === 0}
-						<p class="sub">no audit events recorded yet.</p>
-					{:else}
-						<Timeline compact items={timelineItems} />
-					{/if}
-					{#snippet footer()}
-						<Button
-							onclick={() => void goto('/admin/log')}
-							variant="outline"
-							size="sm"
-							wobble="interact"
-						>
-							open full audit log →
-						</Button>
-					{/snippet}
-				</Card>
+					</div>
+				</div>
 			{/if}
 		</section>
 	{/if}
@@ -734,6 +906,125 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 4px;
+	}
+
+	.tab-summary {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+		gap: 10px;
+		margin-bottom: 16px;
+	}
+
+	.mini-stat {
+		display: grid;
+		gap: 2px;
+		padding: 10px 14px;
+		border: 2px solid var(--ui-border);
+		border-radius: var(--ui-radius, 10px);
+		background: var(--ui-surface);
+	}
+
+	.mini-val {
+		font-family: var(--ui-font-heading);
+		font-size: 1.25rem;
+		color: var(--ui-ink);
+	}
+
+	.mini-lbl {
+		font-size: 0.78rem;
+		color: var(--ui-muted);
+	}
+
+	.tab-controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		margin-bottom: 14px;
+	}
+
+	.tab-search {
+		flex: 1 1 260px;
+		min-width: 0;
+	}
+
+	.sheet-table {
+		border: 2px solid var(--ui-border);
+		border-radius: var(--ui-radius, 12px);
+		background: var(--ui-surface);
+		overflow: hidden;
+	}
+
+	.sheet-table-head,
+	.sheet-table-foot {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding: 11px 14px;
+		background: var(--ui-surface-muted);
+	}
+
+	.sheet-table-head {
+		border-bottom: 1.5px solid var(--ui-border);
+		font-family: var(--ui-font-heading);
+		font-size: 0.9rem;
+	}
+
+	.sheet-table-foot {
+		border-top: 1.5px solid var(--ui-border-soft);
+	}
+
+	.btn-with-icon {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.person-cell {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		text-decoration: none;
+		color: inherit;
+	}
+
+	.person-cell:hover strong {
+		text-decoration: underline;
+	}
+
+	.person-text {
+		display: grid;
+		gap: 1px;
+	}
+
+	.proj-cell {
+		display: grid;
+		gap: 2px;
+		max-width: 320px;
+	}
+
+	.proj-title-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.proj-desc {
+		font-size: 0.78rem;
+		color: var(--ui-muted);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.empty-cell {
+		text-align: center !important;
+		padding: 24px !important;
+		color: var(--ui-muted);
 	}
 
 	@media (max-width: 820px) {

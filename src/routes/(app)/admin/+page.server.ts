@@ -15,11 +15,16 @@ export interface DailyBucket {
 export interface RecentProjectRow {
 	id: number;
 	name: string;
+	description: string;
 	kind: string;
 	tier: number | null;
 	hidden: boolean;
 	makerName: string;
+	makerUsername: string | null;
+	makerAvatar: string | null;
 	makerSlackId: string | null;
+	shipCount: number;
+	journalCount: number;
 	latestShipStatus: string | null;
 	latestShipId: number | null;
 	updatedAt: string;
@@ -30,19 +35,12 @@ export interface RecentUserRow {
 	name: string;
 	slackId: string | null;
 	slackUsername: string | null;
+	avatar: string | null;
 	verificationStatus: string | null;
 	yswsEligible: boolean;
 	projectCount: number;
+	orderCount: number;
 	roles: string[];
-	createdAt: string;
-}
-
-export interface RecentLogRow {
-	id: number;
-	action: string;
-	targetType: string;
-	targetId: string;
-	projectId: number | null;
 	createdAt: string;
 }
 
@@ -86,7 +84,6 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	let daily: DailyBucket[] = [];
 	let recentProjects: RecentProjectRow[] = [];
 	let recentUsers: RecentUserRow[] = [];
-	let recentLogs: RecentLogRow[] = [];
 	let emojis: Record<string, string> = {};
 
 	if (hasDatabase()) {
@@ -127,8 +124,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				recentRsvpDates,
 				projectRows,
 				userRows,
-				teamRows,
-				logRows
+				teamRows
 			] = await Promise.all([
 				prisma.ship.count({
 					where: { status: 'pending', project: { isHidden: false, deletedAt: null } }
@@ -181,9 +177,18 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				prisma.project.findMany({
 					where: { deletedAt: null },
 					orderBy: { updatedAt: 'desc' },
-					take: 10,
+					take: 20,
 					include: {
-						user: { select: { firstName: true, lastName: true, slackId: true } },
+						user: {
+							select: {
+								firstName: true,
+								lastName: true,
+								slackId: true,
+								slackUsername: true,
+								slackAvatarUrl: true
+							}
+						},
+						_count: { select: { ships: true, journals: true } },
 						ships: {
 							orderBy: { createdAt: 'desc' },
 							take: 1,
@@ -193,34 +198,21 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				}),
 				prisma.user.findMany({
 					orderBy: { createdAt: 'desc' },
-					take: 10,
+					take: 20,
 					select: {
 						id: true,
 						firstName: true,
 						lastName: true,
 						slackId: true,
 						slackUsername: true,
+						slackAvatarUrl: true,
 						verificationStatus: true,
 						yswsEligible: true,
 						createdAt: true,
-						_count: { select: { projects: true } }
+						_count: { select: { projects: true, orders: true } }
 					}
 				}),
-				prisma.teamMember.findMany({ select: { slackUserId: true, roles: true } }),
-				access.log
-					? prisma.auditEvent.findMany({
-							orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-							take: 8,
-							select: {
-								id: true,
-								action: true,
-								targetType: true,
-								targetId: true,
-								projectId: true,
-								createdAt: true
-							}
-						})
-					: Promise.resolve([])
+				prisma.teamMember.findMany({ select: { slackUserId: true, roles: true } })
 			]);
 
 			stats.pendingShips = pendingShips;
@@ -277,11 +269,16 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			recentProjects = projectRows.map((p) => ({
 				id: p.id,
 				name: p.name,
+				description: p.description,
 				kind: p.kind,
 				tier: p.tier ? Number(p.tier.replace('tier', '')) : null,
 				hidden: p.isHidden,
 				makerName: `${p.user.firstName} ${p.user.lastName}`.trim() || 'someone',
+				makerUsername: p.user.slackUsername ?? null,
+				makerAvatar: p.user.slackAvatarUrl ?? null,
 				makerSlackId: p.user.slackId,
+				shipCount: p._count.ships,
+				journalCount: p._count.journals,
 				latestShipStatus: p.ships[0]?.status ?? null,
 				latestShipId: p.ships[0]?.id ?? null,
 				updatedAt: p.updatedAt.toISOString()
@@ -292,20 +289,13 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				name: `${u.firstName} ${u.lastName}`.trim() || u.slackUsername || `user #${u.id}`,
 				slackId: u.slackId,
 				slackUsername: u.slackUsername,
+				avatar: u.slackAvatarUrl ?? null,
 				verificationStatus: u.verificationStatus,
 				yswsEligible: u.yswsEligible,
 				projectCount: u._count.projects,
+				orderCount: u._count.orders,
 				roles: u.slackId ? (rolesBySlack.get(u.slackId) ?? []) : [],
 				createdAt: u.createdAt.toISOString()
-			}));
-
-			recentLogs = logRows.map((ev) => ({
-				id: ev.id,
-				action: ev.action,
-				targetType: ev.targetType,
-				targetId: ev.targetId,
-				projectId: ev.projectId,
-				createdAt: ev.createdAt.toISOString()
 			}));
 
 			if (recentProjects.length > 0) {
@@ -333,7 +323,6 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		daily,
 		recentProjects,
 		recentUsers,
-		recentLogs,
 		emojis
 	};
 };
