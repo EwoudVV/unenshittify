@@ -1,9 +1,20 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import PaperButton from '#lib/components/PaperButton.svelte';
 	import Wobble from '#lib/components/Wobble.svelte';
+	import Button from '#ui/Button.svelte';
+	import Icon from '#ui/Icon.svelte';
+	import '#ui/tokens.css';
 
 	const missing = $derived(page.status === 404);
+
+	function goBack() {
+		if (typeof window !== 'undefined' && window.history.length > 1) {
+			window.history.back();
+		} else {
+			void goto('/');
+		}
+	}
 </script>
 
 <svelte:head>
@@ -12,7 +23,7 @@
 </svelte:head>
 
 <!-- errors outside the logged in pages: the same sheet, one square long -->
-<main class="sheet">
+<main class="sheet ui-theme">
 	<Wobble tear={28} jitter={2} radius={6} />
 	<div class="part">
 		<img class="mascot" src="/mascot.svg" width="300" height="300" alt="" />
@@ -22,7 +33,12 @@
 				? 'this page doesnt exist.'
 				: 'try again in a bit. if it keeps happening, tell us in #unenshittify-help.'}
 		</p>
-		<div class="actions"><PaperButton href="/">go home</PaperButton></div>
+		<div class="actions">
+			<Button variant="primary" wobble="interact" onclick={goBack}>
+				<Icon name="arrow-left" size={15} />
+				<span>go back</span>
+			</Button>
+		</div>
 	</div>
 </main>
 
@@ -57,10 +73,12 @@
 	h1 {
 		font-size: 3rem;
 		line-height: 1;
+		color: var(--ui-ink);
 	}
 
 	.lede {
 		margin-top: 16px;
+		color: var(--ui-muted);
 	}
 
 	.actions {

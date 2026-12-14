@@ -2,10 +2,19 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Button from '#ui/Button.svelte';
+	import Icon from '#ui/Icon.svelte';
 	import '#ui/tokens.css';
 
 	// a 404 also covers someone elses project or a staff page: it shouldnt say which
 	const missing = $derived(page.status === 404);
+
+	function goBack() {
+		if (typeof window !== 'undefined' && window.history.length > 1) {
+			window.history.back();
+		} else {
+			void goto('/home');
+		}
+	}
 </script>
 
 <svelte:head>
@@ -21,13 +30,22 @@
 			: 'try again in a bit. if it keeps happening, tell us in #unenshittify-help.'}
 	</p>
 	<div class="actions">
-		<Button variant="primary" wobble="interact" onclick={() => void goto('/projects')}>
-			your projects
+		<Button variant="primary" wobble="interact" onclick={goBack}>
+			<Icon name="arrow-left" size={15} />
+			<span>go back</span>
 		</Button>
 	</div>
 </div>
 
 <style>
+	h1 {
+		color: var(--ui-ink);
+	}
+
+	.lede {
+		color: var(--ui-muted);
+	}
+
 	.actions {
 		margin-top: 32px;
 	}

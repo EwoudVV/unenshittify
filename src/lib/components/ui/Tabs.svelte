@@ -389,9 +389,7 @@
 		transition:
 			transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
 			width 0.2s cubic-bezier(0.22, 1, 0.36, 1),
-			height 0.2s cubic-bezier(0.22, 1, 0.36, 1),
-			background-color 0.22s ease,
-			box-shadow 0.22s ease;
+			height 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 	}
 
 	.ui-tab-indicator.has-wobble {
@@ -400,9 +398,7 @@
 	}
 
 	.ui-tab-list.is-dragging .ui-tab-indicator {
-		transition:
-			background-color 0.22s ease,
-			box-shadow 0.22s ease;
+		transition: none;
 	}
 
 	.ui-tab-btn {

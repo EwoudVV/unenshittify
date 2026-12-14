@@ -20,8 +20,12 @@
 	let pendingFromHeight: number | null = null;
 	let cancelPendingHeight: (() => void) | undefined;
 
+	const isSettingsSubNav = (a?: string, b?: string) =>
+		Boolean(a?.startsWith('/settings') && b?.startsWith('/settings'));
+
 	beforeNavigate(({ from, to }) => {
 		if (!to || from?.url.pathname === to.url.pathname) return;
+		if (isSettingsSubNav(from?.url.pathname, to.url.pathname)) return;
 		const dur = motionMs(420);
 		if (dur <= 0) return;
 
@@ -97,42 +101,64 @@
 	const showWorkspaceNav = $derived(data.signedIn);
 	const isProjectDetail = $derived(
 		!page.error &&
-			/^\/(?:projects\/(?:\d+|new)|shop\/(?:\d+|orders\/\d+)|fulfillment\/(?:items\/(?:new|\d+)|orders\/\d+)|settings)\/?$/.test(
+			/^\/(?:projects\/(?:\d+|new)|shop\/(?:\d+|orders\/\d+)|fulfillment\/(?:items\/(?:new|\d+)|orders\/\d+)|settings(?:\/[^/]+)?)\/?$/.test(
 				page.url.pathname
 			)
 	);
+	const isSplitSheet = $derived(!page.error && page.url.pathname.startsWith('/support/tickets'));
+	const pageTransitionKey = $derived(
+		page.url.pathname.startsWith('/settings') ? '/settings' : page.url.pathname
+	);
 </script>
 
-<div class="app-stage ui-theme" class:has-sidebar-gutter={showWorkspaceNav}>
-	<div class="roll-stage">
-		<!-- same 980px hanging toilet paper roll width as /docs -->
-		<main class="sheet" class:no-top-pad={isProjectDetail}>
-			<Wobble tear={28} jitter={2} radius={6} seed={42} />
+<div
+	class="app-stage ui-theme"
+	class:has-sidebar-gutter={showWorkspaceNav}
+	class:is-split-stage={isSplitSheet}
+>
+	<div class="roll-stage" class:is-split={isSplitSheet}>
+		{#if isSplitSheet}
+			<div class="split-roll-main">
+				{#key page.url.pathname}
+					<div
+						class="roll-page"
+						in:fade={{ duration: motionMs(200), delay: motionMs(40), easing: cubicOut }}
+						out:fade={{ duration: motionMs(90) }}
+					>
+						{@render children()}
+					</div>
+				{/key}
+			</div>
+		{:else}
+			<!-- same 980px hanging toilet paper roll width as /docs -->
+			<main class="sheet" class:no-top-pad={isProjectDetail}>
+				<Wobble tear={28} jitter={2} radius={6} seed={42} />
 
-			<div
-				bind:this={sheetBodyEl}
-				class="sheet-body"
-				class:is-rolling={isSheetRolling}
-				{@attach (el) => trackCrossLayoutRoll(el)}
-			>
-				<div bind:this={sheetBodyInnerEl} class="sheet-body-inner">
-					<div bind:this={rollMainEl} class="roll-main" class:is-rolling={isRolling}>
-						{#key page.url.pathname}
-							<div
-								class="roll-page"
-								{@attach (el) => trackRollPage(el)}
-								in:fade={{ duration: motionMs(200), delay: motionMs(40), easing: cubicOut }}
-								out:fade={{ duration: motionMs(90) }}
-							>
-								{@render children()}
-							</div>
-						{/key}
+				<div
+					bind:this={sheetBodyEl}
+					class="sheet-body"
+					class:is-rolling={isSheetRolling}
+					{@attach (el) => trackCrossLayoutRoll(el)}
+				>
+					<div bind:this={sheetBodyInnerEl} class="sheet-body-inner">
+						<div bind:this={rollMainEl} class="roll-main" class:is-rolling={isRolling}>
+							{#key pageTransitionKey}
+								<div
+									class="roll-page"
+									{@attach (el) => trackRollPage(el)}
+									in:fade={{ duration: motionMs(200), delay: motionMs(40), easing: cubicOut }}
+									out:fade={{ duration: motionMs(90) }}
+								>
+									{@render children()}
+								</div>
+							{/key}
+						</div>
 					</div>
 				</div>
-			</div>
 
-			<Wobble tear={28} jitter={2} radius={6} seed={42} strokeOnly />
-		</main>
+				<Wobble tear={28} jitter={2} radius={6} seed={42} strokeOnly />
+			</main>
+		{/if}
 	</div>
 
 	<SiteFooter showMascot />
@@ -149,6 +175,16 @@
 		position: relative;
 		width: min(980px, 100% - 24px);
 		margin: -16px auto 0;
+	}
+
+	.roll-stage.is-split {
+		width: min(1320px, 100% - 24px);
+	}
+
+	.split-roll-main {
+		min-width: 0;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 	}
 
 	/* Keep the exact /docs roll width: min(980px, 100% - 24px) */
@@ -175,7 +211,14 @@
 	}
 
 	@media (min-width: 1460px) {
-		.app-stage.has-sidebar-gutter {
+		.app-stage.has-sidebar-gutter:not(.is-split-stage) {
+			padding-left: 0;
+			padding-right: 0;
+		}
+	}
+
+	@media (min-width: 1560px) {
+		.app-stage.has-sidebar-gutter.is-split-stage {
 			padding-left: 0;
 			padding-right: 0;
 		}
