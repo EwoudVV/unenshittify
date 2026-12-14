@@ -11,6 +11,7 @@
 	import Sticker from '#ui/Sticker.svelte';
 	import Timeline, { type TimelineItem } from '#ui/Timeline.svelte';
 	import '#ui/tokens.css';
+	import { untrack } from 'svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -94,7 +95,9 @@
 
 	$effect(() => {
 		if (form?.ok) {
-			rsvpRefreshKey += 1;
+			untrack(() => {
+				rsvpRefreshKey += 1;
+			});
 		}
 	});
 

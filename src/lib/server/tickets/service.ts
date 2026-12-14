@@ -5,6 +5,7 @@ import {
 	buildPublicBlocks,
 	buildTicketsChannelBlocks,
 	formatTextWithAttachments,
+	startsWithStaffSkipPrefix,
 	type SlackFileAttachment
 } from './blocks.ts';
 import { escapeMrkdwn, TICKET_MESSAGES } from './messages.ts';
@@ -29,6 +30,8 @@ export interface SlackApiClient {
 			text: string;
 			thread_ts?: string;
 			blocks?: KnownBlock[];
+			username?: string;
+			icon_url?: string;
 		}): Promise<{ ok?: boolean; ts?: string }>;
 		update(args: {
 			channel: string;
@@ -276,18 +279,30 @@ export class TicketService {
 		actorName: string;
 		actorSlackId?: string | null;
 		text: string;
-	}): Promise<{ ok: true } | { ok: false; reason: 'not_found' | 'slack_failed' }> {
+	}): Promise<{ ok: true } | { ok: false; reason: 'not_found' | 'slack_failed' | 'internal_note' }> {
 		const ticket = await this.tickets.findById(input.ticketId);
 		if (!ticket) {
 			return { ok: false, reason: 'not_found' };
 		}
-		const attribution = input.actorSlackId ? `<@${input.actorSlackId}>` : `*${escapeMrkdwn(input.actorName)}*`;
-		const body = `${attribution} replied from web:\n${input.text}`;
+		if (startsWithStaffSkipPrefix(input.text)) {
+			return { ok: false, reason: 'internal_note' };
+		}
+
+		let displayName = input.actorName;
+		let avatarUrl: string | undefined;
+		if (input.actorSlackId) {
+			const profile = await this.fetchUserProfile(input.actorSlackId).catch(() => null);
+			if (profile?.displayName) displayName = profile.displayName;
+			if (profile?.avatarUrl) avatarUrl = profile.avatarUrl;
+		}
+
 		try {
 			const res = await this.slack.chat.postMessage({
 				channel: ticket.channelId,
 				thread_ts: ticket.threadTs,
-				text: body
+				text: input.text,
+				username: displayName,
+				...(avatarUrl ? { icon_url: avatarUrl } : {})
 			});
 			if (res.ok === false) return { ok: false, reason: 'slack_failed' };
 			return { ok: true };

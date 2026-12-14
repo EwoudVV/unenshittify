@@ -24,6 +24,7 @@
 		size?: 'sm' | 'md' | 'lg';
 		fullWidth?: boolean;
 		wobble?: WobbleMode;
+		allowEmpty?: boolean;
 		class?: string;
 		children?: Snippet<[string]>;
 	}
@@ -37,6 +38,7 @@
 		size = 'md',
 		fullWidth = false,
 		wobble = 'off',
+		allowEmpty = false,
 		class: className = '',
 		children
 	}: Props = $props();
@@ -56,10 +58,11 @@
 
 	const isTabDisabled = (idx: number) => Boolean(items[idx]?.disabled);
 	const activeItem = $derived(
-		items.find((t) => t.value === value) ?? items.find((t) => !t.disabled) ?? items[0]
+		items.find((t) => t.value === value) ??
+			(allowEmpty ? undefined : (items.find((t) => !t.disabled) ?? items[0]))
 	);
 	const activeValue = $derived(
-		items.some((t) => t.value === value) ? value : (activeItem?.value ?? '')
+		items.some((t) => t.value === value) ? value : allowEmpty ? '' : (activeItem?.value ?? '')
 	);
 	const activeIndex = $derived(items.findIndex((t) => t.value === activeValue));
 	const focusableIndex = $derived.by(() => {

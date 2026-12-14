@@ -3,13 +3,10 @@ import { error } from '@sveltejs/kit';
 import { requireStaff } from '#lib/server/access.ts';
 import type { RequestHandler } from './$types';
 
-function isAllowedSlackFileHost(hostname: string): boolean {
-	const host = hostname.toLowerCase();
-	return (
-		host === 'files.slack.com' ||
-		host.endsWith('.slack.com') ||
-		host.endsWith('.slack-edge.com')
-	);
+function isAllowedSlackFileUrl(parsed: URL): boolean {
+	if (parsed.protocol !== 'https:') return false;
+	const host = parsed.hostname.toLowerCase();
+	return host === 'files.slack.com' && parsed.pathname.startsWith('/files-pri/');
 }
 
 export const GET: RequestHandler = async ({ locals, url }) => {
@@ -25,8 +22,8 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 		throw error(400, 'invalid file url');
 	}
 
-	if (parsed.protocol !== 'https:' || !isAllowedSlackFileHost(parsed.hostname)) {
-		throw error(400, 'disallowed file host');
+	if (!isAllowedSlackFileUrl(parsed)) {
+		throw error(400, 'disallowed file url');
 	}
 
 	const token = (SLACK_BOT_TOKEN ?? '').trim();
@@ -51,9 +48,17 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 		'X-Content-Type-Options': 'nosniff'
 	});
 
-	if (url.searchParams.get('download') === '1') {
-		const disposition = upstream.headers.get('content-disposition');
-		if (disposition) headers.set('Content-Disposition', disposition);
+	const isImage = contentType.toLowerCase().startsWith('image/') && !contentType.toLowerCase().includes('svg');
+	const forceDownload = url.searchParams.get('download') === '1' || !isImage;
+	if (forceDownload) {
+		const upstreamDisp = upstream.headers.get('content-disposition');
+		if (upstreamDisp && upstreamDisp.toLowerCase().startsWith('attachment')) {
+			headers.set('Content-Disposition', upstreamDisp);
+		} else {
+			const rawName = parsed.pathname.split('/').pop() || 'file';
+			const safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, '_');
+			headers.set('Content-Disposition', `attachment; filename="${safeName}"`);
+		}
 	}
 
 	return new Response(upstream.body, {

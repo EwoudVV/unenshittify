@@ -27,7 +27,6 @@ export interface UserSearchResult {
 	githubUsername: string | null;
 	verificationStatus: string | null;
 	yswsEligible: boolean;
-	shopUnlocked: boolean;
 	projectCount: number;
 	roles: string[];
 	createdAt: string;
@@ -144,7 +143,7 @@ export async function searchAdminRecords(
 			ids.push({
 				kind: 'order',
 				id: order.id,
-				title: `${order.shopItem.name} (${order.status})`,
+				title: `${order.shopItem?.name ?? 'hardware grant'} (${order.status})`,
 				subtitle: `order #${order.id} · ${buyer}`,
 				href: `/fulfillment/orders/${order.id}`
 			});
@@ -248,7 +247,6 @@ export async function searchAdminRecords(
 						githubUsername: true,
 						verificationStatus: true,
 						yswsEligible: true,
-						shopUnlocked: true,
 						createdAt: true,
 						_count: { select: { projects: true } }
 					}
@@ -288,7 +286,6 @@ export async function searchAdminRecords(
 			githubUsername: u.githubUsername,
 			verificationStatus: u.verificationStatus,
 			yswsEligible: u.yswsEligible,
-			shopUnlocked: u.shopUnlocked,
 			projectCount: u._count.projects,
 			roles: u.slackId ? (rolesBySlack.get(u.slackId) ?? []) : [],
 			createdAt: u.createdAt.toISOString()

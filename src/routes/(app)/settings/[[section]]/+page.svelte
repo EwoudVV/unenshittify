@@ -366,13 +366,6 @@
 
 								<dt>rolls balance</dt>
 								<dd><span class="rolls-chip">{formatRolls(p.rolls)}</span></dd>
-
-								<dt>shop access</dt>
-								<dd>
-									<Badge size="sm" variant={p.shopUnlocked ? 'success' : 'neutral'}>
-										{p.shopUnlocked ? 'unlocked' : 'locked'}
-									</Badge>
-								</dd>
 							</dl>
 							<div class="account-foot">
 								<p class="foot-note">synced from hack club auth every time you log in.</p>

@@ -111,12 +111,11 @@
 {#if activeUser}
 	{#if (user && alreadyRsvped) || mine?.ok}
 		<div class="continue-wrap">
-			<Button variant="primary" size="lg" wobble="interact" onclick={() => void goto('/projects')}>
+			<Button variant="primary" size="lg" wobble="interact" onclick={() => void goto('/home')}>
 				continue as {activeUser.name} →
 			</Button>
 			<p class="note" aria-live="polite">
-				you're on the list! look for <a href={CHANNEL}>#unenshittify</a> in slack, or head to your
-				projects.
+				you're on the list! look for <a href={CHANNEL}>#unenshittify</a> in slack, or head home.
 			</p>
 		</div>
 	{:else}

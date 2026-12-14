@@ -84,7 +84,6 @@ export async function hydrateSiteControls(): Promise<SiteControlState> {
 		checkMaintenanceExpiry();
 		return { ...store.state };
 	}
-	store.hydrated = true;
 	try {
 		const prisma = getPrisma();
 		const [maint, lock, fShop, fShips, bannerEv] = await Promise.all([
@@ -140,8 +139,9 @@ export async function hydrateSiteControls(): Promise<SiteControlState> {
 			const t = (bannerEv.details as { text?: unknown }).text;
 			store.state.banner = typeof t === 'string' && t.trim() ? t.trim() : null;
 		}
+		store.hydrated = true;
 	} catch {
-		// ignore if audit_events is unavailable
+		// ignore if audit_events is unavailable (keep hydrated=false to retry)
 	}
 	checkMaintenanceExpiry();
 	return { ...store.state };

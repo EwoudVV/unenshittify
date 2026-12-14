@@ -63,7 +63,6 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			select: {
 				githubUsername: true,
 				preferredHoursSource: true,
-				shopUnlocked: true,
 				shopRegion: true,
 				addressLine1: true,
 				addressLine2: true,
@@ -101,7 +100,6 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			hackatimeUsername,
 			verificationStatus: user.verificationStatus,
 			yswsEligible: user.yswsEligible,
-			shopUnlocked: dbUser?.shopUnlocked ?? false,
 			shopRegion: dbUser?.shopRegion ?? ('row' as const),
 			rolls: balance ? Number(balance.balance) : 0,
 			projectCount,

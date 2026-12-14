@@ -265,12 +265,14 @@ export const actions: Actions = {
 			text
 		});
 		if (!res.ok) {
-			return fail(res.reason === 'not_found' ? 404 : 502, {
+			return fail(res.reason === 'not_found' ? 404 : res.reason === 'internal_note' ? 400 : 502, {
 				form: 'reply',
 				problem:
 					res.reason === 'not_found'
 						? 'that ticket is gone.'
-						: 'could not post to slack — check bot token or channel permissions.'
+						: res.reason === 'internal_note'
+							? 'messages starting with ! are internal-only and cannot be sent to the public thread.'
+							: 'could not post to slack — check bot token or channel permissions.'
 			});
 		}
 		return { form: 'reply', ok: true };

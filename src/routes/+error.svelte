@@ -1,12 +1,22 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { reportCrash } from '#lib/crashTracker.ts';
 	import Wobble from '#lib/components/Wobble.svelte';
 	import Button from '#ui/Button.svelte';
 	import Icon from '#ui/Icon.svelte';
 	import '#ui/tokens.css';
 
 	const missing = $derived(page.status === 404);
+
+	onMount(() => {
+		void reportCrash({
+			status: page.status || 500,
+			message: page.error?.message || (missing ? 'nothing here (404)' : 'something broke'),
+			path: page.url.pathname + page.url.search
+		});
+	});
 
 	function goBack() {
 		if (typeof window !== 'undefined' && window.history.length > 1) {

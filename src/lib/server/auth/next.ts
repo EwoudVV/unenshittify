@@ -2,7 +2,7 @@
  * where to go after logging in. only paths on this site, so a link like
  * /auth/login?next=https://evil.example can't bounce people somewhere else
  */
-export function safeNext(next: string | null | undefined, fallback = '/account'): string {
+export function safeNext(next: string | null | undefined, fallback = '/home'): string {
 	if (!next || !next.startsWith('/')) return fallback;
 	let url: URL;
 	try {

@@ -141,7 +141,6 @@
 	});
 
 	const blocked = $derived.by(() => {
-		if (!shop.shopUnlocked) return 'shop is locked';
 		if (total === null) return SHOP_PROBLEMS.not_sold_here;
 		if (item.kind === 'physical' && addressMode === 'saved' && !hasSavedAddress) {
 			return 'add a custom address first';
@@ -236,15 +235,6 @@
 
 		{#if item.description}
 			<p class="item-desc">{item.description}</p>
-		{/if}
-
-		{#if !shop.shopUnlocked}
-			<div class="notice">
-				<Alert variant="accent">
-					ask in <strong>#unenshittify-help</strong> for the shop to be unlocked after completing a
-					build review, along with your project URL.
-				</Alert>
-			</div>
 		{/if}
 
 		{#if !shop.eligible}
@@ -482,7 +472,7 @@
 										variant="primary"
 										wobble="interact"
 										loading={sending}
-										disabled={blocked !== null || !shop.shopUnlocked}
+										disabled={blocked !== null}
 										aria-describedby="{uid}-total"
 									>
 										{sending ? 'ordering...' : 'order it'}<span class="sr-only">: {item.name}</span>

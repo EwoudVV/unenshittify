@@ -115,11 +115,6 @@
 					</Card>
 				</a>
 			</div>
-
-			<p class="wip-note">
-				<Icon name="bell-ring" size={14} />
-				<span>the homepage is under development, more features are coming soon™</span>
-			</p>
 		</div>
 	{/if}
 </div>
@@ -220,17 +215,5 @@
 	.stat-sub {
 		font-size: 0.84rem;
 		color: var(--ui-muted, var(--color-eyes));
-	}
-
-	.wip-note {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		margin-top: 20px;
-		padding: 10px 14px;
-		border: 1px dashed color-mix(in srgb, var(--ui-border) 38%, transparent);
-		border-radius: var(--ui-radius-sm, 8px);
-		color: var(--ui-muted, var(--color-eyes));
-		font-size: 0.88rem;
 	}
 </style>

@@ -28,6 +28,16 @@
 	const project = $derived(data.project);
 	const latestStatus = $derived(data.ships[0]?.status ?? null);
 	const isPendingReview = $derived(latestStatus === 'pending');
+	const latestApprovedShipAt = $derived.by(() => {
+		let maxMs = 0;
+		for (const s of data.ships) {
+			if (s.status === 'approved' || s.status === 'approved_with_hours_cut') {
+				const ms = new Date(s.createdAt).getTime();
+				if (ms > maxMs) maxMs = ms;
+			}
+		}
+		return maxMs > 0 ? maxMs : null;
+	});
 	let removingFromQueue = $state(false);
 
 	let coverInputEl = $state<HTMLInputElement | undefined>(undefined);
@@ -1515,6 +1525,10 @@
 								{#if ev.kind === 'journal'}
 									{@const entry = ev.entry}
 									{@const isEditing = editingEntryId === entry.id}
+									{@const entryLocked =
+										isPendingReview ||
+										(latestApprovedShipAt !== null &&
+											new Date(entry.loggedAt).getTime() <= latestApprovedShipAt)}
 									{@const lapseUrls = parseLapseUrls(entry.lapseUrl)}
 									<div class="entry-head">
 										<div class="entry-title-row">
@@ -1525,7 +1539,7 @@
 												<Badge variant="outline" size="sm">
 													{formatAmount(entry.timeLogged)} h
 												</Badge>
-												{#if !isEditing && !isPendingReview}
+												{#if !isEditing && !entryLocked}
 													<DropdownMenu
 														items={entryMenuItems()}
 														placement="bottom-end"

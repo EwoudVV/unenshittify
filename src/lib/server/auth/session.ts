@@ -21,6 +21,7 @@ export interface SessionUser {
 	yswsEligible: boolean;
 	/** their hackatime user id, once they linked it. hours are read with it */
 	hackatimeId: string | null;
+	bannedAt: Date | null;
 }
 
 export function toSessionUser(user: User): SessionUser {
@@ -34,7 +35,8 @@ export function toSessionUser(user: User): SessionUser {
 		slackAvatarUrl: user.slackAvatarUrl,
 		verificationStatus: user.verificationStatus,
 		yswsEligible: user.yswsEligible,
-		hackatimeId: user.hackatimeId
+		hackatimeId: user.hackatimeId,
+		bannedAt: user.bannedAt
 	};
 }
 

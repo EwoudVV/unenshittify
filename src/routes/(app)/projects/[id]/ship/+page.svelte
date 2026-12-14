@@ -10,6 +10,7 @@
 	import Button from '#ui/Button.svelte';
 	import DitherEdge from '#ui/DitherEdge.svelte';
 	import Icon from '#ui/Icon.svelte';
+	import Tabs, { type TabItem } from '#ui/Tabs.svelte';
 	import '#ui/tokens.css';
 	import type { PageProps } from './$types';
 
@@ -19,6 +20,11 @@
 	let preflightLoading = $state(true);
 	let preflightError = $state('');
 	let sending = $state(false);
+	let hardwareStage = $state<'design' | 'build' | ''>('');
+	const STAGE_TABS: TabItem[] = [
+		{ value: 'design', label: 'design review' },
+		{ value: 'build', label: 'final build' }
+	];
 
 	async function loadPreflight(refresh = false) {
 		preflightLoading = true;
@@ -291,13 +297,30 @@
 				fix the failing check(s) above on your project or GitHub repo, then click re-run checks.
 			</Alert>
 		{/if}
+		{#if data.project.kind === 'hardware'}
+			<input type="hidden" name="stage" value={hardwareStage} />
+			<div class="stage-picker">
+				<span class="stage-label">hardware review stage</span>
+				<Tabs
+					bind:value={hardwareStage}
+					items={STAGE_TABS}
+					size="sm"
+					wobble="interact"
+					allowEmpty
+					label="hardware review stage"
+				/>
+			</div>
+			{#if canShip && !hardwareStage}
+				<p class="stage-hint">pick design review or final build before shipping.</p>
+			{/if}
+		{/if}
 		<div class="actions">
 			<Button
 				type="submit"
 				variant="primary"
 				wobble="interact"
 				loading={sending}
-				disabled={preflightLoading || !canShip}
+				disabled={preflightLoading || !canShip || (data.project.kind === 'hardware' && !hardwareStage)}
 			>
 				<Icon name="ship" size={15} />
 				<span>{sending ? 'shipping...' : 'ship it'}</span>
@@ -730,5 +753,24 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 12px;
+	}
+
+	.stage-picker {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 12px;
+	}
+
+	.stage-label {
+		font-family: var(--ui-font-heading);
+		font-size: 0.9rem;
+		color: var(--ui-muted);
+	}
+
+	.stage-hint {
+		margin: 0;
+		font-size: 0.85rem;
+		color: var(--ui-muted);
 	}
 </style>

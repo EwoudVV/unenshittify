@@ -113,7 +113,7 @@ describe('safeNext', () => {
 			'/auth/login',
 			'/auth/callback?code=x'
 		]) {
-			expect(safeNext(bad)).toBe('/account');
+			expect(safeNext(bad)).toBe('/home');
 		}
 	});
 });

@@ -431,8 +431,9 @@
 							enctype="multipart/form-data"
 							class="grant-dialog-body"
 							use:enhance={({ formData }) => {
-								if (grantFiles[0]) {
-									formData.set('cartScreenshot', grantFiles[0]);
+								formData.delete('cartScreenshot');
+								for (const file of grantFiles) {
+									formData.append('cartScreenshot', file);
 								}
 								submittingGrant = true;
 								return async ({ result, update }) => {
@@ -482,8 +483,9 @@
 							/>
 
 							<FileInput
-								label="cart screenshot"
+								label="cart screenshots"
 								accept="image/png,image/jpeg,image/webp"
+								multiple
 								bind:files={grantFiles}
 								required
 							/>

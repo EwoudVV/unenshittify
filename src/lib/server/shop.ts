@@ -287,7 +287,7 @@ export function parseItemForm(form: FormData): ItemFormResult {
 		const rawMax = text(form, 'maxItemQty', 10);
 		values.maxItemQty = rawMax;
 		if (rawMax === '') {
-			maxItemQty = null;
+			maxItemQty = values.kind === 'physical' ? 1 : null;
 		} else if (!/^[1-9]\d{0,5}$/.test(rawMax)) {
 			errors.maxItemQty = 'max quantity must be a whole number of 1 or more, or blank for unlimited';
 		} else {
@@ -411,7 +411,7 @@ export interface PartsProject {
 }
 
 /** someone's hardware projects that can get parts money: an approved design review, not hidden */
-async function partsProjects(db: Db, userId: number, projectId?: number): Promise<PartsProject[]> {
+export async function partsProjects(db: Db, userId: number, projectId?: number): Promise<PartsProject[]> {
 	const projects = await db.project.findMany({
 		where: {
 			userId,
@@ -419,7 +419,10 @@ async function partsProjects(db: Db, userId: number, projectId?: number): Promis
 			deletedAt: null,
 			isHidden: false,
 			...(projectId === undefined ? {} : { id: projectId }),
-			ships: { some: { shipType: 'design', status: { in: APPROVED } } }
+			ships: {
+				some: { shipType: 'design', status: { in: APPROVED } },
+				none: { shipType: 'build', status: { in: APPROVED } }
+			}
 		},
 		orderBy: { createdAt: 'asc' },
 		select: {
@@ -433,14 +436,28 @@ async function partsProjects(db: Db, userId: number, projectId?: number): Promis
 			},
 			shopOrders: {
 				where: { status: { in: ['pending', 'fulfilled'] } },
-				select: { quantity: true }
+				select: {
+					quantity: true,
+					orderKind: true,
+					totalRolls: true,
+					approvedAmountUsd: true,
+					shopItem: { select: { kind: true } }
+				}
 			}
 		}
 	});
 	return projects.map((project) => {
 		const bom = project.ships[0]?.bomTotal ?? null;
 		const bomTotal = bom === null ? 0 : Number(bom);
-		const given = project.shopOrders.reduce((sum, order) => sum + order.quantity, 0);
+		const given = project.shopOrders.reduce((sum, order) => {
+			if (order.orderKind === 'hw_grant') {
+				return sum + Number(order.approvedAmountUsd ?? order.totalRolls);
+			}
+			if (order.shopItem?.kind === 'parts') {
+				return sum + order.quantity;
+			}
+			return sum;
+		}, 0);
 		return {
 			id: project.id,
 			name: project.name,
@@ -467,8 +484,7 @@ export async function loadShop(userId: number) {
 				stateProvince: true,
 				zipCode: true,
 				country: true,
-				shopRegion: true,
-				shopUnlocked: true
+				shopRegion: true
 			}
 		}),
 		db.rollBalance.findUnique({ where: { userId }, select: { balance: true } }),
@@ -502,7 +518,6 @@ export async function loadShop(userId: number) {
 	return {
 		holderName: [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() || 'maker',
 		eligible: Boolean(user?.yswsEligible),
-		shopUnlocked: Boolean(user?.shopUnlocked),
 		/** from their saved shopRegion preference, or their saved country */
 		region: user?.shopRegion ?? regionForCountry(user?.country),
 		rolls: balance ? Number(balance.balance) : 0,
@@ -535,13 +550,19 @@ export async function createGrantRequest(input: {
 	userId: number;
 	projectId: number;
 	amountUsd: number;
-	cartScreenshotUrl: string;
+	cartScreenshotUrls: string[];
 	noteToFulfiller?: string | null;
 }) {
 	return getPrisma().$transaction(async (tx) => {
 		const locked = await tx.$queryRaw<{ balance: Prisma.Decimal }[]>`
 			SELECT balance FROM roll_balances WHERE user_id = ${input.userId} FOR UPDATE`;
 		const balance = locked[0]?.balance ?? new Prisma.Decimal(0);
+
+		const user = await tx.user.findUnique({
+			where: { id: input.userId },
+			select: { yswsEligible: true, country: true, shopRegion: true }
+		});
+		if (!user?.yswsEligible) throw new ShopProblem('not_eligible');
 
 		const project = await tx.project.findFirst({
 			where: {
@@ -550,22 +571,50 @@ export async function createGrantRequest(input: {
 				kind: 'hardware',
 				deletedAt: null,
 				isHidden: false,
-				ships: { some: { shipType: 'design', status: { in: APPROVED } } }
+				ships: {
+					some: { shipType: 'design', status: { in: APPROVED } },
+					none: { shipType: 'build', status: { in: APPROVED } }
+				}
 			},
 			select: { id: true, name: true }
 		});
 		if (!project) throw new ShopProblem('no_project');
 
+		const [partsProj] = await partsProjects(tx, input.userId, input.projectId);
+		if (!partsProj) throw new ShopProblem('no_project');
+		if (input.amountUsd > partsProj.left) throw new ShopProblem('over_bom');
+
 		const amountRolls = new Prisma.Decimal(input.amountUsd.toFixed(2));
 		if (balance.lessThan(amountRolls)) throw new ShopProblem('not_enough');
 
-		const grant = await tx.grantRequest.create({
+		let snapshot = await tx.shopSnapshot.findFirst({
+			orderBy: { version: 'desc' },
+			select: { id: true }
+		});
+		if (!snapshot) {
+			snapshot = await tx.shopSnapshot.create({
+				data: {
+					version: 0,
+					region: regionForCountry(user.country),
+					diff: {},
+					updatedBy: 'system'
+				},
+				select: { id: true }
+			});
+		}
+
+		const order = await tx.shopOrder.create({
 			data: {
 				id: randomInt(10_000_000, 100_000_000),
 				userId: input.userId,
+				orderKind: 'hw_grant',
+				shopItemId: null,
+				shopSnapshotId: snapshot.id,
+				region: regionForCountry(user.country),
+				quantity: 1,
+				totalRolls: amountRolls,
 				projectId: input.projectId,
-				amountUsd: amountRolls,
-				cartScreenshotUrl: input.cartScreenshotUrl,
+				cartScreenshotUrls: input.cartScreenshotUrls,
 				noteToFulfiller: input.noteToFulfiller?.trim() || null
 			},
 			select: { id: true }
@@ -575,14 +624,32 @@ export async function createGrantRequest(input: {
 			userId: input.userId,
 			amount: amountRolls.negated(),
 			type: 'shop_order',
-			reason: `hardware grant #${grant.id}: ${project.name} ($${input.amountUsd.toFixed(2)})`,
-			orderId: grant.id,
-			referenceType: 'grant_request',
+			reason: `hardware grant #${order.id}: ${project.name} ($${input.amountUsd.toFixed(2)})`,
+			orderId: order.id,
+			referenceType: 'shop_order',
 			actorType: 'user',
 			actorId: String(input.userId)
 		});
 
-		return grant;
+		await logEvent(
+			{
+				actorType: 'user',
+				actorId: String(input.userId),
+				domain: 'shop',
+				action: 'shop.hw_grant_requested',
+				targetType: 'shop_order',
+				targetId: String(order.id),
+				projectId: project.id,
+				affectedUserId: input.userId,
+				details: {
+					project: project.name,
+					amountUsd: Number(amountRolls)
+				}
+			},
+			tx
+		);
+
+		return order;
 	});
 }
 
@@ -694,10 +761,9 @@ export async function placeOrder(
 
 		const user = await tx.user.findUnique({
 			where: { id: input.userId },
-			select: { yswsEligible: true, shopUnlocked: true, country: true }
+			select: { yswsEligible: true, country: true, shopRegion: true }
 		});
 		if (!user?.yswsEligible) throw new ShopProblem('not_eligible');
-		if (!user.shopUnlocked) throw new ShopProblem('shop_locked');
 
 		const item = await tx.shopItem.findUnique({
 			where: { id: input.itemId },
@@ -723,8 +789,8 @@ export async function placeOrder(
 
 		const address = kind === 'physical' ? input.address : null;
 		if (kind === 'physical' && !address) throw new ShopProblem('no_address');
-		// a physical thing goes where the address says, so that country picks the price
-		const region = regionForCountry(address ? address.country : user.country);
+		// deduct coins based on the user's selected shop region regardless of shipping address
+		const region = user.shopRegion ?? regionForCountry(user.country);
 		const price = priceFor(item.prices, region);
 		if (price === null) throw new ShopProblem('not_sold_here');
 
@@ -827,17 +893,23 @@ export async function cancelOwnOrder(userId: number, orderId: number): Promise<v
 			where: { id: orderId },
 			data: { status: 'cancelled', decisionReason: 'cancelled by you' },
 			select: {
+				orderKind: true,
 				quantity: true,
 				projectId: true,
 				options: true,
+				project: { select: { name: true } },
 				shopItem: { select: { name: true, kind: true } }
 			}
 		});
+		const itemName =
+			updated.shopItem?.name ??
+			(updated.project ? `hardware grant (${updated.project.name})` : 'hardware grant');
+		const resolvedKind = updated.shopItem ? itemKind(updated.shopItem.kind) : ('grant' as const);
 		await moveRolls(tx, {
 			userId,
 			amount: order.total_rolls,
 			type: 'shop_refund',
-			reason: `order #${orderId} cancelled by them: ${orderLabel(updated.shopItem.name, updated.quantity, itemKind(updated.shopItem.kind), chosenOptions(updated.options))}`,
+			reason: `order #${orderId} cancelled by them: ${orderLabel(itemName, updated.quantity, resolvedKind, chosenOptions(updated.options))}`,
 			orderId,
 			actorType: 'user',
 			actorId: String(userId)
@@ -852,7 +924,7 @@ export async function cancelOwnOrder(userId: number, orderId: number): Promise<v
 				targetId: String(orderId),
 				...(updated.projectId === null ? {} : { projectId: updated.projectId }),
 				affectedUserId: userId,
-				details: { item: updated.shopItem.name, refund: Number(order.total_rolls) }
+				details: { item: itemName, refund: Number(order.total_rolls) }
 			},
 			tx
 		);
@@ -866,13 +938,17 @@ export async function loadMyOrders(userId: number) {
 		orderBy: { requestedAt: 'desc' },
 		select: {
 			id: true,
+			orderKind: true,
 			status: true,
 			region: true,
 			quantity: true,
 			totalRolls: true,
+			approvedAmountUsd: true,
 			requestedAt: true,
 			updatedAt: true,
 			shippingAddress: true,
+			cartScreenshotUrls: true,
+			noteToFulfiller: true,
 			trackingUrl: true,
 			fulfillmentNotes: true,
 			decisionReason: true,
@@ -885,9 +961,16 @@ export async function loadMyOrders(userId: number) {
 	return orders.map((order) => ({
 		...order,
 		totalRolls: Number(order.totalRolls),
+		approvedAmountUsd: order.approvedAmountUsd ? Number(order.approvedAmountUsd) : null,
 		shippingAddress: asAddress(order.shippingAddress),
 		options: chosenOptions(order.options),
-		shopItem: { ...order.shopItem, kind: itemKind(order.shopItem.kind) }
+		shopItem: order.shopItem
+			? { ...order.shopItem, kind: itemKind(order.shopItem.kind) }
+			: {
+					name: order.project ? `hardware grant · ${order.project.name}` : 'hardware grant',
+					imageUrl: order.cartScreenshotUrls[0] ?? '',
+					kind: 'grant' as const
+				}
 	}));
 }
 
@@ -896,13 +979,17 @@ export async function loadMyOrder(userId: number, orderId: number) {
 		where: { id: orderId, userId },
 		select: {
 			id: true,
+			orderKind: true,
 			status: true,
 			region: true,
 			quantity: true,
 			totalRolls: true,
+			approvedAmountUsd: true,
 			requestedAt: true,
 			updatedAt: true,
 			shippingAddress: true,
+			cartScreenshotUrls: true,
+			noteToFulfiller: true,
 			trackingUrl: true,
 			fulfillmentNotes: true,
 			decisionReason: true,
@@ -917,9 +1004,18 @@ export async function loadMyOrder(userId: number, orderId: number) {
 	return {
 		...order,
 		totalRolls: Number(order.totalRolls),
+		approvedAmountUsd: order.approvedAmountUsd ? Number(order.approvedAmountUsd) : null,
 		shippingAddress: asAddress(order.shippingAddress),
 		options: chosenOptions(order.options),
-		shopItem: { ...order.shopItem, kind: itemKind(order.shopItem.kind) }
+		shopItem: order.shopItem
+			? { ...order.shopItem, kind: itemKind(order.shopItem.kind) }
+			: {
+					id: 0,
+					name: order.project ? `hardware grant · ${order.project.name}` : 'hardware grant',
+					description: order.noteToFulfiller ?? 'hardware grant request',
+					imageUrl: order.cartScreenshotUrls[0] ?? '',
+					kind: 'grant' as const
+				}
 	};
 }
 
@@ -946,13 +1042,17 @@ function asAddress(value: Prisma.JsonValue | null): ShippingAddress | null {
 
 const orderListSelect = {
 	id: true,
+	orderKind: true,
 	status: true,
 	quantity: true,
 	totalRolls: true,
+	approvedAmountUsd: true,
 	region: true,
 	requestedAt: true,
 	updatedAt: true,
 	options: true,
+	cartScreenshotUrls: true,
+	noteToFulfiller: true,
 	shopItem: { select: { id: true, name: true, kind: true, imageUrl: true } },
 	user: {
 		select: {
@@ -964,7 +1064,7 @@ const orderListSelect = {
 			slackAvatarUrl: true
 		}
 	},
-	project: { select: { id: true, name: true } }
+	project: { select: { id: true, name: true, repoUrl: true } }
 } satisfies Prisma.ShopOrderSelect;
 
 type OrderListRow = Prisma.ShopOrderGetPayload<{ select: typeof orderListSelect }>;
@@ -973,8 +1073,16 @@ function listRow(order: OrderListRow) {
 	return {
 		...order,
 		totalRolls: Number(order.totalRolls),
+		approvedAmountUsd: order.approvedAmountUsd ? Number(order.approvedAmountUsd) : null,
 		options: chosenOptions(order.options),
-		shopItem: { ...order.shopItem, kind: itemKind(order.shopItem.kind) }
+		shopItem: order.shopItem
+			? { ...order.shopItem, kind: itemKind(order.shopItem.kind) }
+			: {
+					id: 0,
+					name: order.project ? `hardware grant · ${order.project.name}` : 'hardware grant',
+					kind: 'grant' as const,
+					imageUrl: order.cartScreenshotUrls[0] ?? ''
+				}
 	};
 }
 
@@ -1017,7 +1125,8 @@ export async function loadOrderForStaff(orderId: number) {
 					slackId: true,
 					slackUsername: true,
 					slackAvatarUrl: true,
-					email: true
+					email: true,
+					country: true
 				}
 			},
 			shopItem: { select: { id: true, name: true, kind: true, imageUrl: true } }
@@ -1027,9 +1136,17 @@ export async function loadOrderForStaff(orderId: number) {
 	return {
 		...order,
 		totalRolls: Number(order.totalRolls),
+		approvedAmountUsd: order.approvedAmountUsd ? Number(order.approvedAmountUsd) : null,
 		shippingAddress: asAddress(order.shippingAddress),
 		options: chosenOptions(order.options),
-		shopItem: { ...order.shopItem, kind: itemKind(order.shopItem.kind) }
+		shopItem: order.shopItem
+			? { ...order.shopItem, kind: itemKind(order.shopItem.kind) }
+			: {
+					id: 0,
+					name: order.project ? `hardware grant · ${order.project.name}` : 'hardware grant',
+					kind: 'grant' as const,
+					imageUrl: order.cartScreenshotUrls[0] ?? ''
+				}
 	};
 }
 
@@ -1063,26 +1180,57 @@ async function lockForDecision(tx: Tx, orderId: number, staff: Staff): Promise<L
 export async function fulfillOrder(
 	staff: Staff,
 	orderId: number,
-	input: { trackingUrl: string | null; note: string | null }
+	input: { trackingUrl: string | null; note: string | null; approvedAmountUsd?: number | null }
 ): Promise<OrderChange> {
 	return getPrisma().$transaction(async (tx) => {
 		const locked = await lockForDecision(tx, orderId, staff);
+		const requestedRolls = Number(locked.total_rolls);
+		const approvedAmt =
+			input.approvedAmountUsd !== undefined &&
+			input.approvedAmountUsd !== null &&
+			Number.isFinite(input.approvedAmountUsd) &&
+			input.approvedAmountUsd > 0
+				? Math.min(requestedRolls, Number(input.approvedAmountUsd.toFixed(2)))
+				: null;
+
 		const order = await tx.shopOrder.update({
 			where: { id: orderId },
 			data: {
 				status: 'fulfilled',
 				trackingUrl: input.trackingUrl,
 				fulfillmentNotes: input.note,
-				handledByUserId: staff.userId
+				handledByUserId: staff.userId,
+				...(approvedAmt !== null ? { approvedAmountUsd: new Prisma.Decimal(approvedAmt.toFixed(2)) } : {})
 			},
 			select: {
+				orderKind: true,
 				quantity: true,
 				projectId: true,
 				options: true,
+				project: { select: { name: true } },
 				shopItem: { select: { name: true, kind: true } },
 				user: { select: { slackId: true } }
 			}
 		});
+
+		if (order.orderKind === 'hw_grant' && approvedAmt !== null && approvedAmt < requestedRolls) {
+			const diff = new Prisma.Decimal((requestedRolls - approvedAmt).toFixed(2));
+			await moveRolls(tx, {
+				userId: locked.user_id,
+				amount: diff,
+				type: 'shop_refund',
+				reason: `hardware grant #${orderId} approved at $${approvedAmt.toFixed(2)} (refunded $${Number(diff).toFixed(2)})`,
+				orderId,
+				actorType: 'staff',
+				actorId: staff.slackId
+			});
+		}
+
+		const itemName =
+			order.shopItem?.name ??
+			(order.project ? `hardware grant (${order.project.name})` : 'hardware grant');
+		const resolvedKind = order.shopItem ? itemKind(order.shopItem.kind) : ('grant' as const);
+
 		await logEvent(
 			{
 				actorType: 'staff',
@@ -1094,9 +1242,10 @@ export async function fulfillOrder(
 				...(order.projectId === null ? {} : { projectId: order.projectId }),
 				affectedUserId: locked.user_id,
 				details: {
-					item: order.shopItem.name,
+					item: itemName,
 					quantity: order.quantity,
-					tracking: Boolean(input.trackingUrl)
+					tracking: Boolean(input.trackingUrl),
+					...(approvedAmt !== null ? { approvedAmountUsd: approvedAmt } : {})
 				}
 			},
 			tx
@@ -1105,8 +1254,8 @@ export async function fulfillOrder(
 			orderId,
 			status: 'fulfilled',
 			slackId: order.user.slackId,
-			itemName: order.shopItem.name,
-			kind: itemKind(order.shopItem.kind),
+			itemName,
+			kind: resolvedKind,
 			quantity: order.quantity,
 			options: chosenOptions(order.options),
 			refund: null,
@@ -1132,10 +1281,15 @@ export async function refuseOrder(
 				quantity: true,
 				projectId: true,
 				options: true,
+				project: { select: { name: true } },
 				shopItem: { select: { name: true, kind: true } },
 				user: { select: { slackId: true } }
 			}
 		});
+		const itemName =
+			order.shopItem?.name ??
+			(order.project ? `hardware grant (${order.project.name})` : 'hardware grant');
+		const resolvedKind = order.shopItem ? itemKind(order.shopItem.kind) : ('grant' as const);
 		await moveRolls(tx, {
 			userId: locked.user_id,
 			amount: locked.total_rolls,
@@ -1156,7 +1310,7 @@ export async function refuseOrder(
 				...(order.projectId === null ? {} : { projectId: order.projectId }),
 				affectedUserId: locked.user_id,
 				details: {
-					item: order.shopItem.name,
+					item: itemName,
 					quantity: order.quantity,
 					refund: Number(locked.total_rolls),
 					reason: input.reason
@@ -1168,8 +1322,8 @@ export async function refuseOrder(
 			orderId,
 			status: input.status,
 			slackId: order.user.slackId,
-			itemName: order.shopItem.name,
-			kind: itemKind(order.shopItem.kind),
+			itemName,
+			kind: resolvedKind,
 			quantity: order.quantity,
 			options: chosenOptions(order.options),
 			refund: Number(locked.total_rolls),

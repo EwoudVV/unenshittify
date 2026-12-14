@@ -171,7 +171,7 @@ model User {
   country            String?
   zipCode            String?     @map("zip_code")
   shopRegion         ShopRegion  @default(row) @map("shop_region")
-  shopUnlocked       Boolean     @default(false) @map("shop_unlocked")
+  bannedAt           DateTime?   @map("banned_at")
   preferredHoursSource String?   @map("preferred_hours_source")
   createdAt          DateTime    @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
@@ -409,13 +409,17 @@ model ShopSnapshot {
 model ShopOrder {
   id               Int             @id @default(autoincrement())
   userId           Int             @map("user_id")
-  shopItemId       Int             @map("shop_item_id")
+  orderKind        String          @default("shop_item") @map("order_kind")
+  shopItemId       Int?            @map("shop_item_id")
   shopSnapshotId   Int             @map("shop_snapshot_id")
   region           ShopRegion
   quantity         Int             @default(1)
   totalRolls       Decimal         @map("total_rolls") @db.Decimal(10, 2)
+  approvedAmountUsd Decimal?       @map("approved_amount_usd") @db.Decimal(10, 2)
   status           ShopOrderStatus @default(pending)
   shippingAddress  Json?           @map("shipping_address")
+  cartScreenshotUrls String[]      @default([]) @map("cart_screenshot_urls")
+  noteToFulfiller  String?         @map("note_to_fulfiller")
   trackingUrl      String?         @map("tracking_url")
   fulfillmentNotes String?         @map("fulfillment_notes")
   internalNotes    String?         @map("internal_notes")
@@ -430,7 +434,7 @@ model ShopOrder {
   updatedAt        DateTime        @updatedAt @map("updated_at")
 
   user          User         @relation("OrderBuyer", fields: [userId], references: [id])
-  shopItem      ShopItem     @relation(fields: [shopItemId], references: [id])
+  shopItem      ShopItem?    @relation(fields: [shopItemId], references: [id])
   shopSnapshot  ShopSnapshot @relation(fields: [shopSnapshotId], references: [id])
   handledByUser User?        @relation("OrderHandler", fields: [handledByUserId], references: [id])
   project       Project?     @relation(fields: [projectId], references: [id])
@@ -561,4 +565,35 @@ model Passkey {
 
   @@index([userId])
   @@map("passkeys")
+}
+
+model NetworkEvent {
+  id          Int      @id @default(autoincrement())
+  createdAt   DateTime @default(now()) @map("created_at")
+  path        String
+  method      String
+  status      Int
+  durationMs  Int      @map("duration_ms")
+  source      String
+  country     String
+  visitorHash String   @map("visitor_hash")
+
+  @@index([createdAt])
+  @@map("network_events")
+}
+
+model CrashReport {
+  id           Int      @id @default(autoincrement())
+  createdAt    DateTime @default(now()) @map("created_at")
+  status       Int      @default(500)
+  message      String
+  path         String
+  previousPath String?  @map("previous_path")
+  action       String?
+  stack        String?
+  userId       Int?     @map("user_id")
+  userAgent    String?  @map("user_agent")
+
+  @@index([createdAt])
+  @@map("crash_reports")
 }

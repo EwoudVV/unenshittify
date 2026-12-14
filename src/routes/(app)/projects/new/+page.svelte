@@ -764,13 +764,7 @@
 							variant="primary"
 							wobble="interact"
 							loading={creating}
-							disabled={!(
-								name.trim() &&
-								description.trim() &&
-								replacesWhat.trim() &&
-								whatGotWorse.trim() &&
-								repoUrl.trim()
-							)}
+							disabled={!name.trim()}
 						>
 							create project
 						</Button>

@@ -63,13 +63,22 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		const extra = u.slackId ? backfilled.get(u.slackId) : undefined;
 		return {
 			id: order.id,
+			orderKind: order.orderKind,
 			status: order.status,
 			requestedAt: order.requestedAt.toISOString(),
 			who: `${order.user.firstName} ${order.user.lastName}`.trim(),
 			whoHandle: u.slackUsername ?? extra?.name ?? null,
 			whoAvatar: u.slackAvatarUrl ?? extra?.avatar ?? null,
-			what: orderLabel(order.shopItem.name, order.quantity, order.shopItem.kind, order.options),
-			itemKind: order.shopItem.kind ?? 'physical',
+			what:
+				order.orderKind === 'hw_grant'
+					? (() => {
+							const pName = order.project?.name ?? 'project';
+							const shortName =
+								pName.length > 16 ? `${pName.slice(0, 15).trimEnd()}...` : pName;
+							return `hardware grant · ${shortName} ($${order.totalRolls.toFixed(2)})`;
+						})()
+					: orderLabel(order.shopItem.name, order.quantity, order.shopItem.kind, order.options),
+			itemKind: order.orderKind === 'hw_grant' ? 'hw_grant' : (order.shopItem.kind ?? 'physical'),
 			itemImage: (order.shopItem as { imageUrl?: string | null }).imageUrl ?? null,
 			rolls: order.totalRolls,
 			region: order.region,

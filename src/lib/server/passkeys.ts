@@ -46,6 +46,24 @@ function consumeChallenge(
 	return found;
 }
 
+const regProofs = (() => {
+	const g = globalThis as { __uePasskeyRegProofs?: Map<number, number> };
+	if (!g.__uePasskeyRegProofs) {
+		g.__uePasskeyRegProofs = new Map();
+	}
+	return g.__uePasskeyRegProofs;
+})();
+
+export function grantPasskeyRegProof(userId: number) {
+	regProofs.set(userId, Date.now() + 2 * 60 * 1000);
+}
+
+export function consumePasskeyRegProof(userId: number): boolean {
+	const exp = regProofs.get(userId);
+	regProofs.delete(userId);
+	return typeof exp === 'number' && exp > Date.now();
+}
+
 export function rpIdFor(url: URL): string {
 	return url.hostname;
 }

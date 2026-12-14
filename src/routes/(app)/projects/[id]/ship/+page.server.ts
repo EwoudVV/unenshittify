@@ -51,8 +51,14 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 };
 
 export const actions: Actions = {
-	default: async ({ locals, params }) => {
+	default: async ({ locals, params, request }) => {
 		const { user, project } = await shippable(locals, params.id);
+		const formData = await request.formData();
+		const rawStage = String(formData.get('stage') ?? '').trim();
+		if (project.kind === 'hardware' && rawStage !== 'design' && rawStage !== 'build') {
+			return fail(400, { problem: 'pick whether this is a design review or final build.' });
+		}
+		const hardwareStage: 'design' | 'build' = rawStage === 'build' ? 'build' : 'design';
 
 		// Verify public GitHub repo (no license requirement)
 		if (!project.repoUrl?.trim()) {
@@ -119,7 +125,7 @@ export const actions: Actions = {
 								usedAi: false,
 								aiUsageDetails: null,
 								makerNotes: null,
-								stage: 'build',
+								stage: hardwareStage,
 								journalLink: null,
 								bomTotal: null,
 								personal: null

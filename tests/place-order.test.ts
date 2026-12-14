@@ -17,7 +17,7 @@ vi.mock('../src/lib/server/prisma.ts', () => {
 	const tx = {
 		// the lock on their balance, and the balance after the rolls move
 		$queryRaw: async () => [{ balance: fake.balance }],
-		user: { findUnique: async () => ({ yswsEligible: true, shopUnlocked: true, country: 'Germany' }) },
+		user: { findUnique: async () => ({ yswsEligible: true, country: 'Germany' }) },
 		shopItem: { findUnique: async () => fake.item },
 		shopSnapshot: { findFirst: async () => ({ id: 3 }) },
 		shopOrder: {

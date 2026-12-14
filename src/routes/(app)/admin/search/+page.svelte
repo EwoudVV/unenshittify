@@ -302,9 +302,6 @@
 													{#if maker.yswsEligible}
 														<Badge size="sm" variant="success">ysws</Badge>
 													{/if}
-													{#if maker.shopUnlocked}
-														<Badge size="sm" variant="outline">shop</Badge>
-													{/if}
 													{#if maker.verificationStatus}
 														<Badge size="sm" variant="outline">{maker.verificationStatus}</Badge>
 													{/if}

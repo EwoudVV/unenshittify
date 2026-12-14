@@ -133,8 +133,9 @@ export const actions: Actions = {
 		const projectId = Number(form.get('projectId'));
 		const amountUsd = Number(form.get('amountUsd'));
 		const noteToFulfiller = String(form.get('noteToFulfiller') ?? '').trim().slice(0, 1000);
-		const rawFile = form.get('cartScreenshot');
-		const file = rawFile instanceof File && rawFile.size > 0 ? rawFile : null;
+		const rawFiles = form
+			.getAll('cartScreenshot')
+			.filter((f): f is File => f instanceof File && f.size > 0);
 
 		if (!Number.isInteger(projectId) || projectId <= 0) {
 			return fail(400, { grantError: 'pick a project with an approved design review.' });
@@ -142,34 +143,43 @@ export const actions: Actions = {
 		if (!Number.isFinite(amountUsd) || amountUsd <= 0 || amountUsd > 10000) {
 			return fail(400, { grantError: 'enter a valid grant amount in dollars.' });
 		}
-		if (!file) {
-			return fail(400, { grantError: 'upload a screenshot of your cart.' });
+		if (rawFiles.length === 0) {
+			return fail(400, { grantError: 'upload at least one screenshot of your cart.' });
 		}
-		if (file.size > MAX_SCREENSHOT_BYTES) {
-			return fail(400, { grantError: 'keep cart screenshots under 8 mb.' });
+		if (rawFiles.length > 8) {
+			return fail(400, { grantError: 'keep it to 8 cart screenshots or fewer.' });
 		}
-
-		const uploaded = await uploadScreenshot(file, {
-			apiKey: CDN_API_KEY ?? process.env.CDN_API_KEY,
-			baseUrl: CDN_URL ?? process.env.CDN_URL
-		});
-
-		let cartScreenshotUrl: string | null = null;
-		if (uploaded.ok) {
-			cartScreenshotUrl = uploaded.url;
-		} else if (process.env.NODE_ENV !== 'production' && uploaded.reason === 'not_set_up') {
-			const bytes = new Uint8Array(await file.arrayBuffer());
-			const ext = detectLocalImageExt(bytes);
-			if (!ext) return fail(400, { grantError: 'use a png, jpg, or webp image.' });
-			const dir = path.resolve('static/uploads/grants');
-			await fs.mkdir(dir, { recursive: true });
-			const filename = `grant-${Date.now()}.${ext}`;
-			await fs.writeFile(path.join(dir, filename), bytes);
-			cartScreenshotUrl = `/uploads/grants/${filename}`;
+		for (const file of rawFiles) {
+			if (file.size > MAX_SCREENSHOT_BYTES) {
+				return fail(400, { grantError: 'keep each cart screenshot under 8 mb.' });
+			}
 		}
 
-		if (!cartScreenshotUrl) {
-			return fail(400, { grantError: 'couldnt upload that cart screenshot right now.' });
+		const cartScreenshotUrls: string[] = [];
+		for (const [idx, file] of rawFiles.entries()) {
+			const uploaded = await uploadScreenshot(file, {
+				apiKey: CDN_API_KEY ?? process.env.CDN_API_KEY,
+				baseUrl: CDN_URL ?? process.env.CDN_URL
+			});
+
+			let url: string | null = null;
+			if (uploaded.ok) {
+				url = uploaded.url;
+			} else if (process.env.NODE_ENV !== 'production' && uploaded.reason === 'not_set_up') {
+				const bytes = new Uint8Array(await file.arrayBuffer());
+				const ext = detectLocalImageExt(bytes);
+				if (!ext) return fail(400, { grantError: 'use a png, jpg, or webp image.' });
+				const dir = path.resolve('static/uploads/grants');
+				await fs.mkdir(dir, { recursive: true });
+				const filename = `grant-${Date.now()}-${idx}.${ext}`;
+				await fs.writeFile(path.join(dir, filename), bytes);
+				url = `/uploads/grants/${filename}`;
+			}
+
+			if (!url) {
+				return fail(400, { grantError: 'couldnt upload that cart screenshot right now.' });
+			}
+			cartScreenshotUrls.push(url);
 		}
 
 		try {
@@ -177,7 +187,7 @@ export const actions: Actions = {
 				userId: locals.user.id,
 				projectId,
 				amountUsd,
-				cartScreenshotUrl,
+				cartScreenshotUrls,
 				noteToFulfiller
 			});
 		} catch (err) {

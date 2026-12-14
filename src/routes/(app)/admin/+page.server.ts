@@ -1,6 +1,7 @@
 import { requireStaff } from '#lib/server/access.ts';
 import { hasDatabase } from '#lib/server/auth/config.ts';
 import { resolveMarkdownEmojis } from '#lib/server/emojis.ts';
+import { getAllNetworkStats } from '#lib/server/networkMetrics.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
 import type { PageServerLoad } from './$types';
 
@@ -49,6 +50,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
 	const rawVar = url?.searchParams?.get('v');
 	const initialVariation = rawVar === '2' || rawVar === '3' ? rawVar : '1';
+	const networkPromise = getAllNetworkStats();
 
 	const stats = {
 		// Needs attention
@@ -98,26 +100,10 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				pendingShips,
 				pendingOrders,
 				openTickets,
-				secondLookShips,
-				rsvps,
-				rsvpsAdded,
-				users,
-				usersToday,
-				yswsUsers,
-				projects,
-				softwareProjects,
-				hardwareProjects,
-				hiddenProjects,
-				ships,
-				approvedShips,
-				approvedCutShips,
-				sentBackShips,
-				rejectedShips,
-				reviewedToday,
-				approvedToday,
-				sentBackToday,
-				rejectedToday,
-				teamMembers,
+				rsvpAggRows,
+				userAggRows,
+				projectAggRows,
+				shipAggRows,
 				rollsAgg,
 				recentShipDates,
 				recentReviewDates,
@@ -131,33 +117,53 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				}),
 				prisma.shopOrder.count({ where: { status: { in: ['pending', 'approved'] } } }),
 				prisma.ticket.count({ where: { status: 'open' } }),
-				prisma.ship.count({
-					where: { status: 'pending', flags: { has: 'second_look' } }
-				}),
-				prisma.rsvp.count(),
-				prisma.rsvp.count({ where: { status: 'added' } }),
-				prisma.user.count(),
-				prisma.user.count({ where: { createdAt: { gte: startOfToday } } }),
-				prisma.user.count({ where: { yswsEligible: true } }),
-				prisma.project.count({ where: { deletedAt: null } }),
-				prisma.project.count({ where: { deletedAt: null, isHidden: false, kind: 'software' } }),
-				prisma.project.count({ where: { deletedAt: null, isHidden: false, kind: 'hardware' } }),
-				prisma.project.count({ where: { deletedAt: null, isHidden: true } }),
-				prisma.ship.count(),
-				prisma.ship.count({ where: { status: 'approved' } }),
-				prisma.ship.count({ where: { status: 'approved_with_hours_cut' } }),
-				prisma.ship.count({ where: { status: 'sent_back' } }),
-				prisma.ship.count({ where: { status: 'rejected' } }),
-				prisma.ship.count({ where: { reviewedAt: { gte: startOfToday } } }),
-				prisma.ship.count({
-					where: {
-						reviewedAt: { gte: startOfToday },
-						status: { in: ['approved', 'approved_with_hours_cut'] }
-					}
-				}),
-				prisma.ship.count({ where: { reviewedAt: { gte: startOfToday }, status: 'sent_back' } }),
-				prisma.ship.count({ where: { reviewedAt: { gte: startOfToday }, status: 'rejected' } }),
-				prisma.teamMember.count(),
+				prisma.$queryRaw<{ total: bigint; added: bigint }[]>`
+					SELECT
+						COUNT(*) AS total,
+						COUNT(*) FILTER (WHERE status = 'added') AS added
+					FROM rsvps
+				`,
+				prisma.$queryRaw<{ total: bigint; today: bigint; ysws: bigint }[]>`
+					SELECT
+						COUNT(*) AS total,
+						COUNT(*) FILTER (WHERE created_at >= ${startOfToday}) AS today,
+						COUNT(*) FILTER (WHERE ysws_eligible = true) AS ysws
+					FROM users
+				`,
+				prisma.$queryRaw<{ total: bigint; software: bigint; hardware: bigint; hidden: bigint }[]>`
+					SELECT
+						COUNT(*) AS total,
+						COUNT(*) FILTER (WHERE is_hidden = false AND kind = 'software') AS software,
+						COUNT(*) FILTER (WHERE is_hidden = false AND kind = 'hardware') AS hardware,
+						COUNT(*) FILTER (WHERE is_hidden = true) AS hidden
+					FROM projects
+					WHERE deleted_at IS NULL
+				`,
+				prisma.$queryRaw<{
+					total: bigint;
+					second_look: bigint;
+					approved: bigint;
+					approved_cut: bigint;
+					sent_back: bigint;
+					rejected: bigint;
+					rev_today: bigint;
+					app_today: bigint;
+					sb_today: bigint;
+					rej_today: bigint;
+				}[]>`
+					SELECT
+						COUNT(*) AS total,
+						COUNT(*) FILTER (WHERE status = 'pending' AND 'second_look' = ANY(flags)) AS second_look,
+						COUNT(*) FILTER (WHERE status = 'approved') AS approved,
+						COUNT(*) FILTER (WHERE status = 'approved_with_hours_cut') AS approved_cut,
+						COUNT(*) FILTER (WHERE status = 'sent_back') AS sent_back,
+						COUNT(*) FILTER (WHERE status = 'rejected') AS rejected,
+						COUNT(*) FILTER (WHERE reviewed_at >= ${startOfToday}) AS rev_today,
+						COUNT(*) FILTER (WHERE reviewed_at >= ${startOfToday} AND status IN ('approved', 'approved_with_hours_cut')) AS app_today,
+						COUNT(*) FILTER (WHERE reviewed_at >= ${startOfToday} AND status = 'sent_back') AS sb_today,
+						COUNT(*) FILTER (WHERE reviewed_at >= ${startOfToday} AND status = 'rejected') AS rej_today
+					FROM ships
+				`,
 				prisma.rollsLedger.aggregate({
 					where: { type: 'project_payout' },
 					_sum: { amount: true }
@@ -215,31 +221,39 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				prisma.teamMember.findMany({ select: { slackUserId: true, roles: true } })
 			]);
 
+			const rsvpAgg = rsvpAggRows[0];
+			const userAgg = userAggRows[0];
+			const projectAgg = projectAggRows[0];
+			const shipAgg = shipAggRows[0];
+
+			const rsvps = Number(rsvpAgg?.total ?? 0);
+			const rsvpsAdded = Number(rsvpAgg?.added ?? 0);
+
 			stats.pendingShips = pendingShips;
 			stats.pendingOrders = pendingOrders;
 			stats.openTickets = openTickets;
-			stats.secondLookShips = secondLookShips;
+			stats.secondLookShips = Number(shipAgg?.second_look ?? 0);
 			stats.rsvps = rsvps;
 			stats.rsvpsAdded = rsvpsAdded;
 			stats.rsvpsWaiting = Math.max(0, rsvps - rsvpsAdded);
-			stats.users = users;
-			stats.usersToday = usersToday;
-			stats.yswsUsers = yswsUsers;
-			stats.projects = projects;
-			stats.softwareProjects = softwareProjects;
-			stats.hardwareProjects = hardwareProjects;
-			stats.hiddenProjects = hiddenProjects;
-			stats.ships = ships;
+			stats.users = Number(userAgg?.total ?? 0);
+			stats.usersToday = Number(userAgg?.today ?? 0);
+			stats.yswsUsers = Number(userAgg?.ysws ?? 0);
+			stats.projects = Number(projectAgg?.total ?? 0);
+			stats.softwareProjects = Number(projectAgg?.software ?? 0);
+			stats.hardwareProjects = Number(projectAgg?.hardware ?? 0);
+			stats.hiddenProjects = Number(projectAgg?.hidden ?? 0);
+			stats.ships = Number(shipAgg?.total ?? 0);
 			stats.rollsPaid = rollsAgg._sum.amount ? Math.round(Number(rollsAgg._sum.amount)) : 0;
-			stats.teamMembers = teamMembers;
-			stats.approvedShips = approvedShips;
-			stats.approvedCutShips = approvedCutShips;
-			stats.sentBackShips = sentBackShips;
-			stats.rejectedShips = rejectedShips;
-			stats.reviewedToday = reviewedToday;
-			stats.approvedToday = approvedToday;
-			stats.sentBackToday = sentBackToday;
-			stats.rejectedToday = rejectedToday;
+			stats.teamMembers = teamRows.length;
+			stats.approvedShips = Number(shipAgg?.approved ?? 0);
+			stats.approvedCutShips = Number(shipAgg?.approved_cut ?? 0);
+			stats.sentBackShips = Number(shipAgg?.sent_back ?? 0);
+			stats.rejectedShips = Number(shipAgg?.rejected ?? 0);
+			stats.reviewedToday = Number(shipAgg?.rev_today ?? 0);
+			stats.approvedToday = Number(shipAgg?.app_today ?? 0);
+			stats.sentBackToday = Number(shipAgg?.sb_today ?? 0);
+			stats.rejectedToday = Number(shipAgg?.rej_today ?? 0);
 
 			const bucketMap = new Map<string, DailyBucket>();
 			for (let i = 0; i < 7; i++) {
@@ -308,6 +322,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		}
 	}
 
+	const network = await networkPromise;
+
 	return {
 		userName: user.firstName || user.slackUsername || 'staff',
 		initialVariation,
@@ -323,6 +339,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		daily,
 		recentProjects,
 		recentUsers,
-		emojis
+		emojis,
+		network
 	};
 };

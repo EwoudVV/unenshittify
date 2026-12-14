@@ -481,29 +481,48 @@ export async function runPreflightChecks(
 		);
 		const emptyDesignFiles = [...stepFiles, ...cadSourceFiles].filter((f) => f.size === 0);
 
-		const hasStepAndSource =
-			stepFiles.some((f) => (f.size ?? 1) > 0) &&
-			cadSourceFiles.some((f) => (f.size ?? 1) > 0);
+		const hasStep = stepFiles.some((f) => (f.size ?? 1) > 0);
+		const hasCadSource = cadSourceFiles.some((f) => (f.size ?? 1) > 0);
+		const hasStepAndSource = hasStep && hasCadSource;
 		const hasPcb = kicadComplete || easyEdaFound;
+		const hasPartialCad = (hasStep || hasCadSource) && !hasStepAndSource;
 
-		const missingParts: string[] = [];
-		if (!stepFiles.some((f) => (f.size ?? 1) > 0)) missingParts.push('.step CAD export');
-		if (!cadSourceFiles.some((f) => (f.size ?? 1) > 0))
-			missingParts.push('editable CAD source (.f3d, .fcstd, .scad, etc.)');
-		if (!hasPcb)
-			missingParts.push('PCB files (KiCad .kicad_sch/.kicad_pcb/.kicad_pro or EasyEDA .json/.epro)');
-		if (emptyDesignFiles.length > 0)
-			missingParts.push(`empty files: ${emptyDesignFiles.map((f) => f.path).join(', ')}`);
+		let hwStatus: PreflightStatus = 'fail';
+		let hwDetail = '';
+
+		if (!repo.ok) {
+			hwStatus = 'fail';
+			hwDetail = 'repo must be public before CAD/PCB files can be checked.';
+		} else if (emptyDesignFiles.length > 0) {
+			hwStatus = 'fail';
+			hwDetail = `empty design files found: ${emptyDesignFiles.map((f) => f.path).join(', ')}.`;
+		} else if (hasStepAndSource && hasPcb) {
+			hwStatus = 'pass';
+			hwDetail = `verified ${stepFiles.length} .step, ${cadSourceFiles.length} CAD source, and ${kicadComplete ? 'KiCad' : 'EasyEDA'} PCB files.`;
+		} else if (hasPcb && !hasStep && !hasCadSource) {
+			hwStatus = 'pass';
+			hwDetail = `verified ${kicadComplete ? 'KiCad' : 'EasyEDA'} PCB files (bare PCB project).`;
+		} else if (hasPcb && hasPartialCad) {
+			hwStatus = 'warn';
+			hwDetail = `verified ${kicadComplete ? 'KiCad' : 'EasyEDA'} PCB files, but CAD is incomplete (${!hasStep ? 'missing .step' : 'missing editable CAD source'}).`;
+		} else if (hasStepAndSource && !hasPcb) {
+			hwStatus = 'pass';
+			hwDetail = `verified ${stepFiles.length} .step and ${cadSourceFiles.length} CAD source files.`;
+		} else {
+			hwStatus = 'fail';
+			const missingParts: string[] = [];
+			if (!hasPcb)
+				missingParts.push('PCB files (KiCad .kicad_sch/.kicad_pcb/.kicad_pro or EasyEDA .json/.epro)');
+			if (!hasStepAndSource) missingParts.push('CAD (.step + editable source)');
+			hwDetail = `provide at least one complete set — missing ${missingParts.join(' or ')}.`;
+		}
 
 		checks.push({
 			id: 'hardware-files',
 			rule: 'HARDWARE',
-			title: 'CAD (.step + source) & PCB files present',
-			status: repo.ok && hasStepAndSource && hasPcb && emptyDesignFiles.length === 0 ? 'pass' : 'fail',
-			detail:
-				repo.ok && hasStepAndSource && hasPcb && emptyDesignFiles.length === 0
-					? `verified ${stepFiles.length} .step, ${cadSourceFiles.length} CAD source, and ${kicadComplete ? 'KiCad' : 'EasyEDA'} PCB files.`
-					: `missing or empty: ${missingParts.join('; ')}.`
+			title: 'CAD (.step + source) or PCB files present',
+			status: hwStatus,
+			detail: hwDetail
 		});
 
 		const bomPaths = blobs.filter((f) => BOM_CSV_RE.test(f.path)).map((f) => f.path);

@@ -26,9 +26,27 @@ export async function registerAdminPasskey(name: string): Promise<{
 		return { ok: false, error: 'passkeys are not supported in this browser.' };
 	}
 
-	const optRes = await fetch('/api/admin/passkeys/register/options', { method: 'POST' });
+	let optRes = await fetch('/api/admin/passkeys/register/options', { method: 'POST' });
+	if (optRes.status === 403) {
+		const errBody = (await optRes.json().catch(() => null)) as {
+			error?: string;
+			requiresExistingPasskey?: boolean;
+		} | null;
+		if (errBody?.requiresExistingPasskey) {
+			const auth = await authenticateAdminPasskey();
+			if (!auth.ok) {
+				return { ok: false, error: auth.error };
+			}
+			optRes = await fetch('/api/admin/passkeys/register/options', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ assertion: auth.assertion })
+			});
+		}
+	}
 	if (!optRes.ok) {
-		return { ok: false, error: 'could not start passkey registration.' };
+		const errBody = (await optRes.json().catch(() => null)) as { error?: string } | null;
+		return { ok: false, error: errBody?.error ?? 'could not start passkey registration.' };
 	}
 	const opts = (await optRes.json()) as {
 		challenge: string;

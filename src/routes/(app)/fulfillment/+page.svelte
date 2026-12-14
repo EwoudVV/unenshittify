@@ -280,7 +280,7 @@
 												</div>
 
 												{#if order.project}
-													<div class="project-chip">
+													<div class="project-chip" title={order.project.name}>
 														<Icon name="folder" size={12} />
 														<span>{order.project.name}</span>
 													</div>
@@ -490,7 +490,14 @@
 		padding: 12px 16px 12px 10px;
 	}
 
+	@media (min-width: 680px) {
+		.order-content {
+			flex-wrap: nowrap;
+		}
+	}
+
 	.order-body {
+		flex: 1 1 0%;
 		display: grid;
 		gap: 5px;
 		min-width: 0;
@@ -501,9 +508,11 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px;
+		min-width: 0;
 	}
 
 	.order-id {
+		flex: none;
 		font-family: var(--ui-font-heading);
 		font-size: 0.85rem;
 		color: var(--ui-muted);
@@ -513,6 +522,7 @@
 		font-family: var(--ui-font-heading);
 		font-size: 1.02rem;
 		overflow-wrap: anywhere;
+		min-width: 0;
 	}
 
 	.order-meta {
@@ -566,7 +576,18 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 5px;
+		max-width: 155px;
 		font-size: 0.8rem;
 		color: var(--ui-muted);
+	}
+
+	.project-chip :global(svg) {
+		flex: none;
+	}
+
+	.project-chip span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 </style>

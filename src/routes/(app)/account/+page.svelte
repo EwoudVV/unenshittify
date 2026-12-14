@@ -30,7 +30,7 @@
 			<Button
 				variant="primary"
 				wobble="interact"
-				onclick={() => (window.location.href = '/auth/login?next=/projects')}
+				onclick={() => (window.location.href = '/auth/login?next=/home')}
 			>
 				log in with hack club
 			</Button>

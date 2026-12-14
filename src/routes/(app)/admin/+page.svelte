@@ -15,6 +15,7 @@
 	import '#ui/tokens.css';
 	import type { PageProps } from './$types';
 	import DonutChart, { type DonutSegment } from './DonutChart.svelte';
+	import NetworkingTab from './NetworkingTab.svelte';
 
 	let { data }: PageProps = $props();
 
@@ -23,7 +24,8 @@
 	const sectionTabs: TabItem[] = [
 		{ value: 'summary', label: 'summary' },
 		{ value: 'makers', label: 'makers' },
-		{ value: 'projects', label: 'projects' }
+		{ value: 'projects', label: 'projects' },
+		{ value: 'networking', label: 'networking' }
 	];
 
 	// Local quick filters for makers & projects tabs
@@ -598,6 +600,8 @@
 						</Button>
 					</div>
 				</div>
+			{:else if activeTab === 'networking'}
+				<NetworkingTab network={data.network} />
 			{/if}
 		</section>
 	{/if}

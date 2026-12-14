@@ -57,9 +57,7 @@ function loadShip(id: number) {
 						}
 					}
 				}
-			},
-			// the ship being reviewed carries its own hours source for hackatimeHoursForShip
-			hoursSource: true
+			}
 		}
 	});
 }

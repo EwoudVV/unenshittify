@@ -50,7 +50,6 @@ vi.mock('../src/lib/server/prisma.ts', () => ({
 						githubUsername: 'adalovelace',
 						verificationStatus: 'verified',
 						yswsEligible: true,
-						shopUnlocked: true,
 						createdAt: new Date('2026-11-20T00:00:00Z'),
 						_count: { projects: 3 }
 					}
@@ -132,7 +131,6 @@ describe('/admin/search', () => {
 				githubUsername: 'adalovelace',
 				verificationStatus: 'verified',
 				yswsEligible: true,
-				shopUnlocked: true,
 				projectCount: 3,
 				roles: ['reviewer'],
 				createdAt: '2026-11-20T00:00:00.000Z'

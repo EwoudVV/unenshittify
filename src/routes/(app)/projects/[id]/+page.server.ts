@@ -8,6 +8,7 @@ import { resolveMarkdownEmojis } from '#lib/server/emojis.ts';
 import { fetchHackatimeProjects } from '#lib/server/hackatime.ts';
 import { getPrecomputedPalette } from '#lib/server/imagePalette.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
+import { logEvent } from '#lib/server/audit.ts';
 import {
 	JOURNAL_MAX_HOURS,
 	JOURNAL_MIN_CHARS,
@@ -280,6 +281,24 @@ async function requireMutableProject(user: App.Locals['user'], rawId: string) {
 	return { ok: true as const, userId: user.id, projectId, project };
 }
 
+async function isEntryLockedByApproval(
+	project: NonNullable<Awaited<ReturnType<typeof getOwnedProject>>>,
+	projectId: number,
+	userId: number,
+	entryId: number
+): Promise<boolean> {
+	const approvedShipTimes = project.ships
+		.filter((s) => s.status === 'approved' || s.status === 'approved_with_hours_cut')
+		.map((s) => s.createdAt.getTime());
+	if (approvedShipTimes.length === 0) return false;
+	const latestApprovedMs = Math.max(...approvedShipTimes);
+	const entry = await getPrisma().journalEntry.findFirst({
+		where: { id: entryId, projectId, userId },
+		select: { loggedAt: true }
+	});
+	return Boolean(entry && entry.loggedAt.getTime() <= latestApprovedMs);
+}
+
 export const actions: Actions = {
 	uploadCover: async ({ locals, params, request }) => {
 		const gate = await requireMutableProject(locals.user, params.id);
@@ -378,7 +397,7 @@ export const actions: Actions = {
 	updateField: async ({ locals, params, request }) => {
 		const gate = await requireMutableProject(locals.user, params.id);
 		if (!gate.ok) return gate.response;
-		const { projectId } = gate;
+		const { projectId, userId, project } = gate;
 
 		const form = await request.formData();
 		const field = String(form.get('field') ?? '');
@@ -402,6 +421,9 @@ export const actions: Actions = {
 		}
 
 		const key = field as EditableField;
+		if (key === 'kind' && project.ships.length > 0) {
+			return fail(409, { fieldError: 'software or hardware cant change once it has ships.' });
+		}
 		const parsed = projectSchema.shape[key].safeParse(rawValue);
 		if (!parsed.success) {
 			return fail(400, {
@@ -425,18 +447,34 @@ export const actions: Actions = {
 			data: updateData
 		});
 
+		await logEvent({
+			actorType: 'user',
+			actorId: String(userId),
+			domain: 'project',
+			action: 'project.edit',
+			targetType: 'project',
+			targetId: String(projectId),
+			projectId,
+			details: { changed: [key] }
+		});
+
 		return { fieldUpdated: key };
 	},
 
 	updateJournalEntry: async ({ locals, params, request }) => {
 		const gate = await requireMutableProject(locals.user, params.id);
 		if (!gate.ok) return gate.response;
-		const { projectId, userId } = gate;
+		const { projectId, userId, project } = gate;
 
 		const form = await request.formData();
 		const entryId = Number(form.get('entryId'));
 		if (!Number.isSafeInteger(entryId) || entryId <= 0) {
 			return fail(400, { journalEditError: 'invalid entry.' });
+		}
+		if (await isEntryLockedByApproval(project, projectId, userId, entryId)) {
+			return fail(403, {
+				journalEditError: 'this entry was part of an approved ship and cannot be edited.'
+			});
 		}
 
 		const parsed = journalEntrySchema.safeParse({
@@ -468,12 +506,17 @@ export const actions: Actions = {
 	deleteJournalEntry: async ({ locals, params, request }) => {
 		const gate = await requireMutableProject(locals.user, params.id);
 		if (!gate.ok) return gate.response;
-		const { projectId, userId } = gate;
+		const { projectId, userId, project } = gate;
 
 		const form = await request.formData();
 		const entryId = Number(form.get('entryId'));
 		if (!Number.isSafeInteger(entryId) || entryId <= 0) {
 			return fail(400, { journalEditError: 'invalid entry.' });
+		}
+		if (await isEntryLockedByApproval(project, projectId, userId, entryId)) {
+			return fail(403, {
+				journalEditError: 'this entry was part of an approved ship and cannot be deleted.'
+			});
 		}
 
 		await getPrisma().journalEntry.deleteMany({
