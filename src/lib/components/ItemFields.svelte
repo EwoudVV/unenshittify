@@ -30,9 +30,19 @@
 		errors: Record<string, string | undefined>;
 		/** the picture it has now, when editing */
 		imageUrl?: string | null;
+		/** optional id for the file input so an external cover button can trigger it */
+		pictureInputId?: string;
+		/** optional callback when a local preview URL changes */
+		onPreviewChange?: (url: string) => void;
 	}
 
-	let { values, errors, imageUrl = null }: Props = $props();
+	let {
+		values,
+		errors,
+		imageUrl = null,
+		pictureInputId = 'item-picture-input',
+		onPreviewChange
+	}: Props = $props();
 	const text = (name: string) => values[name] ?? '';
 
 	// what they pick, so the price hint and the hidden isActive input follow it. both start from
@@ -139,14 +149,19 @@
 		preview = '';
 		sentProblem = undefined;
 		const file = input.files?.[0];
-		if (!file) return;
+		if (!file) {
+			onPreviewChange?.('');
+			return;
+		}
 		if (file.size > MAX_SCREENSHOT_BYTES) {
 			pickProblem = `${file.name} is over 8 mb. make it smaller and pick again`;
 			input.value = '';
+			onPreviewChange?.('');
 			return;
 		}
 		pickProblem = '';
 		preview = URL.createObjectURL(file);
+		onPreviewChange?.(preview);
 	}
 	onDestroy(() => {
 		if (preview) URL.revokeObjectURL(preview);
@@ -335,6 +350,7 @@
 		{#if pickWobble.active}<Wobble radius={10} jitter={1} />{/if}
 		<span>{imageUrl || preview ? 'pick a different picture' : 'pick a picture'}</span>
 		<input
+			id={pictureInputId}
 			type="file"
 			name="picture"
 			accept="image/png,image/jpeg,image/webp"

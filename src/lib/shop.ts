@@ -171,9 +171,14 @@ export function itemKind(kind: string | null | undefined): ItemKind {
 /** the most of one grant in a single order. people can always order again */
 export const MAX_GRANT_QUANTITY = 100;
 
-/** whole numbers >= 1, up to maxItemQty when set (null/undefined = unlimited) */
-export function quantityOk(quantity: number, maxItemQty?: number | null): boolean {
-	if (!Number.isInteger(quantity) || quantity < 1) return false;
+/** whole numbers >= minItemQty (default 1), up to maxItemQty when set (null/undefined = unlimited) */
+export function quantityOk(
+	quantity: number,
+	maxItemQty?: number | null,
+	minItemQty?: number | null
+): boolean {
+	const min = Math.max(1, minItemQty ?? 1);
+	if (!Number.isInteger(quantity) || quantity < min) return false;
 	if (maxItemQty != null && quantity > maxItemQty) return false;
 	return true;
 }
@@ -374,7 +379,8 @@ export type ShopProblemReason =
 	| 'over_bom'
 	| 'not_pending'
 	| 'own'
-	| 'shop_locked';
+	| 'shop_locked'
+	| 'has_orders';
 
 /** what the pages say for each problem */
 export const SHOP_PROBLEMS: Record<ShopProblemReason, string> = {
@@ -391,5 +397,6 @@ export const SHOP_PROBLEMS: Record<ShopProblemReason, string> = {
 	not_pending: 'that order isnt waiting anymore',
 	own: 'someone else on the team has to handle your own order',
 	shop_locked:
-		'ask in #unenshittify-help to unlock the shop after completing a build review along with your project url'
+		'ask in #unenshittify-help to unlock the shop after completing a build review along with your project url',
+	has_orders: 'this item already has orders, so it cant be deleted. turn it off instead'
 };

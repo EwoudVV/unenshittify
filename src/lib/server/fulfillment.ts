@@ -40,6 +40,8 @@ export function itemValues(item: ItemFields): Record<string, string> {
 		kind: item.kind,
 		isActive: item.isActive ? 'on' : ''
 	};
+	if (item.minItemQty != null && item.minItemQty !== 1) values.minItemQty = String(item.minItemQty);
+	if (item.maxItemQty != null) values.maxItemQty = String(item.maxItemQty);
 	for (const region of SHOP_REGIONS) {
 		const price = item.prices[region];
 		values[`price_${region}`] = price === null ? '' : String(price);

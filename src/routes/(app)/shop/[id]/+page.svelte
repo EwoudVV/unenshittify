@@ -76,6 +76,7 @@
 	let projectId = $derived(mine?.values.projectId || String(openProjects[0]?.id ?? ''));
 	const project = $derived(openProjects.find((p) => String(p.id) === projectId) ?? null);
 
+	const minQty = $derived(Math.max(1, item.minItemQty ?? 1));
 	const maxQty = $derived(
 		item.kind === 'parts'
 			? item.maxItemQty != null
@@ -88,9 +89,9 @@
 		const typed = Number(mine?.values.quantity) || 0;
 		if (item.kind === 'parts') {
 			const left = maxQty ?? 1;
-			return Math.min(Math.max(typed || left, 1), left);
+			return Math.min(Math.max(typed || left, minQty), left);
 		}
-		const base = Math.max(typed || 1, 1);
+		const base = Math.max(typed || minQty, minQty);
 		return maxQty != null ? Math.min(base, maxQty) : base;
 	}
 	let quantity = $derived(startQuantity());
@@ -441,7 +442,7 @@
 									<div class="summary-stepper">
 										<NumberStepper
 											label={item.kind === 'parts' ? 'amount ($)' : 'count'}
-											min={1}
+											min={minQty}
 											max={maxQty ?? Number.MAX_SAFE_INTEGER}
 											bind:value={quantity}
 											wobble="interact"

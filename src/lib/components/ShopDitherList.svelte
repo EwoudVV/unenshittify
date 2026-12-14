@@ -5,6 +5,7 @@
 	import type { loadShop } from '#lib/server/shop.ts';
 	import { formatRolls, orderTotal } from '#lib/shop.ts';
 	import { outline } from '#lib/wobble.ts';
+	import EmojiText from '#lib/components/EmojiText.svelte';
 	import Wobble from '#lib/components/Wobble.svelte';
 	import DitherEdge from '#ui/DitherEdge.svelte';
 	import Icon from '#ui/Icon.svelte';
@@ -107,15 +108,18 @@
 		{@const addonCount = item.options.filter((o) => o.kind === 'addon').length}
 		{@const palette = item.paletteBottom ?? clientPalettes[item.id]}
 		{@const dims = cardSizes[item.id]}
-		{@const tearPath =
+		{@const tearFrames =
 			dims && dims.w > 0 && dims.h > 0
-				? outline(dims.w, dims.h, 77 + item.id, 0, {
-						jitter: 0,
-						radius: 10,
-						tear: 9,
-						tearEdges: ['top', 'right', 'bottom', 'left']
-					})
-				: ''}
+				? [0, 1, 2].map((frame) =>
+						outline(dims.w, dims.h, 77 + item.id, frame, {
+							jitter: hoveredId === item.id ? 1.65 : 0,
+							radius: 10,
+							tear: 9,
+							tearEdges: ['top', 'right', 'bottom', 'left']
+						})
+					)
+				: null}
+		{@const tearPath = tearFrames?.[0] ?? ''}
 		<div
 			class="split-card-shell"
 			role="presentation"
@@ -154,8 +158,12 @@
 				href="/shop/{item.id}"
 				class="split-card"
 				class:has-tear={Boolean(tearPath)}
+				class:is-boiling={hoveredId === item.id && Boolean(tearFrames)}
 				use:trackSize={item.id}
-				style:clip-path={tearPath ? `path('${tearPath}')` : undefined}
+				style:--clip-0={tearFrames ? `path('${tearFrames[0]}')` : undefined}
+				style:--clip-1={tearFrames ? `path('${tearFrames[1]}')` : undefined}
+				style:--clip-2={tearFrames ? `path('${tearFrames[2]}')` : undefined}
+				style:clip-path={tearPath && hoveredId !== item.id ? `path('${tearPath}')` : undefined}
 			>
 				<div class="card-media">
 					{#if item.imageUrl}
@@ -188,7 +196,7 @@
 
 				<div class="card-body">
 					<div class="card-head">
-						<h2>{item.name}</h2>
+						<h2><EmojiText text={item.name} /></h2>
 						<span class="price-pill" class:is-off={!priceInfo.available}>
 							{priceInfo.text}
 						</span>
@@ -206,7 +214,7 @@
 					{/if}
 
 					{#if item.description}
-						<p class="desc">{item.description}</p>
+						<p class="desc"><EmojiText text={item.description} /></p>
 					{/if}
 				</div>
 
@@ -262,6 +270,25 @@
 	.split-card.has-tear {
 		border: 0;
 		border-radius: 0;
+	}
+
+	.split-card.is-boiling {
+		animation: boil-clip 0.36s steps(1, end) infinite;
+	}
+
+	@keyframes boil-clip {
+		0%,
+		33.32% {
+			clip-path: var(--clip-0);
+		}
+		33.33%,
+		66.65% {
+			clip-path: var(--clip-1);
+		}
+		66.66%,
+		100% {
+			clip-path: var(--clip-2);
+		}
 	}
 
 	.split-card:focus-visible {

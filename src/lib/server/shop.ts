@@ -158,6 +158,8 @@ export type ItemFields = {
 	description: string;
 	kind: ItemKind;
 	isActive: boolean;
+	minItemQty?: number;
+	maxItemQty?: number | null;
 	prices: Record<ShopRegion, number | null>;
 	/** variants first, then add-ons, each in the order the editor shows them */
 	options: ItemOption[];
@@ -267,6 +269,36 @@ export function parseItemForm(form: FormData): ItemFormResult {
 	if (values.kind === 'parts' && options.length > 0)
 		errors.options = 'parts money cant have options. remove them, or pick another kind';
 
+	let minItemQty: number | undefined;
+	if (form.has('minItemQty')) {
+		const rawMin = text(form, 'minItemQty', 10);
+		values.minItemQty = rawMin;
+		if (rawMin === '') {
+			minItemQty = 1;
+		} else if (!/^[1-9]\d{0,5}$/.test(rawMin)) {
+			errors.minItemQty = 'min quantity must be a whole number of 1 or more';
+		} else {
+			minItemQty = Number(rawMin);
+		}
+	}
+
+	let maxItemQty: number | null | undefined;
+	if (form.has('maxItemQty')) {
+		const rawMax = text(form, 'maxItemQty', 10);
+		values.maxItemQty = rawMax;
+		if (rawMax === '') {
+			maxItemQty = null;
+		} else if (!/^[1-9]\d{0,5}$/.test(rawMax)) {
+			errors.maxItemQty = 'max quantity must be a whole number of 1 or more, or blank for unlimited';
+		} else {
+			maxItemQty = Number(rawMax);
+		}
+	}
+
+	if (minItemQty !== undefined && maxItemQty != null && minItemQty > maxItemQty) {
+		errors.minItemQty = 'min quantity cant be greater than max quantity';
+	}
+
 	if (Object.keys(errors).length > 0) return { ok: false, errors, values };
 	return {
 		ok: true,
@@ -275,6 +307,8 @@ export function parseItemForm(form: FormData): ItemFormResult {
 			description: values.description,
 			kind: values.kind as ItemKind,
 			isActive: values.isActive === 'on',
+			...(minItemQty !== undefined ? { minItemQty } : {}),
+			...(maxItemQty !== undefined ? { maxItemQty } : {}),
 			prices,
 			options
 		}
@@ -447,6 +481,7 @@ export async function loadShop(userId: number) {
 				description: true,
 				imageUrl: true,
 				kind: true,
+				minItemQty: true,
 				maxItemQty: true,
 				options: true,
 				prices: { select: { region: true, priceRolls: true } }
@@ -478,6 +513,7 @@ export async function loadShop(userId: number) {
 			description: item.description,
 			imageUrl: item.imageUrl,
 			kind: itemKind(item.kind),
+			minItemQty: item.minItemQty,
 			maxItemQty: item.maxItemQty,
 			prices: pricesByRegion(item.prices),
 			options: optionsOnSale(item)
@@ -669,6 +705,7 @@ export async function placeOrder(
 				id: true,
 				name: true,
 				kind: true,
+				minItemQty: true,
 				maxItemQty: true,
 				isActive: true,
 				options: true,
@@ -681,7 +718,8 @@ export async function placeOrder(
 		// their shop page is older than the last edit
 		const picked = pickOptions(optionsOnSale(item), input.variant ?? null, input.addons ?? []);
 		if (!picked) throw new ShopProblem('option_gone');
-		if (!quantityOk(input.quantity, item.maxItemQty)) throw new ShopProblem('bad_quantity');
+		if (!quantityOk(input.quantity, item.maxItemQty, item.minItemQty))
+			throw new ShopProblem('bad_quantity');
 
 		const address = kind === 'physical' ? input.address : null;
 		if (kind === 'physical' && !address) throw new ShopProblem('no_address');
@@ -915,8 +953,17 @@ const orderListSelect = {
 	requestedAt: true,
 	updatedAt: true,
 	options: true,
-	shopItem: { select: { id: true, name: true, kind: true } },
-	user: { select: { id: true, firstName: true, lastName: true, slackId: true } },
+	shopItem: { select: { id: true, name: true, kind: true, imageUrl: true } },
+	user: {
+		select: {
+			id: true,
+			firstName: true,
+			lastName: true,
+			slackId: true,
+			slackUsername: true,
+			slackAvatarUrl: true
+		}
+	},
 	project: { select: { id: true, name: true } }
 } satisfies Prisma.ShopOrderSelect;
 
@@ -962,7 +1009,17 @@ export async function loadOrderForStaff(orderId: number) {
 			internalNotes: true,
 			decisionReason: true,
 			handledByUser: { select: { firstName: true, lastName: true } },
-			user: { select: { id: true, firstName: true, lastName: true, slackId: true, email: true } },
+			user: {
+				select: {
+					id: true,
+					firstName: true,
+					lastName: true,
+					slackId: true,
+					slackUsername: true,
+					slackAvatarUrl: true,
+					email: true
+				}
+			},
 			shopItem: { select: { id: true, name: true, kind: true, imageUrl: true } }
 		}
 	});
@@ -1160,6 +1217,8 @@ const itemSelect = {
 	description: true,
 	imageUrl: true,
 	kind: true,
+	minItemQty: true,
+	maxItemQty: true,
 	isActive: true,
 	updatedAt: true,
 	options: true,
@@ -1176,6 +1235,8 @@ function itemForStaff(item: ItemRow) {
 		description: item.description,
 		imageUrl: item.imageUrl,
 		kind: itemKind(item.kind),
+		minItemQty: item.minItemQty,
+		maxItemQty: item.maxItemQty,
 		isActive: item.isActive,
 		updatedAt: item.updatedAt,
 		prices: pricesByRegion(item.prices),
@@ -1207,6 +1268,8 @@ function itemState(item: ItemRow | ItemState): ItemState {
 			description: item.description,
 			imageUrl: item.imageUrl,
 			kind: itemKind(item.kind),
+			minItemQty: item.minItemQty,
+			maxItemQty: item.maxItemQty,
 			isActive: item.isActive,
 			prices: pricesByRegion(item.prices),
 			options: itemOptions(item.options)
@@ -1217,6 +1280,8 @@ function itemState(item: ItemRow | ItemState): ItemState {
 		description: item.description,
 		imageUrl: item.imageUrl,
 		kind: item.kind,
+		...(item.minItemQty !== undefined ? { minItemQty: item.minItemQty } : {}),
+		...(item.maxItemQty !== undefined ? { maxItemQty: item.maxItemQty } : {}),
 		isActive: item.isActive,
 		prices: { ...item.prices },
 		options: item.options.map((option) => ({ ...option }))
@@ -1248,6 +1313,8 @@ export async function createItem(staff: Staff, fields: ItemState): Promise<numbe
 				description: fields.description,
 				imageUrl: fields.imageUrl,
 				kind: fields.kind,
+				...(fields.minItemQty !== undefined ? { minItemQty: fields.minItemQty } : {}),
+				...(fields.maxItemQty !== undefined ? { maxItemQty: fields.maxItemQty } : {}),
 				isActive: fields.isActive,
 				options: fields.options,
 				prices: {
@@ -1292,6 +1359,8 @@ export async function updateItem(
 				description: after.description,
 				imageUrl: after.imageUrl,
 				kind: after.kind,
+				...(after.minItemQty !== undefined ? { minItemQty: after.minItemQty } : {}),
+				...(after.maxItemQty !== undefined ? { maxItemQty: after.maxItemQty } : {}),
 				isActive: after.isActive,
 				options: after.options
 			}
@@ -1336,6 +1405,33 @@ export async function setItemActive(staff: Staff, id: number, isActive: boolean)
 				targetType: 'shop_item',
 				targetId: String(id),
 				details: { isActive }
+			},
+			tx
+		);
+	});
+}
+
+/** removes an item when nobody has ordered it yet; existing orders block deletion */
+export async function deleteItem(staff: Staff, id: number): Promise<void> {
+	await getPrisma().$transaction(async (tx) => {
+		const current = await tx.shopItem.findUnique({
+			where: { id },
+			select: { ...itemSelect, _count: { select: { orders: true } } }
+		});
+		if (!current) throw new ShopProblem('gone');
+		if (current._count.orders > 0) throw new ShopProblem('has_orders');
+		const before = itemState(current);
+		await tx.shopItem.delete({ where: { id } });
+		await addSnapshot(tx, staff, { change: 'delete', item: id, before });
+		await logEvent(
+			{
+				actorType: 'staff',
+				actorId: staff.slackId,
+				domain: 'shop',
+				action: 'shop.item_delete',
+				targetType: 'shop_item',
+				targetId: String(id),
+				details: { before }
 			},
 			tx
 		);

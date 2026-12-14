@@ -325,6 +325,7 @@ model ShopItem {
   description String
   imageUrl    String   @map("image_url")
   kind        String?
+  minItemQty  Int      @default(1) @map("min_item_qty")
   maxItemQty  Int?     @map("max_item_qty")
   isActive    Boolean  @default(true) @map("is_active")
   // variants (they pick one) and add-ons (they pick any), each with extra rolls. ItemOption in

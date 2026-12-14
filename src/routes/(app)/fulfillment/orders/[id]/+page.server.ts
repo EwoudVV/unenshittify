@@ -2,6 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { requireStaff } from '#lib/server/access.ts';
 import { idFrom, shopkeeper } from '#lib/server/fulfillment.ts';
 import { dmOrderUpdate } from '#lib/server/notify.ts';
+import { getPrisma } from '#lib/server/prisma.ts';
 import {
 	fulfillOrder,
 	loadOrderForStaff,
@@ -12,6 +13,7 @@ import {
 	saveOrderNote,
 	ShopProblem
 } from '#lib/server/shop.ts';
+import { fetchPublicSlackProfile } from '#lib/server/slackProfiles.ts';
 import { orderLabel, SHOP_PROBLEMS } from '#lib/shop.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -24,6 +26,39 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const { user, access } = await requireStaff(locals, 'fulfillment');
 	const order = await loadOrderForStaff(idFrom(params.id));
 	if (!order) error(404, 'Not found');
+
+	const u = order.user as {
+		id: number;
+		firstName: string;
+		lastName: string;
+		slackId: string | null;
+		slackUsername?: string | null;
+		slackAvatarUrl?: string | null;
+		email: string;
+	};
+	let makerHandle = u.slackUsername ?? null;
+	let makerAvatar = u.slackAvatarUrl ?? null;
+	if (u.slackId && (!makerHandle || !makerAvatar)) {
+		try {
+			const profile = await fetchPublicSlackProfile(u.slackId);
+			if (profile) {
+				makerHandle = makerHandle || profile.name || null;
+				makerAvatar = makerAvatar || profile.avatar || null;
+				const prisma = getPrisma();
+				if (prisma.user?.update) {
+					await prisma.user.update({
+						where: { id: u.id },
+						data: {
+							...(profile.name ? { slackUsername: profile.name } : {}),
+							...(profile.avatar ? { slackAvatarUrl: profile.avatar } : {})
+						}
+					});
+				}
+			}
+		} catch {
+			// non-fatal if Slack profile lookup fails
+		}
+	}
 
 	const name = (person: { firstName: string; lastName: string }) =>
 		`${person.firstName} ${person.lastName}`.trim();
@@ -42,6 +77,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			maker: {
 				name: name(order.user),
 				slackId: order.user.slackId,
+				handle: makerHandle,
+				avatar: makerAvatar,
 				email: order.user.email
 			},
 			project: order.project,

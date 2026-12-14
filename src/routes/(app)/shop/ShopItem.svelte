@@ -85,15 +85,16 @@
 	// how many grants, or how many dollars of parts money (the rest of the bom to start with)
 	function startQuantity(): number {
 		const typed = Number(mine?.values.quantity) || 0;
+		const minQty = Math.max(1, item.minItemQty ?? 1);
 		if (item.kind === 'grant') {
-			const base = Math.max(typed || 1, 1);
+			const base = Math.max(typed || minQty, minQty);
 			return item.maxItemQty != null ? Math.min(base, item.maxItemQty) : base;
 		}
 		if (item.kind === 'parts') {
 			const left = project?.left ?? 1;
-			return Math.min(Math.max(typed || left, 1), left);
+			return Math.min(Math.max(typed || left, minQty), left);
 		}
-		return 1;
+		return minQty;
 	}
 	let quantity = $derived(startQuantity());
 
@@ -322,7 +323,7 @@
 			{:else if item.kind === 'grant'}
 				<NumberStepper
 					label="how many"
-					min={1}
+					min={Math.max(1, item.minItemQty ?? 1)}
 					max={item.maxItemQty ?? undefined}
 					bind:value={quantity}
 					wobble="interact"
@@ -341,7 +342,7 @@
 				/>
 				<NumberStepper
 					label="how much, in $"
-					min={1}
+					min={Math.max(1, item.minItemQty ?? 1)}
 					max={project?.left ?? 1}
 					bind:value={quantity}
 					wobble="interact"
