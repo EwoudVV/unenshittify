@@ -8,6 +8,8 @@ export interface StaffAccess {
 	roles: Role[];
 	/** support, reviewers, fraud and admins: the quick check */
 	quickCheck: boolean;
+	/** support and admins: support tickets and queue */
+	support: boolean;
 	/** reviewers and admins: real reviews */
 	review: boolean;
 	/** fraud and admins: hiding fraud or test projects */
@@ -34,6 +36,7 @@ export function accessFor(roles: readonly Role[]): StaffAccess {
 	return {
 		roles: [...roles],
 		quickCheck: has('support') || has('reviewer') || has('fraud'),
+		support: has('support'),
 		review: has('reviewer'),
 		fraud: has('fraud'),
 		personalInfo: has('fulfillment'),

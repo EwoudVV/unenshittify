@@ -56,6 +56,20 @@ export interface SlackApiClient {
 				user?: string;
 				bot_id?: string;
 				ts?: string;
+				files?: Array<{
+					id?: string;
+					name?: string;
+					title?: string;
+					mimetype?: string;
+					filetype?: string;
+					size?: number;
+					url_private?: string;
+					url_private_download?: string;
+					thumb_360?: string;
+					thumb_480?: string;
+					thumb_720?: string;
+					permalink?: string;
+				}>;
 			}>;
 		}>;
 	};
@@ -66,6 +80,18 @@ export interface SlackUserProfile {
 	avatarUrl: string | null;
 }
 
+export interface ThreadAttachment {
+	id: string;
+	name: string;
+	mimetype: string;
+	filetype: string;
+	size: number | null;
+	isImage: boolean;
+	previewUrl: string | null;
+	downloadUrl: string | null;
+	permalink: string | null;
+}
+
 export interface ThreadMessage {
 	text: string;
 	user: string | null;
@@ -74,6 +100,7 @@ export interface ThreadMessage {
 	ts: string;
 	isBot: boolean;
 	createdAt: string;
+	files?: ThreadAttachment[];
 }
 
 export interface TicketServiceConfig {
@@ -244,6 +271,32 @@ export class TicketService {
 		return { ok: true, ticket: updated, changed: true };
 	}
 
+	async replyToTicket(input: {
+		ticketId: number;
+		actorName: string;
+		actorSlackId?: string | null;
+		text: string;
+	}): Promise<{ ok: true } | { ok: false; reason: 'not_found' | 'slack_failed' }> {
+		const ticket = await this.tickets.findById(input.ticketId);
+		if (!ticket) {
+			return { ok: false, reason: 'not_found' };
+		}
+		const attribution = input.actorSlackId ? `<@${input.actorSlackId}>` : `*${escapeMrkdwn(input.actorName)}*`;
+		const body = `${attribution} replied from web:\n${input.text}`;
+		try {
+			const res = await this.slack.chat.postMessage({
+				channel: ticket.channelId,
+				thread_ts: ticket.threadTs,
+				text: body
+			});
+			if (res.ok === false) return { ok: false, reason: 'slack_failed' };
+			return { ok: true };
+		} catch (error) {
+			console.error('Failed to post web reply to ticket thread:', error);
+			return { ok: false, reason: 'slack_failed' };
+		}
+	}
+
 	async sendEphemeralNotice(input: {
 		channelId: string;
 		userId: string;
@@ -297,6 +350,32 @@ export class TicketService {
 					? new Date(epochMs).toISOString()
 					: new Date().toISOString();
 
+				const files: ThreadAttachment[] = (msg.files ?? [])
+					.filter((f) => Boolean(f.url_private || f.permalink || f.thumb_480 || f.thumb_360))
+					.map((f, idx) => {
+						const mimetype = f.mimetype ?? '';
+						const isImage = mimetype.startsWith('image/');
+						const rawPreview = isImage
+							? (f.thumb_720 ?? f.thumb_480 ?? f.thumb_360 ?? f.url_private ?? null)
+							: null;
+						const rawDownload = f.url_private_download ?? f.url_private ?? null;
+						return {
+							id: f.id ?? `${ts}-file-${idx}`,
+							name: f.title?.trim() || f.name?.trim() || 'attachment',
+							mimetype,
+							filetype: f.filetype ?? '',
+							size: typeof f.size === 'number' ? f.size : null,
+							isImage,
+							previewUrl: rawPreview
+								? `/api/tickets/file?url=${encodeURIComponent(rawPreview)}`
+								: null,
+							downloadUrl: rawDownload
+								? `/api/tickets/file?url=${encodeURIComponent(rawDownload)}&download=1`
+								: f.permalink ?? null,
+							permalink: f.permalink ?? null
+						};
+					});
+
 				messages.push({
 					text: msg.text ?? '',
 					user: userId,
@@ -304,7 +383,8 @@ export class TicketService {
 					avatarUrl: profile.avatarUrl,
 					ts,
 					isBot: Boolean(msg.bot_id),
-					createdAt
+					createdAt,
+					...(files.length > 0 ? { files } : {})
 				});
 			}
 

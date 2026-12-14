@@ -33,6 +33,9 @@
 			path.startsWith('/account/')
 		)
 			return 'account';
+		if (path === '/support/tickets' || path.startsWith('/support/tickets/'))
+			return 'support-tickets';
+		if (path === '/support' || path.startsWith('/support/')) return 'support';
 		if (path === '/review' || path.startsWith('/review/')) return 'review';
 		if (path === '/fulfillment/items' || path.startsWith('/fulfillment/items/'))
 			return 'fulfillment-items';
@@ -88,10 +91,16 @@
 						seed: 829,
 						items: [
 							{
-								id: 'quick-check',
-								label: 'Quick Check',
-								href: '/review#quick-check',
-								icon: 'check-double' as const
+								id: 'support',
+								label: 'Support',
+								href: '/support',
+								icon: 'inbox' as const
+							},
+							{
+								id: 'support-tickets',
+								label: 'Tickets',
+								href: '/support/tickets',
+								icon: 'message' as const
 							}
 						]
 					}
@@ -307,17 +316,23 @@
 			(endEvt) => {
 				const targetIdx = dragTargetIdx;
 				const wasDragging = activeDrag;
-				if (wasDragging && endEvt.type !== 'pointercancel' && targetIdx >= 0) {
-					const target = section.items[targetIdx];
-					if (target && target.id !== activeId) {
-						pendingNavId = target.id;
-						void goto(target.href).finally(() => {
-							pendingNavId = null;
-						});
-					}
+				const target =
+					wasDragging && endEvt.type !== 'pointercancel' && targetIdx >= 0
+						? section.items[targetIdx]
+						: undefined;
+				if (target && target.id !== activeId) {
+					pendingNavId = target.id;
 				}
 				dragSectionId = null;
 				dragTargetIdx = -1;
+				if (target && target.id !== activeId) {
+					// Let the 220ms pill snap animation finish before starting the route transition
+					setTimeout(() => {
+						void goto(target.href).finally(() => {
+							pendingNavId = null;
+						});
+					}, 240);
+				}
 				setTimeout(() => {
 					suppressClick = false;
 				}, 0);
