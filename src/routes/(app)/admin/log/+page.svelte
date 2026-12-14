@@ -464,7 +464,8 @@
 
 	interface Segment {
 		text: string;
-		tone?: 'muted' | 'strong' | 'success' | 'danger' | 'quote';
+		tone?: 'muted' | 'strong' | 'accent' | 'success' | 'danger' | 'quote';
+		href?: string;
 	}
 
 	interface SummaryPart {
@@ -559,11 +560,18 @@
 			return text
 				? {
 						segments: [
-							{ text: 'updated the site banner to', tone: 'muted' },
+							{ text: 'updated', tone: 'accent' },
+							{ text: 'site banner', tone: 'strong' },
+							{ text: 'to', tone: 'muted' },
 							{ text: `"${text}"`, tone: 'quote' }
 						]
 					}
-				: { segments: [{ text: 'cleared the site banner', tone: 'muted' }] };
+				: {
+						segments: [
+							{ text: 'cleared', tone: 'danger' },
+							{ text: 'site banner', tone: 'strong' }
+						]
+					};
 		}
 		if (event.action === 'admin.maintenance') {
 			if (obj?.enabled === false) {
@@ -592,7 +600,7 @@
 			if (reason) segs.push({ text: `"${reason}"`, tone: 'quote' });
 			return { segments: segs };
 		}
-		if (event.action === 'admin.freeze-shop') {
+		if (event.action === 'admin.freeze_shop' || event.action === 'admin.freeze-shop') {
 			const off = obj?.frozen === false;
 			return {
 				segments: [
@@ -601,7 +609,7 @@
 				]
 			};
 		}
-		if (event.action === 'admin.freeze-ships') {
+		if (event.action === 'admin.freeze_ships' || event.action === 'admin.freeze-ships') {
 			const off = obj?.frozen === false;
 			return {
 				segments: [
@@ -610,11 +618,38 @@
 				]
 			};
 		}
-		if (event.action === 'admin.revoke-sessions') {
+		if (event.action === 'admin.revoke_sessions' || event.action === 'admin.revoke-sessions') {
 			return {
 				segments: [
 					{ text: 'revoked', tone: 'danger' },
 					{ text: 'all active sessions', tone: 'strong' }
+				]
+			};
+		}
+		if (event.action === 'admin.release_claims') {
+			const count = typeof obj?.count === 'number' ? obj.count : null;
+			return {
+				segments: [
+					{ text: 'released', tone: 'accent' },
+					{
+						text:
+							count !== null
+								? `${count} stale review ${count === 1 ? 'claim' : 'claims'}`
+								: 'stale review claims',
+						tone: 'strong'
+					}
+				]
+			};
+		}
+		if (event.action === 'admin.sync_emojis') {
+			const count = typeof obj?.count === 'number' ? obj.count : null;
+			return {
+				segments: [
+					{ text: 'synced', tone: 'success' },
+					{
+						text: count !== null ? `${count} Slack emojis` : 'Slack emojis',
+						tone: 'strong'
+					}
 				]
 			};
 		}
@@ -638,16 +673,359 @@
 			};
 		}
 		if (event.action === 'project.delete') {
-			return { segments: [{ text: 'deleted', tone: 'danger' }] };
+			return {
+				segments: [
+					{ text: 'deleted', tone: 'danger' },
+					...(target ? [{ text: target, tone: 'strong' as const }] : [])
+				]
+			};
 		}
 		if (event.action === 'project.update') {
 			const keys = obj ? Object.keys(obj).filter((k) => k !== 'id') : [];
 			return {
+				segments:
+					keys.length > 0
+						? [
+								{ text: 'updated', tone: 'accent' },
+								{ text: joinList(keys.slice(0, 3)), tone: 'strong' },
+								{ text: 'on', tone: 'muted' }
+							]
+						: [{ text: 'updated', tone: 'muted' }]
+			};
+		}
+		if (event.action === 'shop.item_create') {
+			const after = (obj?.after as Record<string, unknown> | undefined) ?? null;
+			const name = typeof after?.name === 'string' ? after.name : target;
+			const kind = typeof after?.kind === 'string' ? after.kind : null;
+			const itemId = metaFor(event)?.targetId;
+			return {
 				segments: [
-					{
-						text: keys.length > 0 ? `updated ${joinList(keys.slice(0, 3))} on` : 'updated',
-						tone: 'muted'
+					{ text: 'created', tone: 'success' },
+					{ text: 'shop item', tone: 'muted' },
+					...(name ? [{ text: `"${name}"`, tone: 'strong' as const }] : []),
+					...(itemId
+						? [{ text: `#${itemId}`, tone: 'accent' as const, href: `/fulfillment/items/${itemId}` }]
+						: [])
+				],
+				badges: kind ? [{ label: kind, variant: 'outline' }] : undefined
+			};
+		}
+		if (event.action === 'shop.item_delete') {
+			const before = (obj?.before as Record<string, unknown> | undefined) ?? null;
+			const name = typeof before?.name === 'string' ? before.name : target;
+			const itemId = metaFor(event)?.targetId;
+			return {
+				segments: [
+					{ text: 'deleted', tone: 'danger' },
+					{ text: 'shop item', tone: 'muted' },
+					...(name ? [{ text: `"${name}"`, tone: 'strong' as const }] : []),
+					...(itemId ? [{ text: `#${itemId}`, tone: 'muted' as const }] : [])
+				]
+			};
+		}
+		if (event.action === 'shop.item_on' || event.action === 'shop.item_off') {
+			const isOn = event.action === 'shop.item_on';
+			const itemId = metaFor(event)?.targetId;
+			return {
+				segments: [
+					{ text: isOn ? 'turned on' : 'turned off', tone: isOn ? 'success' : 'danger' },
+					...(itemId
+						? [
+								{ text: 'shop item', tone: 'muted' as const },
+								{
+									text: `#${itemId}`,
+									tone: 'accent' as const,
+									href: `/fulfillment/items/${itemId}`
+								}
+							]
+						: target
+							? [{ text: target, tone: 'strong' as const }]
+							: [])
+				]
+			};
+		}
+		if (event.action === 'shop.item_update') {
+			const before = (obj?.before as Record<string, unknown> | undefined) ?? {};
+			const after = (obj?.after as Record<string, unknown> | undefined) ?? {};
+			const itemName =
+				typeof after.name === 'string'
+					? after.name
+					: typeof before.name === 'string'
+						? before.name
+						: target;
+			const itemId = metaFor(event)?.targetId ?? '';
+			const itemHref = itemId ? `/fulfillment/items/${itemId}` : undefined;
+
+			const fieldDiffs: { verb?: 'success' | 'danger' | 'accent'; label: string; detail?: string }[] =
+				[];
+
+			if (before.isActive !== after.isActive) {
+				fieldDiffs.push({
+					verb: after.isActive ? 'success' : 'danger',
+					label: after.isActive ? 'turned on' : 'turned off'
+				});
+			}
+			if (before.name !== after.name && typeof after.name === 'string') {
+				fieldDiffs.push({
+					label: 'name',
+					detail: `"${String(before.name ?? '')}" → "${after.name}"`
+				});
+			}
+			if (before.kind !== after.kind && typeof after.kind === 'string') {
+				fieldDiffs.push({
+					label: 'kind',
+					detail: `${String(before.kind ?? '')} → ${after.kind}`
+				});
+			}
+			if ((before.minItemQty ?? 1) !== (after.minItemQty ?? 1)) {
+				fieldDiffs.push({
+					label: 'min per order',
+					detail: `${String(before.minItemQty ?? 1)} → ${String(after.minItemQty ?? 1)}`
+				});
+			}
+			if ((before.maxItemQty ?? null) !== (after.maxItemQty ?? null)) {
+				fieldDiffs.push({
+					label: 'max per order',
+					detail: `${String(before.maxItemQty ?? 'unlimited')} → ${String(after.maxItemQty ?? 'unlimited')}`
+				});
+			}
+			const bp = (before.prices as Record<string, unknown> | undefined) ?? {};
+			const ap = (after.prices as Record<string, unknown> | undefined) ?? {};
+			const priceChanges: string[] = [];
+			for (const region of new Set([...Object.keys(bp), ...Object.keys(ap)])) {
+				if (bp[region] !== ap[region]) {
+					priceChanges.push(`${region}: ${bp[region] ?? 'off'} → ${ap[region] ?? 'off'}`);
+				}
+			}
+			if (priceChanges.length > 0 && priceChanges.length <= 3) {
+				for (const pc of priceChanges) fieldDiffs.push({ label: pc });
+			} else if (priceChanges.length > 3) {
+				fieldDiffs.push({ label: `${priceChanges.length} regional prices` });
+			}
+
+			type Opt = { id?: string; kind?: string; name?: string; extraRolls?: string };
+			const bOpts = Array.isArray(before.options) ? (before.options as Opt[]) : [];
+			const aOpts = Array.isArray(after.options) ? (after.options as Opt[]) : [];
+			const bById = new Map(bOpts.map((o, idx) => [o.id || `${o.kind}:${o.name}:${idx}`, o]));
+			const aById = new Map(aOpts.map((o, idx) => [o.id || `${o.kind}:${o.name}:${idx}`, o]));
+			const optLabel = (o: Opt) => (o.kind === 'addon' ? 'add-on' : 'variant');
+			const optExtra = (o: Opt) => {
+				const n = Number(o.extraRolls ?? 0);
+				return n > 0 ? `+${n} ${n === 1 ? 'roll' : 'rolls'}` : o.kind === 'variant' ? 'base price' : 'free';
+			};
+
+			const optChanges: {
+				action: 'added' | 'removed' | 'updated';
+				kind: string;
+				name: string;
+				detail?: string;
+			}[] = [];
+			for (const [key, o] of bById) {
+				const next = aById.get(key);
+				if (!next) {
+					optChanges.push({
+						action: 'removed',
+						kind: optLabel(o),
+						name: o.name ?? 'unnamed'
+					});
+				} else if (next.name !== o.name || next.extraRolls !== o.extraRolls || next.kind !== o.kind) {
+					const parts: string[] = [];
+					if (next.name !== o.name) parts.push(`"${o.name ?? ''}" → "${next.name ?? ''}"`);
+					if (next.extraRolls !== o.extraRolls) {
+						parts.push(`+${o.extraRolls ?? '0'} → +${next.extraRolls ?? '0'} rolls`);
 					}
+					optChanges.push({
+						action: 'updated',
+						kind: optLabel(next),
+						name: next.name ?? o.name ?? '',
+						detail: parts.join(', ')
+					});
+				}
+			}
+			for (const [key, o] of aById) {
+				if (!bById.has(key)) {
+					optChanges.push({
+						action: 'added',
+						kind: optLabel(o),
+						name: o.name ?? 'unnamed',
+						detail: optExtra(o)
+					});
+				}
+			}
+
+			if (before.imageUrl !== after.imageUrl) fieldDiffs.push({ label: 'picture' });
+			if (before.description !== after.description) fieldDiffs.push({ label: 'description' });
+
+			const itemSegs: Segment[] = [
+				...(itemName ? [{ text: `"${itemName}"`, tone: 'strong' as const }] : []),
+				...(itemId ? [{ text: `#${itemId}`, tone: 'accent' as const, href: itemHref }] : [])
+			];
+
+			if (fieldDiffs.length === 1 && fieldDiffs[0].verb && optChanges.length === 0) {
+				const f = fieldDiffs[0];
+				return {
+					segments: [
+						{ text: f.label, tone: f.verb },
+						{ text: 'shop item', tone: 'muted' },
+						...itemSegs
+					]
+				};
+			}
+
+			if (fieldDiffs.length === 0 && optChanges.length === 1) {
+				const s = optChanges[0];
+				const verbTone = s.action === 'removed' ? 'danger' : s.action === 'added' ? 'success' : 'accent';
+				const prep = s.action === 'removed' ? 'from' : s.action === 'added' ? 'to' : 'on';
+				return {
+					segments: [
+						{ text: s.action, tone: verbTone },
+						{ text: s.kind, tone: 'muted' },
+						{ text: `"${s.name}"`, tone: 'strong' },
+						...(s.detail ? [{ text: s.detail, tone: 'quote' as const }] : []),
+						{ text: `${prep} shop item`, tone: 'muted' },
+						...itemSegs
+					]
+				};
+			}
+
+			if (fieldDiffs.length === 1 && optChanges.length === 0) {
+				const f = fieldDiffs[0];
+				return {
+					segments: [
+						{ text: 'updated', tone: 'accent' },
+						{ text: f.label, tone: 'strong' },
+						...(f.detail ? [{ text: f.detail, tone: 'quote' as const }] : []),
+						{ text: 'on shop item', tone: 'muted' },
+						...itemSegs
+					]
+				};
+			}
+
+			const summarySegs: Segment[] = [
+				{ text: 'updated', tone: 'accent' },
+				{ text: 'shop item', tone: 'muted' },
+				...itemSegs
+			];
+			for (const f of fieldDiffs) {
+				summarySegs.push({
+					text: f.detail ? `${f.label}: ${f.detail}` : f.label,
+					tone: f.verb ?? 'quote'
+				});
+			}
+			for (const oc of optChanges) {
+				summarySegs.push({
+					text: `${oc.action} ${oc.kind} "${oc.name}"${oc.detail ? ` (${oc.detail})` : ''}`,
+					tone: oc.action === 'removed' ? 'danger' : oc.action === 'added' ? 'success' : 'quote'
+				});
+			}
+			return { segments: summarySegs };
+		}
+		if (event.action === 'ship.create') {
+			const shipType = typeof obj?.shipType === 'string' ? obj.shipType : null;
+			return {
+				segments: [{ text: 'submitted ship on', tone: 'success' }],
+				badges: shipType ? [{ label: shipType, variant: 'outline' }] : undefined
+			};
+		}
+		if (event.action === 'quick_check.pass') {
+			return {
+				segments: [
+					{ text: 'passed quick check on', tone: 'success' },
+					...(target ? [{ text: target, tone: 'strong' as const }] : [])
+				]
+			};
+		}
+		if (event.action === 'quick_check.send_back') {
+			const reason = typeof obj?.reason === 'string' ? obj.reason : null;
+			return {
+				segments: [
+					{ text: 'sent back', tone: 'danger' },
+					...(target ? [{ text: target, tone: 'strong' as const }] : []),
+					...(reason ? [{ text: `"${reason}"`, tone: 'quote' as const }] : [])
+				]
+			};
+		}
+		if (event.action === 'shop.order') {
+			const item = typeof obj?.item === 'string' ? obj.item : target;
+			const qty = typeof obj?.quantity === 'number' && obj.quantity > 1 ? ` ×${obj.quantity}` : '';
+			const rolls = typeof obj?.totalRolls === 'number' ? `${obj.totalRolls} rolls` : null;
+			const orderId = metaFor(event)?.targetId;
+			return {
+				segments: [
+					{ text: 'ordered', tone: 'accent' },
+					...(item ? [{ text: `${item}${qty}`, tone: 'strong' as const }] : []),
+					...(orderId
+						? [{ text: `#${orderId}`, tone: 'accent' as const, href: `/fulfillment/orders/${orderId}` }]
+						: []),
+					...(rolls ? [{ text: rolls, tone: 'quote' as const }] : [])
+				]
+			};
+		}
+		if (event.action === 'shop.cancel_own') {
+			const item = typeof obj?.item === 'string' ? obj.item : target;
+			const refund = typeof obj?.refund === 'number' ? `+${obj.refund} rolls refunded` : null;
+			const orderId = metaFor(event)?.targetId;
+			return {
+				segments: [
+					{ text: 'cancelled', tone: 'danger' },
+					{ text: 'own order', tone: 'muted' },
+					...(item ? [{ text: item, tone: 'strong' as const }] : []),
+					...(orderId
+						? [{ text: `#${orderId}`, tone: 'accent' as const, href: `/fulfillment/orders/${orderId}` }]
+						: []),
+					...(refund ? [{ text: refund, tone: 'quote' as const }] : [])
+				]
+			};
+		}
+		if (event.action === 'shop.fulfill') {
+			const item = typeof obj?.item === 'string' ? obj.item : target;
+			const orderId = metaFor(event)?.targetId;
+			const hasLink = typeof obj?.trackingUrl === 'string' && obj.trackingUrl.length > 0;
+			return {
+				segments: [
+					{ text: 'fulfilled', tone: 'success' },
+					...(item ? [{ text: item, tone: 'strong' as const }] : []),
+					...(orderId
+						? [{ text: `#${orderId}`, tone: 'accent' as const, href: `/fulfillment/orders/${orderId}` }]
+						: [])
+				],
+				badges: hasLink ? [{ label: 'link attached', variant: 'outline' }] : undefined
+			};
+		}
+		if (event.action === 'shop.reject' || event.action === 'shop.cancel') {
+			const verb = event.action === 'shop.reject' ? 'rejected' : 'cancelled';
+			const item = typeof obj?.item === 'string' ? obj.item : target;
+			const orderId = metaFor(event)?.targetId;
+			const refund = typeof obj?.refund === 'number' ? `+${obj.refund} rolls refunded` : null;
+			const reason = typeof obj?.reason === 'string' ? obj.reason : null;
+			return {
+				segments: [
+					{ text: verb, tone: 'danger' },
+					...(item ? [{ text: item, tone: 'strong' as const }] : []),
+					...(orderId
+						? [{ text: `#${orderId}`, tone: 'accent' as const, href: `/fulfillment/orders/${orderId}` }]
+						: []),
+					...(refund ? [{ text: refund, tone: 'quote' as const }] : []),
+					...(reason ? [{ text: `"${reason}"`, tone: 'quote' as const }] : [])
+				]
+			};
+		}
+		if (event.action === 'shop.note') {
+			const orderId = metaFor(event)?.targetId;
+			return {
+				segments: [
+					{ text: obj?.cleared ? 'cleared staff note on' : 'updated staff note on', tone: 'muted' },
+					...(orderId
+						? [
+								{
+									text: `order #${orderId}`,
+									tone: 'strong' as const,
+									href: `/fulfillment/orders/${orderId}`
+								}
+							]
+						: target
+							? [{ text: target, tone: 'strong' as const }]
+							: [])
 				]
 			};
 		}
@@ -1059,13 +1437,23 @@
 
 									<p class="line-desc">
 										{#each summary.segments as seg, i (i)}
-											<span class="seg seg-{seg.tone ?? 'muted'}">
-												{#if seg.tone === 'strong' || seg.tone === 'quote'}
-													<EmojiText text={seg.text} />
-												{:else}
+											{#if seg.href}
+												<a
+													class="proj-link seg-{seg.tone ?? 'muted'}"
+													href={seg.href}
+													onclick={(e) => e.stopPropagation()}
+												>
 													{seg.text}
-												{/if}
-											</span>
+												</a>
+											{:else}
+												<span class="seg seg-{seg.tone ?? 'muted'}">
+													{#if seg.tone === 'strong' || seg.tone === 'quote'}
+														<EmojiText text={seg.text} />
+													{:else}
+														{seg.text}
+													{/if}
+												</span>
+											{/if}
 										{/each}
 										{#if event.project}
 											<a
@@ -1643,6 +2031,11 @@
 		font-weight: 700;
 	}
 
+	.seg-accent {
+		color: var(--ui-accent, #7c5cff);
+		font-weight: 700;
+	}
+
 	.seg-success {
 		color: var(--ui-success);
 		font-weight: 700;
@@ -1665,6 +2058,10 @@
 		color: var(--ui-ink);
 		font-weight: 700;
 		text-decoration: underline;
+	}
+
+	.proj-link.seg-accent {
+		color: var(--ui-accent, #7c5cff);
 	}
 
 	.inline-badges {

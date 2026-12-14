@@ -23,6 +23,7 @@ export interface UserSearchResult {
 	name: string;
 	slackId: string | null;
 	slackUsername: string | null;
+	avatar?: string | null;
 	githubUsername: string | null;
 	verificationStatus: string | null;
 	yswsEligible: boolean;
@@ -243,6 +244,7 @@ export async function searchAdminRecords(
 						lastName: true,
 						slackId: true,
 						slackUsername: true,
+						slackAvatarUrl: true,
 						githubUsername: true,
 						verificationStatus: true,
 						yswsEligible: true,
@@ -282,6 +284,7 @@ export async function searchAdminRecords(
 			name: `${u.firstName} ${u.lastName}`.trim() || u.slackUsername || `user #${u.id}`,
 			slackId: u.slackId,
 			slackUsername: u.slackUsername,
+			...(u.slackAvatarUrl ? { avatar: u.slackAvatarUrl } : {}),
 			githubUsername: u.githubUsername,
 			verificationStatus: u.verificationStatus,
 			yswsEligible: u.yswsEligible,

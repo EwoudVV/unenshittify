@@ -49,11 +49,22 @@
 		return ((d.shell ?? d) as Partial<WorkspaceShellData> | undefined) ?? null;
 	});
 
+	const isAdminUser = $derived.by(() => {
+		const candidate = shellCandidate;
+		return Boolean(candidate?.signedIn && (candidate?.isTrueAdmin || candidate?.staff?.admin));
+	});
+
+	$effect(() => {
+		document.documentElement.style.zoom = isAdminUser ? '0.9' : '';
+		return () => {
+			document.documentElement.style.zoom = '';
+		};
+	});
+
 	const showAdminCommandPalette = $derived.by(() => {
 		const path = page.url.pathname;
 		if (path === '/' || path.startsWith('/auth')) return false;
-		const candidate = shellCandidate;
-		return Boolean(candidate?.signedIn && (candidate?.isTrueAdmin || candidate?.staff?.admin));
+		return isAdminUser;
 	});
 
 	async function exitMakerPreview() {
@@ -68,6 +79,9 @@
 
 <svelte:head>
 	<link rel="icon" href="/favicon.svg" />
+	{#if isAdminUser}
+		{@html '<style>html{zoom:0.9;}</style>'}
+	{/if}
 	<!-- start loading the fonts right away, so the page doesn't flash in a normal font -->
 	<link
 		rel="preload"

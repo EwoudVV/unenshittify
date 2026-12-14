@@ -17,6 +17,7 @@
 
 	interface Props {
 		value?: string;
+		previewValue?: string;
 		items: TabItem[];
 		label?: string;
 		orientation?: 'horizontal' | 'vertical';
@@ -29,6 +30,7 @@
 
 	let {
 		value = $bindable(''),
+		previewValue = $bindable(''),
 		items,
 		label = '',
 		orientation = 'horizontal',
@@ -167,6 +169,8 @@
 					pillW = proj.w;
 					pillH = proj.h;
 					hasPill = true;
+					const hit = items[proj.nearestIdx];
+					if (hit && !hit.disabled) previewValue = hit.value;
 					// dragging only previews the pill: the section changes once, on release
 				}
 			},
@@ -185,6 +189,7 @@
 				const hit = proj ? items[proj.nearestIdx] : undefined;
 				const commitVal = hit && !hit.disabled ? hit.value : pendingValue;
 				pendingValue = null;
+				previewValue = '';
 				if (activeDrag) {
 					dragging = false;
 				}
@@ -384,7 +389,9 @@
 		transition:
 			transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
 			width 0.2s cubic-bezier(0.22, 1, 0.36, 1),
-			height 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+			height 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+			background-color 0.22s ease,
+			box-shadow 0.22s ease;
 	}
 
 	.ui-tab-indicator.has-wobble {
@@ -393,7 +400,9 @@
 	}
 
 	.ui-tab-list.is-dragging .ui-tab-indicator {
-		transition: none;
+		transition:
+			background-color 0.22s ease,
+			box-shadow 0.22s ease;
 	}
 
 	.ui-tab-btn {

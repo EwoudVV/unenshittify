@@ -158,6 +158,10 @@
 		font-family: var(--ui-font-heading, inherit);
 	}
 
+	.ui-avatar.has-img {
+		background: transparent;
+	}
+
 	.ui-avatar-sm {
 		width: 32px;
 		height: 32px;

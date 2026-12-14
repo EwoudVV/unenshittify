@@ -37,6 +37,7 @@
 		if (path === '/fulfillment/items' || path.startsWith('/fulfillment/items/'))
 			return 'fulfillment-items';
 		if (path === '/fulfillment' || path.startsWith('/fulfillment/')) return 'fulfillment-orders';
+		if (path === '/admin/search' || path.startsWith('/admin/search/')) return 'admin-search';
 		if (path === '/admin/team') return 'admin-team';
 		if (path === '/admin/log') return 'admin-log';
 		if (path === '/admin' || path.startsWith('/admin/')) return 'admin';
@@ -145,6 +146,7 @@
 						seed: 907,
 						items: [
 							{ id: 'admin', label: 'Admin', href: '/admin', icon: 'shield' as const },
+							{ id: 'admin-search', label: 'Search', href: '/admin/search', icon: 'search' as const },
 							{ id: 'admin-team', label: 'Team', href: '/admin/team', icon: 'users' as const },
 							{ id: 'admin-log', label: 'Audit Log', href: '/admin/log', icon: 'list-box' as const }
 						]

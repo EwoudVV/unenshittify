@@ -42,12 +42,15 @@
 	});
 
 	afterNavigate(() => {
-		if (rollMainEl && !cancelPendingHeight) {
-			rollMainEl.style.height = '';
-			rollMainEl.style.transition = '';
-			isRolling = false;
-			pendingFromHeight = null;
-		}
+		// Let trackRollPage consume pendingFromHeight on cross-route transitions;
+		// only clean up on the next frame if no new roll-page mounted (e.g. same-path query nav).
+		requestAnimationFrame(() => {
+			if (rollMainEl && !cancelPendingHeight && pendingFromHeight === null) {
+				rollMainEl.style.height = '';
+				rollMainEl.style.transition = '';
+				isRolling = false;
+			}
+		});
 	});
 
 	function trackCrossLayoutRoll(el: HTMLElement) {
@@ -93,7 +96,10 @@
 
 	const showWorkspaceNav = $derived(data.signedIn);
 	const isProjectDetail = $derived(
-		/^\/(?:projects\/(?:\d+|new)|shop\/(?:\d+|orders\/\d+)|settings)\/?$/.test(page.url.pathname)
+		!page.error &&
+			/^\/(?:projects\/(?:\d+|new)|shop\/(?:\d+|orders\/\d+)|fulfillment\/(?:items\/(?:new|\d+)|orders\/\d+)|settings)\/?$/.test(
+				page.url.pathname
+			)
 	);
 </script>
 

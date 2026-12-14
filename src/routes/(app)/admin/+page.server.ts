@@ -188,7 +188,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 								slackAvatarUrl: true
 							}
 						},
-						_count: { select: { ships: true, journals: true } },
+						_count: { select: { ships: true, journalEntries: true } },
 						ships: {
 							orderBy: { createdAt: 'desc' },
 							take: 1,
@@ -209,7 +209,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 						verificationStatus: true,
 						yswsEligible: true,
 						createdAt: true,
-						_count: { select: { projects: true, orders: true } }
+						_count: { select: { projects: true, shopOrders: true } }
 					}
 				}),
 				prisma.teamMember.findMany({ select: { slackUserId: true, roles: true } })
@@ -278,7 +278,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				makerAvatar: p.user.slackAvatarUrl ?? null,
 				makerSlackId: p.user.slackId,
 				shipCount: p._count.ships,
-				journalCount: p._count.journals,
+				journalCount: p._count.journalEntries,
 				latestShipStatus: p.ships[0]?.status ?? null,
 				latestShipId: p.ships[0]?.id ?? null,
 				updatedAt: p.updatedAt.toISOString()
@@ -293,7 +293,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				verificationStatus: u.verificationStatus,
 				yswsEligible: u.yswsEligible,
 				projectCount: u._count.projects,
-				orderCount: u._count.orders,
+				orderCount: u._count.shopOrders,
 				roles: u.slackId ? (rolesBySlack.get(u.slackId) ?? []) : [],
 				createdAt: u.createdAt.toISOString()
 			}));

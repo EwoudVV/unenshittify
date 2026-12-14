@@ -511,7 +511,8 @@
 									<th>project</th>
 									<th>owner</th>
 									<th>type</th>
-									<th class="num">ships / logs</th>
+									<th class="num">ships</th>
+									<th class="num">logs</th>
 									<th>latest ship</th>
 									<th>updated</th>
 								</tr>
@@ -519,7 +520,7 @@
 							<tbody>
 								{#if filteredProjects.length === 0}
 									<tr>
-										<td colspan="6" class="empty-cell">no projects match that filter.</td>
+										<td colspan="7" class="empty-cell">no projects match that filter.</td>
 									</tr>
 								{:else}
 									{#each filteredProjects as project (project.id)}
@@ -567,10 +568,8 @@
 													{/if}
 												</div>
 											</td>
-											<td class="num">
-												<strong>{project.shipCount ?? 0}</strong>
-												<span class="sub">/ {project.journalCount ?? 0}</span>
-											</td>
+											<td class="num count-cell">{project.shipCount ?? 0}</td>
+											<td class="num count-cell">{project.journalCount ?? 0}</td>
 											<td>
 												{#if project.latestShipStatus}
 													<Badge size="sm" variant={shipStatusBadge(project.latestShipStatus)}>
@@ -895,6 +894,12 @@
 	.num {
 		text-align: right !important;
 		font-variant-numeric: tabular-nums;
+	}
+
+	.count-cell {
+		color: var(--ui-ink);
+		font-weight: 400;
+		letter-spacing: 0.02em;
 	}
 
 	.sub {

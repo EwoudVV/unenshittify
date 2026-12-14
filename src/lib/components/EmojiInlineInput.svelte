@@ -502,13 +502,14 @@
 	.emoji-flyout {
 		position: absolute;
 		z-index: 60;
-		width: min(280px, max(210px, 100%));
-		background: var(--paper, #fff8f0);
-		border: 2px solid var(--ink, #1e102f);
-		border-radius: 10px;
-		box-shadow: 0 6px 20px rgba(30, 16, 47, 0.16);
+		width: min(290px, max(220px, 100%));
+		background: var(--ui-surface, #ffffff);
+		color: var(--ui-ink, #2b0f54);
+		border: var(--ui-border-width, 2px) solid var(--ui-border, #230b47);
+		border-radius: var(--ui-radius-sm, 7px);
+		box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
 		overflow: hidden;
-		font-family: var(--font-body, 'pirkkala', sans-serif);
+		font-family: var(--ui-font, 'pirkkala', sans-serif);
 		font-size: 13px;
 		font-weight: 400;
 		line-height: 1.3;
@@ -522,18 +523,18 @@
 		gap: 8px;
 		padding: 6px 10px;
 		font-size: 11px;
-		color: var(--ink-3, #6d5b49);
-		border-bottom: 1px solid rgba(30, 16, 47, 0.12);
+		color: var(--ui-muted, #6d5b49);
+		border-bottom: 1px solid var(--ui-border-soft, color-mix(in srgb, var(--ui-border, #230b47) 18%, transparent));
 	}
 
 	.emoji-loading {
-		color: var(--ink-2, #523d2d);
+		color: var(--ui-muted, #523d2d);
 	}
 
 	.emoji-empty {
 		padding: 12px 10px;
 		font-size: 12.5px;
-		color: var(--ink-3, #6d5b49);
+		color: var(--ui-muted, #6d5b49);
 	}
 
 	.emoji-list {
@@ -554,7 +555,7 @@
 		border: 0;
 		border-radius: 6px;
 		background: transparent;
-		color: var(--ink, #1e102f);
+		color: var(--ui-ink, #2b0f54);
 		font: inherit;
 		font-size: 13px;
 		text-align: left;
@@ -563,7 +564,8 @@
 
 	.emoji-opt.is-active,
 	.emoji-opt:hover {
-		background: rgba(255, 191, 234, 0.35);
+		background: var(--ui-selected-bg, color-mix(in srgb, var(--ui-accent, #ffbfea) 25%, transparent));
+		color: var(--ui-ink, #2b0f54);
 	}
 
 	.emoji-opt img {
