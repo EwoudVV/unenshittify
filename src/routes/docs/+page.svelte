@@ -68,6 +68,18 @@
 	);
 	const allSections = $derived(!supportsUntilFound);
 
+	function handleBeforeMatch(id: string) {
+		if (allSections || !sectionIds.has(id)) return;
+		rollCancel?.();
+		rollCancel = undefined;
+		leavingTab = null;
+		animating = false;
+		shownTab = id;
+		displayTab = id;
+		activeTab = id;
+		setHash(id);
+	}
+
 	function setHash(id: string) {
 		if (typeof window === 'undefined' || window.location.hash === `#${id}`) return;
 		// replaceState doesn't fire hashchange, so this can't feed back into the listeners below
@@ -373,6 +385,7 @@
 						class:is-leaving={isLeaving}
 						id={section.id}
 						hidden={isActive || isLeaving || allSections ? undefined : 'until-found'}
+						onbeforematch={() => handleBeforeMatch(section.id)}
 					>
 						<Card paper={true} seed={101 + section.num * 97} padding="lg" wobble="always">
 							<div class="sec-head">

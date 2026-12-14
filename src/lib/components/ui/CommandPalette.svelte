@@ -140,7 +140,7 @@
 <svelte:window onkeydown={onKeyDown} />
 
 {#if open}
-	<div class="ui-cmd-backdrop" transition:fade={{ duration: motionMs(150), easing: cubicOut }}>
+	<div class="ui-cmd-backdrop ui-theme" transition:fade={{ duration: motionMs(150), easing: cubicOut }}>
 		<button
 			type="button"
 			class="ui-cmd-backbtn"

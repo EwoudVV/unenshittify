@@ -39,6 +39,7 @@
 	let activeSection = $state<
 		'account' | 'shipping' | 'accessibility' | 'appearance' | 'services' | 'security'
 	>('account');
+	let prevDataSection: string | null = null;
 	let isDesktop = $state(true);
 	let panelWrapEl = $state<HTMLDivElement | undefined>(undefined);
 	let isPanelRolling = $state(false);
@@ -46,7 +47,10 @@
 	let cancelPanelRoll: (() => void) | undefined;
 
 	$effect(() => {
-		activeSection = data.section;
+		if (data.section !== prevDataSection) {
+			prevDataSection = data.section;
+			activeSection = data.section;
+		}
 	});
 
 	function trackPanelRoll(el: HTMLElement) {

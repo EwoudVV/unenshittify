@@ -606,23 +606,24 @@
 	}
 </script>
 
-<CommandPalette
-	bind:open={adminSearchModal.open}
-	bind:query
-	{items}
-	enableShortcut
-	placeholder="search all, @users, -projects, #id, \\pages, /commands..."
-	emptyText={parsedQuery.term
-		? 'no matching projects, users, ids, pages, or commands.'
-		: 'type to search, or prefix with @, -, #, \\, or /...'}
-	onSelect={handleSelect}
-/>
+<div class="ui-theme">
+	<CommandPalette
+		bind:open={adminSearchModal.open}
+		bind:query
+		{items}
+		enableShortcut
+		placeholder="search all, @users, -projects, #id, \\pages, /commands..."
+		emptyText={parsedQuery.term
+			? 'no matching projects, users, ids, pages, or commands.'
+			: 'type to search, or prefix with @, -, #, \\, or /...'}
+		onSelect={handleSelect}
+	/>
 
-<Dialog
-	bind:open={actionDialogOpen}
-	title={dialogTitle}
-	description={dialogDesc}
-	size="md"
+	<Dialog
+		bind:open={actionDialogOpen}
+		title={dialogTitle}
+		description={dialogDesc}
+		size="md"
 	wobble="interact"
 >
 	<form id="big-action-form" class="dialog-body" onsubmit={confirmBigAction}>
@@ -685,7 +686,8 @@
 			{actionBusy ? 'verifying passkey...' : 'confirm with passkey'}
 		</Button>
 	{/snippet}
-</Dialog>
+		</Dialog>
+</div>
 
 <style>
 	.dialog-body {
