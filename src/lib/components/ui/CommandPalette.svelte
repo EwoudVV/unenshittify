@@ -1,7 +1,11 @@
 <script lang="ts">
+	import { cubicOut } from 'svelte/easing';
+	import { fade, fly } from 'svelte/transition';
+	import EmojiText from '#lib/components/EmojiText.svelte';
 	import LazyIcon from './LazyIcon.svelte';
 	import SvgIcon from './SvgIcon.svelte';
 	import { ICON_CLOSE, ICON_SEARCH } from './builtin-icons.ts';
+	import { motionMs } from './motion.svelte.ts';
 	import type { PixelIconName } from './pixelarticons.ts';
 	import { firstEnabledIndex, lastEnabledIndex, nextEnabledIndex } from './a11y.ts';
 	import { focusTrap } from './focusTrap.ts';
@@ -136,7 +140,7 @@
 <svelte:window onkeydown={onKeyDown} />
 
 {#if open}
-	<div class="ui-cmd-backdrop">
+	<div class="ui-cmd-backdrop" transition:fade={{ duration: motionMs(150), easing: cubicOut }}>
 		<button
 			type="button"
 			class="ui-cmd-backbtn"
@@ -151,6 +155,8 @@
 			aria-modal="true"
 			aria-label="Command palette"
 			tabindex="-1"
+			in:fly={{ y: -10, duration: motionMs(180), easing: cubicOut }}
+			out:fade={{ duration: motionMs(110) }}
 			use:focusTrap
 		>
 			<div class="ui-cmd-search">
@@ -211,7 +217,7 @@
 										{#if item.icon}
 											<LazyIcon name={item.icon} size={16} />
 										{/if}
-										<span>{item.label}</span>
+										<span><EmojiText text={item.label} /></span>
 									</span>
 									{#if item.shortcut}
 										<kbd class="ui-cmd-kbd">{item.shortcut}</kbd>
@@ -279,9 +285,8 @@
 		outline: none;
 	}
 
-	.ui-cmd-search:has(input:focus-visible) {
-		outline: 2px dashed var(--ui-ring, #2b0f54);
-		outline-offset: -3px;
+	.ui-cmd-search input:focus-visible {
+		outline: none;
 	}
 
 	.ui-cmd-search input::placeholder {
