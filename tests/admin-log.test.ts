@@ -184,7 +184,14 @@ describe('/admin/log', () => {
 	it('only loads names, never addresses or birthdays', async () => {
 		db = fakeDb([row(2, { projectId: 7 }), row(1, { actorType: 'user', actorId: '2' })]);
 		await open();
-		expect(Object.keys(db.selects.user).sort()).toEqual(['firstName', 'id', 'slackId']);
+		expect(Object.keys(db.selects.user).sort()).toEqual([
+			'firstName',
+			'id',
+			'lastName',
+			'slackAvatarUrl',
+			'slackId',
+			'slackUsername'
+		]);
 		expect(Object.keys(db.selects.project).sort()).toEqual(['id', 'name']);
 	});
 
