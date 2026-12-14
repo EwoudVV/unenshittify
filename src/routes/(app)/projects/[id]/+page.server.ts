@@ -51,29 +51,22 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const coverImage = project.coverImageUrl ?? null;
 	const prisma = getPrisma();
 
-	const DEMO_HACKATIME_PROJECTS = [
-		{ name: 'unenshittify', seconds: 45120 },
-		{ name: 'cleanfeed-app', seconds: 18420 },
-		{ name: 'pocket-synth-fw', seconds: 32700 },
-		{ name: 'bill-splitter', seconds: 9150 },
-		{ name: 'plain-notes', seconds: 14600 }
-	];
-
 	const hackatimeId = locals.user.hackatimeId ?? locals.user.slackId;
+	const hackatimeBaseUrl = (HACKATIME_URL || process.env.HACKATIME_URL || '').trim() || undefined;
 	const hackatimeLookup =
 		project.kind === 'software' && hackatimeId
-			? await fetchHackatimeProjects(hackatimeId, {
-					baseUrl: HACKATIME_URL ?? process.env.HACKATIME_URL
-				}).catch(() => ({ ok: false as const }))
+			? await fetchHackatimeProjects(hackatimeId, { baseUrl: hackatimeBaseUrl }).catch(() => ({
+					ok: false as const
+				}))
 			: null;
 
 	const hackatimeOptions =
-		hackatimeLookup && 'ok' in hackatimeLookup && hackatimeLookup.ok && hackatimeLookup.projects.length > 0
+		hackatimeLookup && 'ok' in hackatimeLookup && hackatimeLookup.ok
 			? hackatimeLookup.projects.map((p) => ({
 					name: p.name,
 					seconds: p.seconds
 				}))
-			: DEMO_HACKATIME_PROJECTS;
+			: [];
 
 	const [rolls, dual, journalRows] = await Promise.all([
 		rollsForShips(project.ships.map((ship) => ship.id)),

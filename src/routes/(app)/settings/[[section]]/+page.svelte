@@ -1,8 +1,11 @@
 <script lang="ts">
 	import type { ShopRegion } from '@prisma/client';
 	import { onMount } from 'svelte';
+	import { cubicOut } from 'svelte/easing';
+	import { fade } from 'svelte/transition';
 	import { enhance } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
+	import { invalidateAll, pushState } from '$app/navigation';
+	import { animateElementHeight, motionMs } from '#ui/motion.svelte.ts';
 	import {
 		DEFAULT_A11Y_PREFS,
 		loadA11yPrefs,
@@ -33,10 +36,63 @@
 	const p = $derived(data.profile);
 	const fullName = $derived([p.firstName, p.lastName].filter(Boolean).join(' ') || 'Maker');
 
-	let activeSection = $state<'account' | 'shipping' | 'accessibility' | 'appearance' | 'security'>(
-		'account'
-	);
+	let activeSection = $state<
+		'account' | 'shipping' | 'accessibility' | 'appearance' | 'services' | 'security'
+	>('account');
 	let isDesktop = $state(true);
+	let panelWrapEl = $state<HTMLDivElement | undefined>(undefined);
+	let isPanelRolling = $state(false);
+	let pendingPanelFromH: number | null = null;
+	let cancelPanelRoll: (() => void) | undefined;
+
+	$effect(() => {
+		activeSection = data.section;
+	});
+
+	function trackPanelRoll(el: HTMLElement) {
+		const fromH = pendingPanelFromH;
+		pendingPanelFromH = null;
+		const dur = motionMs(360);
+		if (fromH === null || dur <= 0 || !panelWrapEl) {
+			isPanelRolling = false;
+			return;
+		}
+		cancelPanelRoll = animateElementHeight(
+			panelWrapEl,
+			el,
+			fromH,
+			() => {
+				isPanelRolling = false;
+				cancelPanelRoll = undefined;
+			},
+			dur
+		);
+		return () => {
+			cancelPanelRoll?.();
+			cancelPanelRoll = undefined;
+		};
+	}
+
+	function setSectionWithRoll(next: typeof activeSection, updateHistory: boolean) {
+		if (next === activeSection) return;
+		if (panelWrapEl && motionMs(360) > 0) {
+			cancelPanelRoll?.();
+			cancelPanelRoll = undefined;
+			const startH = Math.round(panelWrapEl.getBoundingClientRect().height);
+			pendingPanelFromH = startH;
+			panelWrapEl.style.transition = 'none';
+			panelWrapEl.style.height = `${startH}px`;
+			isPanelRolling = true;
+		}
+		activeSection = next;
+		if (updateHistory) {
+			pushState(next === 'account' ? '/settings' : `/settings/${next}`, {});
+		}
+	}
+
+	function navigateSection(next: string) {
+		setSectionWithRoll(next as typeof activeSection, true);
+	}
 
 	let passkeyName = $state('');
 	let passkeyBusy = $state(false);
@@ -80,14 +136,40 @@
 		{ value: 'shipping', label: '2. shop & shipping', icon: 'truck' },
 		{ value: 'accessibility', label: '3. accessibility', icon: 'sliders-horizontal' },
 		{ value: 'appearance', label: '4. appearance', icon: 'sun' },
+		{ value: 'services', label: '5. 3rd party services', icon: 'link' },
 		...(data.isAdmin
-			? [{ value: 'security', label: '5. admin passkeys', icon: 'shield-sharp' as const }]
+			? [{ value: 'security', label: '6. admin passkeys', icon: 'shield-sharp' as const }]
 			: [])
 	]);
 
 	let shopRegionOverride = $state<ShopRegion | null>(null);
 	const shopRegion = $derived(shopRegionOverride ?? p.shopRegion);
 	let saving = $state(false);
+	let trackerOverride = $state<'kairos' | 'hackatime' | null>(null);
+	const activeTracker = $derived(trackerOverride ?? data.preferredHoursSource);
+	let trackerBusy = $state(false);
+
+	async function switchTracker(next: 'kairos' | 'hackatime') {
+		if (trackerBusy || next === activeTracker) return;
+		const prev = trackerOverride;
+		trackerOverride = next;
+		trackerBusy = true;
+		try {
+			const fd = new FormData();
+			fd.set('source', next);
+			const res = await fetch('?/setTracker', { method: 'POST', body: fd });
+			if (res.ok) {
+				await invalidateAll();
+				trackerOverride = null;
+			} else {
+				trackerOverride = prev;
+			}
+		} catch {
+			trackerOverride = prev;
+		} finally {
+			trackerBusy = false;
+		}
+	}
 
 	let a11y = $state<A11yPrefs>({ ...DEFAULT_A11Y_PREFS });
 	let a11yLoaded = false;
@@ -102,7 +184,24 @@
 			isDesktop = e.matches;
 		};
 		mq.addEventListener('change', onChange);
-		return () => mq.removeEventListener('change', onChange);
+		const onPopState = () => {
+			const seg = window.location.pathname.replace(/^\/settings\/?/, '').split('/')[0] || 'account';
+			if (
+				seg === 'account' ||
+				seg === 'shipping' ||
+				seg === 'accessibility' ||
+				seg === 'appearance' ||
+				seg === 'services' ||
+				seg === 'security'
+			) {
+				setSectionWithRoll(seg, false);
+			}
+		};
+		window.addEventListener('popstate', onPopState);
+		return () => {
+			mq.removeEventListener('change', onChange);
+			window.removeEventListener('popstate', onPopState);
+		};
 	});
 
 	$effect(() => {
@@ -208,14 +307,21 @@
 					size="md"
 					fullWidth={isDesktop}
 					wobble="interact"
-					bind:value={activeSection}
+					bind:value={() => activeSection, (next) => navigateSection(next)}
 					items={sectionTabs}
 					label="settings sections"
 				/>
 			</aside>
 
-			<div class="settings-panel">
-				{#if activeSection === 'account'}
+			<div bind:this={panelWrapEl} class="settings-panel-wrap" class:is-rolling={isPanelRolling}>
+				{#key activeSection}
+					<div
+						class="settings-panel"
+						{@attach (el) => trackPanelRoll(el)}
+						in:fade={{ duration: motionMs(160), easing: cubicOut }}
+						out:fade={{ duration: motionMs(90), easing: cubicOut }}
+					>
+						{#if activeSection === 'account'}
 					<section class="section-block">
 						<h2>account &amp; verification</h2>
 						<Card paper seed={222} padding="lg" wobble="interact">
@@ -268,7 +374,19 @@
 									</Badge>
 								</dd>
 							</dl>
-							<p class="foot-note">synced from hack club auth every time you log in.</p>
+							<div class="account-foot">
+								<p class="foot-note">synced from hack club auth every time you log in.</p>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									wobble="interact"
+									onclick={() => (window.location.href = '/auth/login?next=/settings&resync=1')}
+								>
+									<Icon name="repeat" size={14} />
+									<span>resync from HCA</span>
+								</Button>
+							</div>
 						</Card>
 					</section>
 				{:else if activeSection === 'shipping'}
@@ -452,15 +570,134 @@
 							</div>
 						</Card>
 					</section>
+				{:else if activeSection === 'services'}
+					<section class="section-block">
+						<h2>3rd party services</h2>
+						<Card paper seed={444} padding="lg" wobble="interact">
+							<div class="service-list">
+								<div class="service-row">
+									<div class="service-info">
+										<div class="service-head">
+											<span class="service-name">
+												<span class="service-logo-wrap">
+													<img src="/icons/hackatime.png" alt="" class="service-logo" />
+												</span>
+												<strong>hackatime</strong>
+											</span>
+											{#if p.hackatimeLinked}
+												<Badge size="sm" variant="success">linked</Badge>
+											{:else if p.slackLinked}
+												<Badge size="sm" variant="neutral">via slack</Badge>
+											{:else}
+												<Badge size="sm" variant="neutral">not linked</Badge>
+											{/if}
+										</div>
+										<p class="service-desc">
+											tracks coding hours from your editor.
+											{#if p.hackatimeLinked}
+												{#if p.hackatimeUsername}
+													connected as <strong>@{p.hackatimeUsername}</strong>.
+												{:else}
+													connected to your hackatime account.
+												{/if}
+											{:else if p.slackLinked}
+												link your hackatime account via oauth to switch directly to hackatime.
+											{/if}
+										</p>
+									</div>
+									<div class="service-action">
+										{#if p.hackatimeLinked}
+											<Switch
+												bind:checked={
+													() => activeTracker === 'hackatime',
+													(v) => void switchTracker(v ? 'hackatime' : 'kairos')
+												}
+												disabled={trackerBusy}
+											/>
+										{:else if data.hackatimeLinkOpen}
+											<Button
+												type="button"
+												variant="primary"
+												size="sm"
+												wobble="interact"
+												onclick={() =>
+													(window.location.href = '/auth/hackatime?next=/settings/services')}
+											>
+												<Icon name="link" size={14} />
+												<span>link hackatime</span>
+											</Button>
+										{:else}
+											<Badge size="sm" variant="neutral">oauth disabled</Badge>
+										{/if}
+									</div>
+								</div>
+
+								<div class="service-row">
+									<div class="service-info">
+										<div class="service-head">
+											<span class="service-name">
+												<span class="service-logo-wrap">
+													<img src="/icons/kairos.svg" alt="" class="service-logo" />
+												</span>
+												<strong>kairos</strong>
+											</span>
+											{#if p.slackLinked}
+												<Badge size="sm" variant="success">
+													{data.kairosEnabled ? 'ready via slack' : 'slack linked'}
+												</Badge>
+											{:else}
+												<Badge size="sm" variant="neutral">slack required</Badge>
+											{/if}
+										</div>
+										<p class="service-desc">
+											reads coding &amp; hardware session hours using your hack club slack id
+											{#if p.slackUsername}
+												(<strong>@{p.slackUsername}</strong>)
+											{/if}.
+										</p>
+									</div>
+									<div class="service-action">
+										<Switch
+											bind:checked={
+												() => p.slackLinked && activeTracker === 'kairos',
+												(v) => {
+													if (v && p.slackLinked) {
+														void switchTracker('kairos');
+													} else if (!v && p.hackatimeLinked) {
+														void switchTracker('hackatime');
+													}
+												}
+											}
+											disabled={
+												trackerBusy ||
+												!p.slackLinked ||
+												(!p.hackatimeLinked && activeTracker === 'kairos')
+											}
+										/>
+									</div>
+								</div>
+							</div>
+
+							<div class="service-note">
+								<Icon name="bell-ring" size={14} />
+								<p>
+									kairos is a continuation of hackatime, and it fetches your coding time from
+									hackatime too (without double-counting overlapping time). AI coding time counts at
+									<strong>1/3</strong>.
+								</p>
+							</div>
+						</Card>
+					</section>
 				{:else if activeSection === 'security' && data.isAdmin}
 					<section class="section-block">
 						<h2>admin passkeys (2fa)</h2>
 						<Card paper seed={611} padding="lg" wobble="interact">
 							<div class="a11y-stack">
 								<p class="hint">
-									required to confirm big admin commands like <code>/maintenance</code>,{' '}
-									<code>/lockdown</code>, <code>/freeze-shop</code>, <code>/freeze-ships</code>,{' '}
-									<code>/revoke-sessions</code>, and <code>/banner</code>.
+									required to confirm big admin commands like <span class="cmd-chip">/maintenance</span>,{' '}
+									<span class="cmd-chip">/lockdown</span>, <span class="cmd-chip">/freeze-shop</span>,{' '}
+									<span class="cmd-chip">/freeze-ships</span>, <span class="cmd-chip">/revoke-sessions</span>,
+									and <span class="cmd-chip">/banner</span>.
 								</p>
 
 								{#if passkeyMsg}
@@ -512,6 +749,8 @@
 						</Card>
 					</section>
 				{/if}
+					</div>
+				{/key}
 			</div>
 		</div>
 	</div>
@@ -653,7 +892,19 @@
 		padding-left: 2px;
 	}
 
+	.settings-panel-wrap {
+		min-width: 0;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.settings-panel-wrap.is-rolling {
+		overflow: hidden;
+	}
+
 	.settings-panel {
+		grid-area: 1 / 1;
+		align-self: start;
 		min-width: 0;
 	}
 
@@ -810,5 +1061,109 @@
 		font-family: var(--ui-font-heading);
 		font-size: 0.92rem;
 		color: var(--ui-ink);
+	}
+	.account-foot {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px 14px;
+		margin-top: 14px;
+	}
+
+	.account-foot .foot-note {
+		margin: 0;
+	}
+
+	.cmd-chip {
+		font-family: var(--ui-font-heading);
+		color: var(--ui-ink);
+	}
+
+	.service-list {
+		display: grid;
+		gap: 16px;
+	}
+
+	.service-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px 16px;
+		padding: 14px 16px;
+		border: 1px solid color-mix(in srgb, var(--ui-border) 50%, transparent);
+		border-radius: var(--ui-radius-sm, 8px);
+		background: color-mix(in srgb, var(--ui-surface, #ffffff) 65%, transparent);
+	}
+
+	.service-info {
+		flex: 1 1 260px;
+		min-width: 0;
+		display: grid;
+		gap: 5px;
+	}
+
+	.service-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.service-name {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		font-family: var(--ui-font-heading);
+		font-size: 1.04rem;
+		color: var(--ui-ink);
+	}
+
+	.service-logo-wrap {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 24px;
+		height: 24px;
+		padding: 3px;
+		border-radius: 6px;
+		background: #ffffff;
+		border: 1px solid color-mix(in srgb, var(--ui-border) 35%, transparent);
+		box-sizing: border-box;
+	}
+
+	.service-desc {
+		margin: 0;
+		font-size: 0.88rem;
+		color: color-mix(in srgb, var(--ui-ink) 80%, transparent);
+	}
+
+	.service-action {
+		flex: 0 0 auto;
+	}
+
+	.service-logo {
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+	}
+
+	.service-note {
+		display: flex;
+		align-items: flex-start;
+		gap: 9px;
+		margin-top: 16px;
+		padding: 12px 14px;
+		border: 1px dashed color-mix(in srgb, var(--ui-accent, #7c5cff) 55%, transparent);
+		border-radius: var(--ui-radius-sm, 8px);
+		background: color-mix(in srgb, var(--ui-accent, #7c5cff) 10%, var(--ui-surface, #ffffff));
+		color: color-mix(in srgb, var(--ui-ink) 88%, transparent);
+		font-size: 0.86rem;
+		line-height: 1.45;
+	}
+
+	.service-note p {
+		margin: 0;
 	}
 </style>

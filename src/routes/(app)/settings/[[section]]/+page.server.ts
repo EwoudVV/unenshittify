@@ -1,5 +1,6 @@
+import { KAIROS_API_KEY } from '$app/env/private';
 import type { ShopRegion } from '@prisma/client';
-import { fail, redirect } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import { staffAccess } from '#lib/server/access.ts';
 import { getHackatimeConfig } from '#lib/server/auth/config.ts';
 import { listUserPasskeys } from '#lib/server/passkeys.ts';
@@ -7,17 +8,61 @@ import { getPrisma } from '#lib/server/prisma.ts';
 import { SHOP_REGIONS } from '#lib/shop.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
+const VALID_SECTIONS = new Set([
+	'account',
+	'shipping',
+	'accessibility',
+	'appearance',
+	'services',
+	'security'
+]);
+
+const hackatimeNameCache = new Map<string, { name: string | null; expiresAt: number }>();
+
+async function fetchHackatimeUsername(hackatimeId: string): Promise<string | null> {
+	const cached = hackatimeNameCache.get(hackatimeId);
+	if (cached && cached.expiresAt > Date.now()) {
+		return cached.name;
+	}
+	try {
+		const res = await fetch(
+			`https://hackatime.hackclub.com/api/v1/users/${encodeURIComponent(hackatimeId)}/stats`,
+			{
+				headers: { accept: 'application/json' },
+				signal: AbortSignal.timeout(2500)
+			}
+		);
+		if (!res.ok) return cached?.name ?? null;
+		const json = (await res.json()) as { data?: { username?: string } };
+		const uname = json?.data?.username?.trim() || null;
+		hackatimeNameCache.set(hackatimeId, { name: uname, expiresAt: Date.now() + 5 * 60_000 });
+		return uname;
+	} catch {
+		return cached?.name ?? null;
+	}
+}
+
+export const load: PageServerLoad = async ({ locals, params }) => {
 	const user = locals.user;
 	if (!user) redirect(303, '/account');
 
+	const rawSection = params.section?.trim() || 'account';
+	if (!VALID_SECTIONS.has(rawSection)) {
+		error(404, 'Not found');
+	}
+
 	const db = getPrisma();
 	const access = await staffAccess(user);
-	const [dbUser, balance, projectCount, orderCount, passkeys] = await Promise.all([
+	if (rawSection === 'security' && !access.admin) {
+		error(404, 'Not found');
+	}
+
+	const [dbUser, balance, projectCount, orderCount, passkeys, hackatimeUsername] = await Promise.all([
 		db.user.findUnique({
 			where: { id: user.id },
 			select: {
 				githubUsername: true,
+				preferredHoursSource: true,
 				shopUnlocked: true,
 				shopRegion: true,
 				addressLine1: true,
@@ -31,10 +76,18 @@ export const load: PageServerLoad = async ({ locals }) => {
 		db.rollBalance.findUnique({ where: { userId: user.id }, select: { balance: true } }),
 		db.project.count({ where: { userId: user.id, deletedAt: null } }),
 		db.shopOrder.count({ where: { userId: user.id } }),
-		access.admin ? listUserPasskeys(user.id) : Promise.resolve([])
+		access.admin ? listUserPasskeys(user.id) : Promise.resolve([]),
+		user.hackatimeId ? fetchHackatimeUsername(user.hackatimeId) : Promise.resolve(null)
 	]);
 
 	return {
+		section: rawSection as
+			| 'account'
+			| 'shipping'
+			| 'accessibility'
+			| 'appearance'
+			| 'services'
+			| 'security',
 		profile: {
 			firstName: user.firstName,
 			lastName: user.lastName,
@@ -44,6 +97,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 			slackAvatarUrl: user.slackAvatarUrl,
 			githubUsername: dbUser?.githubUsername ?? null,
 			hackatimeLinked: Boolean(user.hackatimeId),
+			hackatimeId: user.hackatimeId ?? null,
+			hackatimeUsername,
 			verificationStatus: user.verificationStatus,
 			yswsEligible: user.yswsEligible,
 			shopUnlocked: dbUser?.shopUnlocked ?? false,
@@ -61,6 +116,12 @@ export const load: PageServerLoad = async ({ locals }) => {
 			}
 		},
 		hackatimeLinkOpen: getHackatimeConfig() !== null,
+		kairosEnabled: Boolean((KAIROS_API_KEY ?? '').trim()),
+		preferredHoursSource: (!user.slackId
+			? 'hackatime'
+			: dbUser?.preferredHoursSource === 'hackatime' && user.hackatimeId
+				? 'hackatime'
+				: 'kairos') as 'kairos' | 'hackatime',
 		isAdmin: access.admin,
 		passkeys: passkeys.map((pk) => ({
 			id: pk.id,
@@ -104,5 +165,25 @@ export const actions: Actions = {
 		});
 
 		return { saved: true };
+	},
+
+	setTracker: async ({ locals, request }) => {
+		if (!locals.user) redirect(303, '/account');
+		const form = await request.formData();
+		const source = String(form.get('source') ?? '').trim();
+		if (source !== 'kairos' && source !== 'hackatime') {
+			return fail(400, { error: 'pick a valid time tracker.' });
+		}
+		if (source === 'kairos' && !locals.user.slackId) {
+			return fail(400, { error: 'link slack on hack club auth first to use kairos.' });
+		}
+		if (source === 'hackatime' && !locals.user.hackatimeId) {
+			return fail(400, { error: 'link hackatime via oauth first.' });
+		}
+		await getPrisma().user.update({
+			where: { id: locals.user.id },
+			data: { preferredHoursSource: source }
+		});
+		return { trackerSaved: source };
 	}
 };

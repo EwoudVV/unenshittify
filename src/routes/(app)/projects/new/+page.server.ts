@@ -14,33 +14,22 @@ function signedIn(user: App.Locals['user']): NonNullable<App.Locals['user']> {
 	return user;
 }
 
-const DEMO_HACKATIME_PROJECTS = [
-	{ name: 'unenshittify', seconds: 45120 },
-	{ name: 'cleanfeed-app', seconds: 18420 },
-	{ name: 'pocket-synth-fw', seconds: 32700 },
-	{ name: 'bill-splitter', seconds: 9150 },
-	{ name: 'plain-notes', seconds: 14600 }
-];
-
 export const load: PageServerLoad = async ({ locals }) => {
 	const user = signedIn(locals.user);
 	const identifier = user.hackatimeId ?? user.slackId;
+	const baseUrl = (HACKATIME_URL || process.env.HACKATIME_URL || '').trim() || undefined;
 
 	const [hackatime, rawLookup] = await Promise.all([
-		hackatimeProjectOptions(identifier, {
-			baseUrl: HACKATIME_URL ?? process.env.HACKATIME_URL
-		}),
+		hackatimeProjectOptions(identifier, { baseUrl }),
 		identifier
-			? fetchHackatimeProjects(identifier, {
-					baseUrl: HACKATIME_URL ?? process.env.HACKATIME_URL
-				}).catch(() => ({ ok: false as const }))
+			? fetchHackatimeProjects(identifier, { baseUrl }).catch(() => ({ ok: false as const }))
 			: Promise.resolve(null)
 	]);
 
 	const hackatimeOptions =
-		rawLookup && 'ok' in rawLookup && rawLookup.ok && rawLookup.projects.length > 0
+		rawLookup && 'ok' in rawLookup && rawLookup.ok
 			? rawLookup.projects.map((p) => ({ name: p.name, seconds: p.seconds }))
-			: DEMO_HACKATIME_PROJECTS;
+			: [];
 
 	return {
 		hackatimeProjects: hackatime.projects,

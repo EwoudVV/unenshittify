@@ -172,6 +172,7 @@ model User {
   zipCode            String?     @map("zip_code")
   shopRegion         ShopRegion  @default(row) @map("shop_region")
   shopUnlocked       Boolean     @default(false) @map("shop_unlocked")
+  preferredHoursSource String?   @map("preferred_hours_source")
   createdAt          DateTime    @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 

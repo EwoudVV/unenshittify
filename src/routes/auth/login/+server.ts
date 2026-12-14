@@ -8,7 +8,8 @@ import type { RequestHandler } from './$types';
 // sends people to hack club auth to log in. ?next=/some/page is where they end up after
 export const GET: RequestHandler = ({ url, cookies, locals }) => {
 	const next = url.searchParams.get('next');
-	if (locals.user) redirect(303, safeNext(next));
+	const resync = url.searchParams.get('resync') === '1';
+	if (locals.user && !resync) redirect(303, safeNext(next));
 
 	const config = getHcaConfig();
 	if (!config) error(503, 'logging in isnt open yet');

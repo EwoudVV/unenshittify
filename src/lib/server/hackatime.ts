@@ -71,7 +71,8 @@ export async function fetchHackatimeProjects(
 		apiKey?: string;
 	} = {}
 ): Promise<HackatimeResult> {
-	const { since, until, projects, fetchFn = fetch, baseUrl = BASE_URL, apiKey } = opts;
+	const { since, until, projects, fetchFn = fetch, apiKey } = opts;
+	const baseUrl = (opts.baseUrl || BASE_URL).trim();
 	const id = identifier.trim();
 	if (!id) return { ok: false, reason: 'not_found' };
 	const names = projects?.map((name) => name.trim()).filter(Boolean);
