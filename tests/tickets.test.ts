@@ -193,12 +193,16 @@ function createMockSlack(): SlackApiClient & {
 			remove: vi.fn(async () => ({ ok: true }))
 		},
 		conversations: {
-			replies: vi.fn(async ({ ts }: { ts: string }) => ({
+			// a ticket card has no replies unless a test says so, the help thread has one
+			replies: vi.fn(async ({ channel, ts }: { channel: string; ts: string }) => ({
 				ok: true,
-				messages: [
-					{ ts, user: 'U_CREATOR', text: 'Need help!' },
-					{ ts: '1700000009.000200', user: 'U_STAFF', text: 'Sorted!' }
-				]
+				messages:
+					channel === 'C_TICKETS'
+						? [{ ts, bot_id: 'B_WIPEY', text: 'card' }]
+						: [
+								{ ts, user: 'U_CREATOR', text: 'Need help!' },
+								{ ts: '1700000009.000200', user: 'U_STAFF', text: 'Sorted!' }
+							]
 			}))
 		}
 	};
@@ -411,5 +415,47 @@ describe('merged unenshittify tickets + multi-role team permissions', () => {
 		expect(ephemeral).toHaveBeenLastCalledWith(
 			expect.objectContaining({ text: expect.stringContaining('didnt make it') })
 		);
+	});
+
+	it('links the help thread under a resolved card if the team replied there', async () => {
+		const ticketStore = new InMemoryTicketStore();
+		const slack = createMockSlack();
+		const service = new TicketService(ticketStore, new InMemoryRoleStore(), slack, {
+			ticketsChannelId: 'C_TICKETS',
+			workspaceUrl: 'https://hackclub.slack.com',
+			docsUrl: 'https://unenshittify.hackclub.com/docs'
+		});
+		const make = (ts: string) =>
+			service.createTicketFromMessage({
+				slackUserId: 'U_CREATOR',
+				channelId: 'C_HELP',
+				messageTs: ts,
+				text: 'help'
+			});
+
+		// nobody replied under the card: no link
+		const quiet = await make('1700000006.000100');
+		let before = slack.postMessageCalls.length;
+		await service.resolveTicket({ ticketId: quiet.id, actorSlackId: 'U_STAFF' });
+		expect(slack.postMessageCalls.slice(before).map((c) => c.channel)).toEqual(['C_HELP']);
+
+		// the team talked under the card: the link goes there before the card is deleted
+		const talked = await make('1700000007.000100');
+		const card = talked.ticketsMessageTs!;
+		(slack.conversations.replies as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+			ok: true,
+			messages: [
+				{ ts: card, bot_id: 'B_WIPEY', text: 'card' },
+				{ ts: '1700000007.000300', user: 'U_STAFF', text: '! seen this before' }
+			]
+		});
+		before = slack.postMessageCalls.length;
+		await service.resolveTicket({ ticketId: talked.id, actorSlackId: 'U_STAFF' });
+		expect(slack.postMessageCalls.slice(before)).toContainEqual({
+			channel: 'C_TICKETS',
+			thread_ts: card,
+			text: ":white_check_mark: Resolved by StaffBob. Here's the help thread: <https://hackclub.slack.com/archives/C_HELP/p1700000007000100|open it>"
+		});
+		expect(slack.deleteCalls.at(-1)).toEqual({ channel: 'C_TICKETS', ts: card });
 	});
 });

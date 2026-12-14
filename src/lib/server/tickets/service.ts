@@ -3,6 +3,7 @@ import type { KnownBlock } from '@slack/types';
 import type { RoleStore } from '../roles.ts';
 import {
 	buildPublicBlocks,
+	buildSlackThreadUrl,
 	buildTicketsChannelBlocks,
 	formatTextWithAttachments,
 	isTeamOnlyNote,
@@ -404,6 +405,10 @@ export class TicketService {
 	private async deleteTicketsChannelMessage(ticket: Ticket): Promise<Ticket> {
 		if (!ticket.ticketsMessageTs) return ticket;
 
+		// the card goes away, but if the team talked under it, that thread stays. leave the help
+		// thread's link there so the talk can still be found
+		await this.linkHelpThreadUnderCard(ticket, ticket.ticketsMessageTs);
+
 		try {
 			await this.slack.chat.delete({
 				channel: ticket.ticketsChannelId,
@@ -413,6 +418,26 @@ export class TicketService {
 		} catch (error) {
 			console.error('Failed to delete #unenshittify-tickets message:', error);
 			return ticket;
+		}
+	}
+
+	private async linkHelpThreadUnderCard(ticket: Ticket, cardTs: string): Promise<void> {
+		try {
+			const result = await this.slack.conversations.replies({
+				channel: ticket.ticketsChannelId,
+				ts: cardTs,
+				limit: 2
+			});
+			if (!result.ok || (result.messages?.length ?? 0) < 2) return;
+			const url = buildSlackThreadUrl(this.config.workspaceUrl, ticket.channelId, ticket.threadTs);
+			if (!url) return;
+			await this.slack.chat.postMessage({
+				channel: ticket.ticketsChannelId,
+				thread_ts: cardTs,
+				text: TICKET_MESSAGES.ticketsThreadResolved(url, ticket.resolvedByName)
+			});
+		} catch (error) {
+			console.error('Failed to link the help thread under the ticket card:', error);
 		}
 	}
 
