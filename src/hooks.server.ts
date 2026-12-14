@@ -1,6 +1,7 @@
 import { building, dev } from '$app/env';
 import { DATABASE_URL } from '$app/env/private';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
+import { staffAccess } from '#lib/server/access.ts';
 import { hasDatabase } from '#lib/server/auth/config.ts';
 import {
 	clearSessionCookie,
@@ -14,6 +15,7 @@ import { checkKairosKey } from '#lib/server/hours.ts';
 import { startSweeping, stopSweeping } from '#lib/server/invite.ts';
 import { disconnectPrisma, seedInitialTeamMembers } from '#lib/server/prisma.ts';
 import { importLegacyRsvpsIfPresent } from '#lib/server/rsvps.ts';
+import { hydrateSiteControls, isMaintenanceActiveNow } from '#lib/server/siteControls.ts';
 import {
 	startSlackSocketModeIfConfigured,
 	stopSlackSocketMode
@@ -99,6 +101,70 @@ export const handle: Handle = async ({ event, resolve }) => {
 		} catch (err) {
 			// database trouble: treat them as logged out for this page, but keep the cookie
 			console.error('session check failed:', err);
+		}
+	}
+
+	const controls = await hydrateSiteControls();
+	const path = event.url.pathname;
+	const isBypassPath =
+		path === '/maintenance' ||
+		path.startsWith('/maintenance/') ||
+		path.startsWith('/admin') ||
+		path.startsWith('/api/admin') ||
+		path.startsWith('/auth') ||
+		path === '/api/health' ||
+		path.startsWith('/fonts') ||
+		path === '/favicon.svg';
+
+	if (!isBypassPath && (isMaintenanceActiveNow(controls) || controls.lockdown)) {
+		const isAdmin =
+			event.locals.user && hasDatabase()
+				? (await staffAccess(event.locals.user).catch(() => null))?.admin === true
+				: false;
+		if (!isAdmin) {
+			if (path.startsWith('/api/')) {
+				return new Response(
+					JSON.stringify({
+						error: controls.lockdown ? 'site_lockdown' : 'maintenance',
+						until: controls.maintenanceUntil
+					}),
+					{
+						status: 503,
+						headers: { 'content-type': 'application/json', 'retry-after': '300' }
+					}
+				);
+			}
+			const next = `${path}${event.url.search}`;
+			return new Response(null, {
+				status: 307,
+				headers: {
+					location: `/maintenance?next=${encodeURIComponent(next)}`,
+					'cache-control': 'no-store'
+				}
+			});
+		}
+	}
+
+	if (
+		event.request.method !== 'GET' &&
+		event.request.method !== 'HEAD' &&
+		(controls.freezeShop || controls.freezeShips)
+	) {
+		const isShopMut = controls.freezeShop && (path.startsWith('/shop') || path.startsWith('/api/shop'));
+		const isShipMut = controls.freezeShips && /^\/projects\/\d+\/ship/.test(path);
+		if (isShopMut || isShipMut) {
+			const isAdmin =
+				event.locals.user && hasDatabase()
+					? (await staffAccess(event.locals.user).catch(() => null))?.admin === true
+					: false;
+			if (!isAdmin) {
+				return new Response(
+					JSON.stringify({
+						error: isShopMut ? 'shop_frozen' : 'ships_frozen'
+					}),
+					{ status: 503, headers: { 'content-type': 'application/json' } }
+				);
+			}
 		}
 	}
 

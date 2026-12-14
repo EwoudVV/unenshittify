@@ -1,8 +1,8 @@
 import { loadWorkspaceShell } from '#lib/server/workspaceShell.ts';
 import type { LayoutServerLoad } from './$types';
 
-export const load: LayoutServerLoad = async ({ locals, setHeaders }) => {
+export const load: LayoutServerLoad = async ({ locals, setHeaders, cookies }) => {
 	// these pages show someone's own stuff, so no cache anywhere should keep a copy
 	setHeaders({ 'cache-control': 'private, no-store' });
-	return loadWorkspaceShell(locals);
+	return loadWorkspaceShell(locals, cookies);
 };

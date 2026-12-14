@@ -186,6 +186,7 @@ model User {
   rollBalance           RollBalance?
   rollsLedger    RollsLedger[]
   sessions       Session[]
+  passkeys       Passkey[]
   quickChecks    Ship[]         @relation("QuickChecks")
   reviews        Ship[]         @relation("Reviews")
   reviewClaims   ReviewClaim[]
@@ -540,4 +541,22 @@ model ReviewClaim {
 
   @@index([userId])
   @@map("review_claims")
+}
+
+// admin 2FA WebAuthn passkeys for confirming big actions (/maintenance, /lockdown, etc.)
+model Passkey {
+  id         String    @id
+  userId     Int       @map("user_id")
+  name       String
+  publicKey  String    @map("public_key")
+  algorithm  Int       @default(-7)
+  counter    Int       @default(0)
+  transports String[]  @default([])
+  createdAt  DateTime  @default(now()) @map("created_at")
+  lastUsedAt DateTime? @map("last_used_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("passkeys")
 }

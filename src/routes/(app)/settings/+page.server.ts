@@ -1,6 +1,8 @@
 import type { ShopRegion } from '@prisma/client';
 import { fail, redirect } from '@sveltejs/kit';
+import { staffAccess } from '#lib/server/access.ts';
 import { getHackatimeConfig } from '#lib/server/auth/config.ts';
+import { listUserPasskeys } from '#lib/server/passkeys.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
 import { SHOP_REGIONS } from '#lib/shop.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -10,7 +12,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 	if (!user) redirect(303, '/account');
 
 	const db = getPrisma();
-	const [dbUser, balance, projectCount, orderCount] = await Promise.all([
+	const access = await staffAccess(user);
+	const [dbUser, balance, projectCount, orderCount, passkeys] = await Promise.all([
 		db.user.findUnique({
 			where: { id: user.id },
 			select: {
@@ -27,7 +30,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		}),
 		db.rollBalance.findUnique({ where: { userId: user.id }, select: { balance: true } }),
 		db.project.count({ where: { userId: user.id, deletedAt: null } }),
-		db.shopOrder.count({ where: { userId: user.id } })
+		db.shopOrder.count({ where: { userId: user.id } }),
+		access.admin ? listUserPasskeys(user.id) : Promise.resolve([])
 	]);
 
 	return {
@@ -56,7 +60,14 @@ export const load: PageServerLoad = async ({ locals }) => {
 				country: dbUser?.country ?? ''
 			}
 		},
-		hackatimeLinkOpen: getHackatimeConfig() !== null
+		hackatimeLinkOpen: getHackatimeConfig() !== null,
+		isAdmin: access.admin,
+		passkeys: passkeys.map((pk) => ({
+			id: pk.id,
+			name: pk.name,
+			createdAt: pk.createdAt.toISOString(),
+			lastUsedAt: pk.lastUsedAt ? pk.lastUsedAt.toISOString() : null
+		}))
 	};
 };
 

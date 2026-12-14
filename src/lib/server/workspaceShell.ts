@@ -1,6 +1,8 @@
+import type { Cookies } from '@sveltejs/kit';
 import { staffAccess } from './access.ts';
 import { hasDatabase } from './auth/config.ts';
 import { getPrisma } from './prisma.ts';
+import { getSiteControlState } from './siteControls.ts';
 import { fetchPublicSlackProfile } from './slackProfiles.ts';
 
 export interface WorkspaceShellData {
@@ -17,9 +19,16 @@ export interface WorkspaceShellData {
 		fulfillment: boolean;
 		admin: boolean;
 	};
+	isTrueAdmin?: boolean;
+	viewAsMaker?: boolean;
+	siteBanner?: string | null;
 }
 
-export async function loadWorkspaceShell(locals: App.Locals): Promise<WorkspaceShellData> {
+export async function loadWorkspaceShell(
+	locals: App.Locals,
+	cookies?: Cookies
+): Promise<WorkspaceShellData> {
+	const siteBanner = getSiteControlState().banner;
 	const user = locals.user;
 	if (!user) {
 		return {
@@ -30,7 +39,10 @@ export async function loadWorkspaceShell(locals: App.Locals): Promise<WorkspaceS
 			rolls: null,
 			projectCount: 0,
 			reviewCount: 0,
-			staff: { support: false, review: false, fulfillment: false, admin: false }
+			staff: { support: false, review: false, fulfillment: false, admin: false },
+			isTrueAdmin: false,
+			viewAsMaker: false,
+			siteBanner
 		};
 	}
 
@@ -98,6 +110,9 @@ export async function loadWorkspaceShell(locals: App.Locals): Promise<WorkspaceS
 	const fullName = `${user.firstName} ${user.lastName}`.trim();
 	const username = slackUsername || user.firstName || 'maker';
 
+	const isTrueAdmin = Boolean(access?.admin);
+	const viewAsMaker = isTrueAdmin && cookies?.get('ue_view_as_maker') === '1';
+
 	return {
 		signedIn: true,
 		userName: username,
@@ -106,11 +121,16 @@ export async function loadWorkspaceShell(locals: App.Locals): Promise<WorkspaceS
 		rolls,
 		projectCount,
 		reviewCount,
-		staff: {
-			support: Boolean(access?.quickCheck),
-			review: Boolean(access?.review),
-			fulfillment: Boolean(access?.fulfillment),
-			admin: Boolean(access?.admin)
-		}
+		staff: viewAsMaker
+			? { support: false, review: false, fulfillment: false, admin: false }
+			: {
+					support: Boolean(access?.quickCheck),
+					review: Boolean(access?.review),
+					fulfillment: Boolean(access?.fulfillment),
+					admin: Boolean(access?.admin)
+				},
+		isTrueAdmin,
+		viewAsMaker,
+		siteBanner
 	};
 }

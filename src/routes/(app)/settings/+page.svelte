@@ -2,6 +2,7 @@
 	import type { ShopRegion } from '@prisma/client';
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import {
 		DEFAULT_A11Y_PREFS,
 		loadA11yPrefs,
@@ -10,7 +11,9 @@
 		type BgPreset,
 		type SiteTheme
 	} from '#lib/accessibility.ts';
+	import { formatDate } from '#lib/ships.ts';
 	import { formatRolls, REGION_LABELS, SHOP_REGIONS } from '#lib/shop.ts';
+	import { registerAdminPasskey } from '#lib/webauthn.ts';
 	import Alert from '#ui/Alert.svelte';
 	import Avatar from '#ui/Avatar.svelte';
 	import Badge from '#ui/Badge.svelte';
@@ -30,15 +33,57 @@
 	const p = $derived(data.profile);
 	const fullName = $derived([p.firstName, p.lastName].filter(Boolean).join(' ') || 'Maker');
 
-	let activeSection = $state<'account' | 'shipping' | 'accessibility' | 'appearance'>('account');
+	let activeSection = $state<'account' | 'shipping' | 'accessibility' | 'appearance' | 'security'>(
+		'account'
+	);
 	let isDesktop = $state(true);
 
-	const sectionTabs: TabItem[] = [
+	let passkeyName = $state('');
+	let passkeyBusy = $state(false);
+	let passkeyMsg = $state<{ ok: boolean; text: string } | null>(null);
+
+	async function handleAddPasskey(e: SubmitEvent) {
+		e.preventDefault();
+		passkeyBusy = true;
+		passkeyMsg = null;
+		const res = await registerAdminPasskey(passkeyName.trim() || 'admin passkey');
+		passkeyBusy = false;
+		if (!res.ok) {
+			passkeyMsg = { ok: false, text: res.error ?? 'failed to register passkey.' };
+			return;
+		}
+		passkeyName = '';
+		passkeyMsg = { ok: true, text: 'passkey registered.' };
+		await invalidateAll();
+	}
+
+	async function handleDeletePasskey(id: string) {
+		passkeyBusy = true;
+		passkeyMsg = null;
+		try {
+			const res = await fetch(`/api/admin/passkeys/${encodeURIComponent(id)}`, { method: 'DELETE' });
+			if (!res.ok) {
+				passkeyMsg = { ok: false, text: 'could not remove that passkey.' };
+			} else {
+				passkeyMsg = { ok: true, text: 'passkey removed.' };
+				await invalidateAll();
+			}
+		} catch {
+			passkeyMsg = { ok: false, text: 'could not remove that passkey.' };
+		} finally {
+			passkeyBusy = false;
+		}
+	}
+
+	const sectionTabs = $derived<TabItem[]>([
 		{ value: 'account', label: '1. account', icon: 'user' },
 		{ value: 'shipping', label: '2. shop & shipping', icon: 'truck' },
 		{ value: 'accessibility', label: '3. accessibility', icon: 'sliders-horizontal' },
-		{ value: 'appearance', label: '4. appearance', icon: 'sun' }
-	];
+		{ value: 'appearance', label: '4. appearance', icon: 'sun' },
+		...(data.isAdmin
+			? [{ value: 'security', label: '5. admin passkeys', icon: 'shield-sharp' as const }]
+			: [])
+	]);
 
 	let shopRegionOverride = $state<ShopRegion | null>(null);
 	const shopRegion = $derived(shopRegionOverride ?? p.shopRegion);
@@ -334,7 +379,7 @@
 							</div>
 						</Card>
 					</section>
-				{:else}
+				{:else if activeSection === 'appearance'}
 					<section class="section-block">
 						<h2>appearance</h2>
 						<Card paper seed={511} padding="lg" wobble="interact">
@@ -397,7 +442,72 @@
 									/>
 								{/if}
 
+								<Switch
+									bind:checked={a11y.compactSidebar}
+									label="compact sidebar"
+									description="shrinks the left navigation sheets so more sections fit comfortably on screen."
+								/>
+
 								<p class="foot-note">saved automatically in your browser.</p>
+							</div>
+						</Card>
+					</section>
+				{:else if activeSection === 'security' && data.isAdmin}
+					<section class="section-block">
+						<h2>admin passkeys (2fa)</h2>
+						<Card paper seed={611} padding="lg" wobble="interact">
+							<div class="a11y-stack">
+								<p class="hint">
+									required to confirm big admin commands like <code>/maintenance</code>,{' '}
+									<code>/lockdown</code>, <code>/freeze-shop</code>, <code>/freeze-ships</code>,{' '}
+									<code>/revoke-sessions</code>, and <code>/banner</code>.
+								</p>
+
+								{#if passkeyMsg}
+									<Alert variant={passkeyMsg.ok ? 'success' : 'danger'}>{passkeyMsg.text}</Alert>
+								{/if}
+
+								<form class="passkey-form" onsubmit={handleAddPasskey}>
+									<div class="passkey-input-wrap">
+										<Input
+											label="passkey label"
+											placeholder="macbook touch id, yubikey..."
+											bind:value={passkeyName}
+										/>
+									</div>
+									<Button type="submit" variant="primary" size="sm" disabled={passkeyBusy} wobble="interact">
+										{passkeyBusy ? 'waiting...' : 'register passkey'}
+									</Button>
+								</form>
+
+								{#if data.passkeys.length === 0}
+									<p class="foot-note">no passkeys registered yet.</p>
+								{:else}
+									<ul class="passkey-list">
+										{#each data.passkeys as pk (pk.id)}
+											<li>
+												<div class="pk-meta">
+													<strong>{pk.name}</strong>
+													<span class="hint">
+														added {formatDate(pk.createdAt)}
+														{#if pk.lastUsedAt}
+															· last used {formatDate(pk.lastUsedAt)}
+														{/if}
+													</span>
+												</div>
+												<Button
+													type="button"
+													variant="danger"
+													size="sm"
+													disabled={passkeyBusy}
+													onclick={() => handleDeletePasskey(pk.id)}
+												>
+													remove
+												</Button>
+											</li>
+										{/each}
+									</ul>
+								{/if}
 							</div>
 						</Card>
 					</section>
@@ -643,6 +753,43 @@
 	.save-row {
 		display: flex;
 		justify-content: flex-start;
+	}
+
+	.passkey-form {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: 10px;
+	}
+
+	.passkey-input-wrap {
+		flex: 1;
+		min-width: 200px;
+	}
+
+	.passkey-list {
+		list-style: none;
+		padding: 0;
+		margin: 4px 0 0;
+		display: grid;
+		gap: 8px;
+	}
+
+	.passkey-list li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding: 10px 12px;
+		border-radius: 8px;
+		border: 1.5px solid var(--ui-border-soft);
+		background: var(--ui-surface);
+	}
+
+	.pk-meta {
+		display: grid;
+		gap: 2px;
 	}
 
 	.a11y-stack {
