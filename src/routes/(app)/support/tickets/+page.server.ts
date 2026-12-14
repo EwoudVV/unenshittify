@@ -3,7 +3,6 @@ import { fail } from '@sveltejs/kit';
 import { requireStaff } from '#lib/server/access.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
 import { fetchPublicSlackProfile } from '#lib/server/slackProfiles.ts';
-import { appendMockReply, getMockThreadMessages, isMockTicket } from '#lib/server/tickets/mock.ts';
 import { getTicketService } from '#lib/server/tickets/runtime.ts';
 import type { ThreadMessage } from '#lib/server/tickets/service.ts';
 import { PrismaTicketStore } from '#lib/server/tickets/store.ts';
@@ -14,12 +13,11 @@ const store = new PrismaTicketStore();
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const { user } = await requireStaff(locals, 'support');
 
-	const [rawTickets, counts, rawLeaderboard] = await Promise.all([
-		store.list({ limit: 150 }),
+	const [allTickets, counts, rawLeaderboard] = await Promise.all([
+		store.list({ limit: 100 }),
 		store.counts(),
 		store.leaderboard(50)
 	]);
-	const allTickets = rawTickets.filter((t) => !t.threadTs.startsWith('mock.lb.'));
 
 	// Collect all Slack IDs that may need avatar / profile resolution
 	const prisma = getPrisma();
@@ -110,23 +108,19 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
 	let messages: ThreadMessage[] = [];
 	if (selectedTicket) {
-		if (isMockTicket(selectedTicket)) {
-			messages = getMockThreadMessages(selectedTicket);
-		} else {
-			messages = await getTicketService().fetchThreadMessages(selectedTicket);
-			if (messages.length === 0) {
-				messages = [
-					{
-						text: selectedTicket.originalText,
-						user: selectedTicket.slackUserId,
-						displayName: selectedTicket.slackDisplayName,
-						avatarUrl: resolveAvatar(selectedTicket.slackUserId, selectedTicket.slackAvatarUrl),
-						ts: selectedTicket.threadTs,
-						isBot: false,
-						createdAt: selectedTicket.createdAt.toISOString()
-					}
-				];
-			}
+		messages = await getTicketService().fetchThreadMessages(selectedTicket);
+		if (messages.length === 0) {
+			messages = [
+				{
+					text: selectedTicket.originalText,
+					user: selectedTicket.slackUserId,
+					displayName: selectedTicket.slackDisplayName,
+					avatarUrl: resolveAvatar(selectedTicket.slackUserId, selectedTicket.slackAvatarUrl),
+					ts: selectedTicket.threadTs,
+					isBot: false,
+					createdAt: selectedTicket.createdAt.toISOString()
+				}
+			];
 		}
 
 		// Ensure every message author & <@U...> mention has a Slack profile/username if available
@@ -264,20 +258,6 @@ export const actions: Actions = {
 		}
 
 		const actorName = `${user.firstName} ${user.lastName}`.trim() || 'support';
-		const existing = await store.findById(ticketId);
-		if (!existing) {
-			return fail(404, { form: 'reply', problem: 'that ticket is gone.' });
-		}
-		if (isMockTicket(existing)) {
-			appendMockReply(existing, {
-				actorName,
-				actorSlackId: user.slackId,
-				actorAvatarUrl: user.slackAvatarUrl,
-				text
-			});
-			return { form: 'reply', ok: true };
-		}
-
 		const res = await getTicketService().replyToTicket({
 			ticketId,
 			actorName,
