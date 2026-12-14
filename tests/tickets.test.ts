@@ -23,6 +23,14 @@ class InMemoryTicketStore implements TicketStore {
 		return this.rows.find((r) => r.threadTs === threadTs) ?? null;
 	}
 
+	async findByTicketsMessage(ticketsChannelId: string, ticketsMessageTs: string) {
+		return (
+			this.rows.find(
+				(r) => r.ticketsChannelId === ticketsChannelId && r.ticketsMessageTs === ticketsMessageTs
+			) ?? null
+		);
+	}
+
 	async create(input: CreateTicketInput): Promise<Ticket> {
 		const now = new Date();
 		const row: Ticket = {
@@ -185,12 +193,16 @@ function createMockSlack(): SlackApiClient & {
 			remove: vi.fn(async () => ({ ok: true }))
 		},
 		conversations: {
-			replies: vi.fn(async ({ ts }: { ts: string }) => ({
+			// a ticket card has no replies unless a test says so, the help thread has one
+			replies: vi.fn(async ({ channel, ts }: { channel: string; ts: string }) => ({
 				ok: true,
-				messages: [
-					{ ts, user: 'U_CREATOR', text: 'Need help!' },
-					{ ts: '1700000009.000200', user: 'U_STAFF', text: 'Sorted!' }
-				]
+				messages:
+					channel === 'C_TICKETS'
+						? [{ ts, bot_id: 'B_WIPEY', text: 'card' }]
+						: [
+								{ ts, user: 'U_CREATOR', text: 'Need help!' },
+								{ ts: '1700000009.000200', user: 'U_STAFF', text: 'Sorted!' }
+							]
 			}))
 		}
 	};
@@ -328,5 +340,122 @@ describe('merged unenshittify tickets + multi-role team permissions', () => {
 		expect(startsWithStaffSkipPrefix(':pushpin: Rules')).toBe(true);
 		expect(startsWithStaffSkipPrefix('[no-ticket] Announcement')).toBe(true);
 		expect(startsWithStaffSkipPrefix('how do I submit?')).toBe(false);
+	});
+
+	it('relays a staff reply under the ticket card to the help thread as that staffer', async () => {
+		const ticketStore = new InMemoryTicketStore();
+		const slack = createMockSlack();
+		const ephemeral = slack.chat.postEphemeral as ReturnType<typeof vi.fn>;
+		const service = new TicketService(ticketStore, new InMemoryRoleStore(), slack, {
+			ticketsChannelId: 'C_TICKETS',
+			workspaceUrl: 'https://hackclub.slack.com',
+			docsUrl: 'https://unenshittify.hackclub.com/docs'
+		});
+		const ticket = await service.createTicketFromMessage({
+			slackUserId: 'U_CREATOR',
+			channelId: 'C_HELP',
+			messageTs: '1700000005.000100',
+			text: 'how long will it run?'
+		});
+		const card = ticket.ticketsMessageTs!;
+		expect(card).toBeTruthy();
+		const before = slack.postMessageCalls.length;
+
+		const reply = (text: string, extra: Record<string, unknown> = {}) =>
+			service.relayStaffReply({
+				ticketsChannelId: 'C_TICKETS',
+				ticketsThreadTs: card,
+				slackUserId: 'U_STAFF',
+				text,
+				...extra
+			});
+
+		expect(await reply('6 weeks from jan 2 <!channel>')).toBe(true);
+		expect(slack.postMessageCalls.slice(before)).toEqual([
+			{
+				channel: 'C_HELP',
+				thread_ts: '1700000005.000100',
+				text: '6 weeks from jan 2 @channel',
+				username: 'StaffBob',
+				icon_url: 'https://example.com/U_STAFF.png'
+			}
+		]);
+
+		// notes for the team, other threads and the wrong channel stay put
+		expect(await reply('! they asked this before')).toBe(false);
+		expect(
+			await service.relayStaffReply({
+				ticketsChannelId: 'C_TICKETS',
+				ticketsThreadTs: '1699999999.000000',
+				slackUserId: 'U_STAFF',
+				text: 'hi'
+			})
+		).toBe(false);
+		expect(
+			await service.relayStaffReply({
+				ticketsChannelId: 'C_OTHER',
+				ticketsThreadTs: card,
+				slackUserId: 'U_STAFF',
+				text: 'hi'
+			})
+		).toBe(false);
+		expect(slack.postMessageCalls.length).toBe(before + 1);
+
+		// files cant be opened by the asker: the text still goes, the staffer is told
+		expect(await reply('see this', { files: [{ permalink: 'https://x', name: 'a.png' }] })).toBe(
+			true
+		);
+		expect(ephemeral).toHaveBeenCalledWith(
+			expect.objectContaining({ channel: 'C_TICKETS', user: 'U_STAFF', thread_ts: card })
+		);
+
+		// a failed post tells the staffer
+		(slack.chat.postMessage as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ok: false });
+		expect(await reply('again')).toBe(false);
+		expect(ephemeral).toHaveBeenLastCalledWith(
+			expect.objectContaining({ text: expect.stringContaining('didnt make it') })
+		);
+	});
+
+	it('links the help thread under a resolved card if the team replied there', async () => {
+		const ticketStore = new InMemoryTicketStore();
+		const slack = createMockSlack();
+		const service = new TicketService(ticketStore, new InMemoryRoleStore(), slack, {
+			ticketsChannelId: 'C_TICKETS',
+			workspaceUrl: 'https://hackclub.slack.com',
+			docsUrl: 'https://unenshittify.hackclub.com/docs'
+		});
+		const make = (ts: string) =>
+			service.createTicketFromMessage({
+				slackUserId: 'U_CREATOR',
+				channelId: 'C_HELP',
+				messageTs: ts,
+				text: 'help'
+			});
+
+		// nobody replied under the card: no link
+		const quiet = await make('1700000006.000100');
+		let before = slack.postMessageCalls.length;
+		await service.resolveTicket({ ticketId: quiet.id, actorSlackId: 'U_STAFF' });
+		expect(slack.postMessageCalls.slice(before).map((c) => c.channel)).toEqual(['C_HELP']);
+
+		// the team talked under the card: the link goes there before the card is deleted
+		const talked = await make('1700000007.000100');
+		const card = talked.ticketsMessageTs!;
+		(slack.conversations.replies as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+			ok: true,
+			messages: [
+				{ ts: card, bot_id: 'B_WIPEY', text: 'card' },
+				{ ts: '1700000007.000300', user: 'U_STAFF', text: '! seen this before' }
+			]
+		});
+		before = slack.postMessageCalls.length;
+		await service.resolveTicket({ ticketId: talked.id, actorSlackId: 'U_STAFF' });
+		expect(slack.postMessageCalls.slice(before)).toContainEqual({
+			channel: 'C_TICKETS',
+			thread_ts: card,
+			text: ":white_check_mark: Resolved by StaffBob. Here's the help thread: <https://hackclub.slack.com/archives/C_HELP/p1700000007000100|open it>"
+		});
+		expect(slack.deleteCalls.at(-1)).toEqual({ channel: 'C_TICKETS', ts: card });
 	});
 });

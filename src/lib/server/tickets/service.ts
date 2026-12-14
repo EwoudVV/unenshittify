@@ -3,8 +3,11 @@ import type { KnownBlock } from '@slack/types';
 import type { RoleStore } from '../roles.ts';
 import {
 	buildPublicBlocks,
+	buildSlackThreadUrl,
 	buildTicketsChannelBlocks,
 	formatTextWithAttachments,
+	isTeamOnlyNote,
+	sanitizeBroadcastMentions,
 	startsWithStaffSkipPrefix,
 	type SlackFileAttachment
 } from './blocks.ts';
@@ -30,6 +33,7 @@ export interface SlackApiClient {
 			text: string;
 			thread_ts?: string;
 			blocks?: KnownBlock[];
+			/** with chat:write.customize, the message shows this name and picture instead of wipey's */
 			username?: string;
 			icon_url?: string;
 		}): Promise<{ ok?: boolean; ts?: string }>;
@@ -201,6 +205,60 @@ export class TicketService {
 		}
 
 		return ticket;
+	}
+
+	/**
+	 * a reply in the thread under a ticket's card in the tickets channel goes to the asker's
+	 * thread in the help channel, posted by wipey with the staffer's name and picture (like other
+	 * ysws help bots). notes starting with ! stay in the tickets channel. returns whether it went
+	 */
+	async relayStaffReply(input: {
+		ticketsChannelId: string;
+		ticketsThreadTs: string;
+		slackUserId: string;
+		text?: string;
+		files?: SlackFileAttachment[];
+	}): Promise<boolean> {
+		const ticket = await this.tickets.findByTicketsMessage(
+			input.ticketsChannelId,
+			input.ticketsThreadTs
+		);
+		if (!ticket) return false;
+		if (isTeamOnlyNote(input.text)) return false;
+
+		const text = sanitizeBroadcastMentions((input.text ?? '').trim());
+		const hasFiles = Boolean(input.files && input.files.length > 0);
+		// files in the private tickets channel cant be opened by the asker, so they arent copied
+		if (hasFiles) {
+			await this.sendEphemeralNotice({
+				channelId: input.ticketsChannelId,
+				userId: input.slackUserId,
+				threadTs: input.ticketsThreadTs,
+				text: TICKET_MESSAGES.filesNotRelayed
+			});
+		}
+		if (!text) return false;
+
+		const profile = await this.fetchUserProfile(input.slackUserId);
+		try {
+			const result = await this.slack.chat.postMessage({
+				channel: ticket.channelId,
+				thread_ts: ticket.threadTs,
+				text: text.slice(0, 4000),
+				username: profile.displayName,
+				...(profile.avatarUrl ? { icon_url: profile.avatarUrl } : {})
+			});
+			if (result.ok) return true;
+		} catch (error) {
+			console.error('Failed to relay a ticket reply to the help thread:', error);
+		}
+		await this.sendEphemeralNotice({
+			channelId: input.ticketsChannelId,
+			userId: input.slackUserId,
+			threadTs: input.ticketsThreadTs,
+			text: TICKET_MESSAGES.relayFailed
+		});
+		return false;
 	}
 
 	async resolveTicket(input: {
@@ -440,6 +498,10 @@ export class TicketService {
 	private async deleteTicketsChannelMessage(ticket: Ticket): Promise<Ticket> {
 		if (!ticket.ticketsMessageTs) return ticket;
 
+		// the card goes away, but if the team talked under it, that thread stays. leave the help
+		// thread's link there so the talk can still be found
+		await this.linkHelpThreadUnderCard(ticket, ticket.ticketsMessageTs);
+
 		try {
 			await this.slack.chat.delete({
 				channel: ticket.ticketsChannelId,
@@ -449,6 +511,26 @@ export class TicketService {
 		} catch (error) {
 			console.error('Failed to delete #unenshittify-tickets message:', error);
 			return ticket;
+		}
+	}
+
+	private async linkHelpThreadUnderCard(ticket: Ticket, cardTs: string): Promise<void> {
+		try {
+			const result = await this.slack.conversations.replies({
+				channel: ticket.ticketsChannelId,
+				ts: cardTs,
+				limit: 2
+			});
+			if (!result.ok || (result.messages?.length ?? 0) < 2) return;
+			const url = buildSlackThreadUrl(this.config.workspaceUrl, ticket.channelId, ticket.threadTs);
+			if (!url) return;
+			await this.slack.chat.postMessage({
+				channel: ticket.ticketsChannelId,
+				thread_ts: cardTs,
+				text: TICKET_MESSAGES.ticketsThreadResolved(url, ticket.resolvedByName)
+			});
+		} catch (error) {
+			console.error('Failed to link the help thread under the ticket card:', error);
 		}
 	}
 

@@ -20,6 +20,10 @@ oauth_config:
       - channels:history
       - groups:read
       - chat:write
+      # post ticket replies in the help thread with the staffers name and picture
+      - chat:write.customize
+      # read replies in the private #unenshittify-tickets channel
+      - groups:history
       - reactions:write
 settings:
   org_deploy_enabled: false
@@ -33,4 +37,5 @@ settings:
   event_subscriptions:
     bot_events:
       - message.channels
+      - message.groups
   token_rotation_enabled: false

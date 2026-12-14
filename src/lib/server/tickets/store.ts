@@ -26,6 +26,8 @@ export interface LeaderboardEntry {
 export interface TicketStore {
 	findById(id: number): Promise<Ticket | null>;
 	findByThreadTs(threadTs: string): Promise<Ticket | null>;
+	/** the ticket whose card in the tickets channel is this message */
+	findByTicketsMessage(ticketsChannelId: string, ticketsMessageTs: string): Promise<Ticket | null>;
 	create(input: CreateTicketInput): Promise<Ticket>;
 	setPublicResponseTs(id: number, publicResponseTs: string | null): Promise<Ticket>;
 	setTicketsMessageTs(id: number, ticketsMessageTs: string | null): Promise<Ticket>;
@@ -48,6 +50,13 @@ export class PrismaTicketStore implements TicketStore {
 
 	async findByThreadTs(threadTs: string): Promise<Ticket | null> {
 		return getPrisma().ticket.findUnique({ where: { threadTs } });
+	}
+
+	async findByTicketsMessage(
+		ticketsChannelId: string,
+		ticketsMessageTs: string
+	): Promise<Ticket | null> {
+		return getPrisma().ticket.findFirst({ where: { ticketsChannelId, ticketsMessageTs } });
 	}
 
 	async create(input: CreateTicketInput): Promise<Ticket> {

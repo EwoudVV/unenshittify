@@ -98,11 +98,17 @@ export async function handleSlackMessageEvent(
 	eventId?: string,
 	deps: {
 		helpChannelId?: string;
+		ticketsChannelId?: string;
 		service?: TicketService;
 		roles?: RoleStore;
 	} = {}
 ): Promise<boolean> {
 	if (isDuplicateEvent(eventId)) return false;
+
+	const ticketsChannelId = deps.ticketsChannelId ?? SLACK_TICKETS_CHANNEL_ID;
+	if (ticketsChannelId && msg.channel === ticketsChannelId) {
+		return relayTicketThreadReply(msg, ticketsChannelId, deps.service);
+	}
 
 	const helpChannelId = deps.helpChannelId ?? SLACK_HELP_CHANNEL_ID;
 	if (!helpChannelId) return false;
@@ -133,6 +139,28 @@ export async function handleSlackMessageEvent(
 		files: msg.files
 	});
 	return true;
+}
+
+/** a staff reply under a ticket card goes to the askers help thread */
+async function relayTicketThreadReply(
+	msg: SlackMessageEventPayload,
+	ticketsChannelId: string,
+	service?: TicketService
+): Promise<boolean> {
+	if (msg.type && msg.type !== 'message') return false;
+	if (msg.bot_id) return false;
+	if (!msg.user || !msg.thread_ts || msg.thread_ts === msg.ts) return false;
+	// edits, deletes and joins arent replies. thread_broadcast is a reply also sent to the channel
+	if (msg.subtype && msg.subtype !== 'file_share' && msg.subtype !== 'thread_broadcast') {
+		return false;
+	}
+	return (service ?? getTicketService()).relayStaffReply({
+		ticketsChannelId,
+		ticketsThreadTs: msg.thread_ts,
+		slackUserId: msg.user,
+		text: msg.text,
+		files: msg.files
+	});
 }
 
 export async function handleTicketButtonAction(
