@@ -9,6 +9,15 @@ import { fetchHackatimeProjects } from '#lib/server/hackatime.ts';
 import { getPrecomputedPalette } from '#lib/server/imagePalette.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
 import {
+	JOURNAL_MAX_HOURS,
+	JOURNAL_MIN_CHARS,
+	JOURNAL_MIN_HOURS,
+	countJournalChars,
+	countJournalImages,
+	isOneDecimalHours,
+	requiredJournalImages
+} from '#lib/journal.ts';
+import {
 	deleteProject,
 	getOwnedProject,
 	missingForShip,
@@ -17,27 +26,59 @@ import {
 } from '#lib/server/projects.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-const journalEntrySchema = z.object({
-	title: z.string().trim().min(1, 'give the entry a title').max(120, 'keep it under 120 characters'),
-	content: z.string().trim().min(1, 'write a bit about what you did').max(4000, 'keep it under 4000 characters'),
-	timeLogged: z.coerce.number().min(0.1, 'log at least 0.1 hours').max(200, 'keep it under 200 hours'),
-	lapseUrl: z
-		.string()
-		.trim()
-		.max(2000, 'links are too long')
-		.optional()
-		.transform((v) =>
-			(v ?? '')
-				.split(',')
-				.map((s) => s.trim())
-				.filter(Boolean)
-		)
-		.refine(
-			(urls) => urls.every((u) => /^https?:\/\//i.test(u)),
-			'each lapse link has to start with https://'
-		)
-		.transform((urls) => (urls.length > 0 ? urls.join(', ') : null))
-});
+const journalEntrySchema = z
+	.object({
+		title: z.string().trim().min(1, 'give the entry a title'),
+		content: z.string().trim().min(1, 'write a bit about what you did'),
+		timeLogged: z
+			.string()
+			.trim()
+			.refine(isOneDecimalHours, 'use at most 1 decimal place for hours (e.g. 1.5)')
+			.transform((v) => Number(v))
+			.refine(
+				(n) => Number.isFinite(n) && n >= JOURNAL_MIN_HOURS,
+				`log at least ${JOURNAL_MIN_HOURS} hours`
+			)
+			.refine(
+				(n) => Number.isFinite(n) && n <= JOURNAL_MAX_HOURS,
+				`keep a single entry at or under ${JOURNAL_MAX_HOURS} hours`
+			),
+		lapseUrl: z
+			.string()
+			.trim()
+			.max(2000, 'links are too long')
+			.optional()
+			.transform((v) =>
+				(v ?? '')
+					.split(',')
+					.map((s) => s.trim())
+					.filter(Boolean)
+			)
+			.refine(
+				(urls) => urls.every((u) => /^https?:\/\//i.test(u)),
+				'each lapse link has to start with https://'
+			)
+			.transform((urls) => (urls.length > 0 ? urls.join(', ') : null))
+	})
+	.superRefine((data, ctx) => {
+		const charCount = countJournalChars(data.content);
+		if (charCount < JOURNAL_MIN_CHARS) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				path: ['content'],
+				message: `write at least ${JOURNAL_MIN_CHARS} characters (currently ${charCount}, excluding formatting, urls, and images)`
+			});
+		}
+		const reqImages = requiredJournalImages(data.timeLogged);
+		const imgCount = countJournalImages(data.content);
+		if (imgCount < reqImages) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				path: ['content'],
+				message: `add at least ${reqImages} images for ${data.timeLogged}h logged (currently ${imgCount})`
+			});
+		}
+	});
 
 export const load: PageServerLoad = async ({ locals, params, url }) => {
 	if (!locals.user) redirect(303, '/account');
@@ -212,14 +253,38 @@ async function saveProjectImage(
 	return { ok: false, error: msg };
 }
 
+const PENDING_LOCK_MSG = 'this project is waiting for review and cannot be edited right now.';
+
+async function requireMutableProject(user: App.Locals['user'], rawId: string) {
+	if (!user) redirect(303, '/account');
+	const projectId = Number(rawId);
+	if (!Number.isSafeInteger(projectId) || projectId <= 0) error(404, 'Not found');
+
+	const project = await getOwnedProject(user.id, projectId);
+	if (!project) error(404, 'Not found');
+
+	if (project.ships[0]?.status === 'pending') {
+		return {
+			ok: false as const,
+			response: fail(403, {
+				fieldError: PENDING_LOCK_MSG,
+				coverError: PENDING_LOCK_MSG,
+				imageError: PENDING_LOCK_MSG,
+				journalError: PENDING_LOCK_MSG,
+				journalEditError: PENDING_LOCK_MSG,
+				deleteError: PENDING_LOCK_MSG
+			})
+		};
+	}
+
+	return { ok: true as const, userId: user.id, projectId, project };
+}
+
 export const actions: Actions = {
 	uploadCover: async ({ locals, params, request }) => {
-		if (!locals.user) redirect(303, '/account');
-		const projectId = Number(params.id);
-		if (!Number.isSafeInteger(projectId) || projectId <= 0) error(404, 'Not found');
-
-		const project = await getOwnedProject(locals.user.id, projectId);
-		if (!project) error(404, 'Not found');
+		const gate = await requireMutableProject(locals.user, params.id);
+		if (!gate.ok) return gate.response;
+		const { projectId } = gate;
 
 		const form = await request.formData();
 		const raw = form.get('cover');
@@ -242,12 +307,9 @@ export const actions: Actions = {
 	},
 
 	uploadJournalImage: async ({ locals, params, request }) => {
-		if (!locals.user) redirect(303, '/account');
-		const projectId = Number(params.id);
-		if (!Number.isSafeInteger(projectId) || projectId <= 0) error(404, 'Not found');
-
-		const project = await getOwnedProject(locals.user.id, projectId);
-		if (!project) error(404, 'Not found');
+		const gate = await requireMutableProject(locals.user, params.id);
+		if (!gate.ok) return gate.response;
+		const { projectId } = gate;
 
 		const form = await request.formData();
 		const raw = form.get('image');
@@ -265,12 +327,9 @@ export const actions: Actions = {
 	},
 
 	addJournalEntry: async ({ locals, params, request }) => {
-		if (!locals.user) redirect(303, '/account');
-		const projectId = Number(params.id);
-		if (!Number.isSafeInteger(projectId) || projectId <= 0) error(404, 'Not found');
-
-		const project = await getOwnedProject(locals.user.id, projectId);
-		if (!project) error(404, 'Not found');
+		const gate = await requireMutableProject(locals.user, params.id);
+		if (!gate.ok) return gate.response;
+		const { projectId, userId } = gate;
 
 		const form = await request.formData();
 		const parsed = journalEntrySchema.safeParse({
@@ -294,7 +353,6 @@ export const actions: Actions = {
 		}
 
 		const prisma = getPrisma();
-		const userId = locals.user.id;
 		const journal = await prisma.journal.upsert({
 			where: { projectId },
 			update: {},
@@ -318,12 +376,9 @@ export const actions: Actions = {
 	},
 
 	updateField: async ({ locals, params, request }) => {
-		if (!locals.user) redirect(303, '/account');
-		const projectId = Number(params.id);
-		if (!Number.isSafeInteger(projectId) || projectId <= 0) error(404, 'Not found');
-
-		const project = await getOwnedProject(locals.user.id, projectId);
-		if (!project) error(404, 'Not found');
+		const gate = await requireMutableProject(locals.user, params.id);
+		if (!gate.ok) return gate.response;
+		const { projectId } = gate;
 
 		const form = await request.formData();
 		const field = String(form.get('field') ?? '');
@@ -374,9 +429,9 @@ export const actions: Actions = {
 	},
 
 	updateJournalEntry: async ({ locals, params, request }) => {
-		if (!locals.user) redirect(303, '/account');
-		const projectId = Number(params.id);
-		if (!Number.isSafeInteger(projectId) || projectId <= 0) error(404, 'Not found');
+		const gate = await requireMutableProject(locals.user, params.id);
+		if (!gate.ok) return gate.response;
+		const { projectId, userId } = gate;
 
 		const form = await request.formData();
 		const entryId = Number(form.get('entryId'));
@@ -398,7 +453,7 @@ export const actions: Actions = {
 		}
 
 		await getPrisma().journalEntry.updateMany({
-			where: { id: entryId, projectId, userId: locals.user.id },
+			where: { id: entryId, projectId, userId },
 			data: {
 				title: parsed.data.title,
 				content: parsed.data.content,
@@ -411,9 +466,9 @@ export const actions: Actions = {
 	},
 
 	deleteJournalEntry: async ({ locals, params, request }) => {
-		if (!locals.user) redirect(303, '/account');
-		const projectId = Number(params.id);
-		if (!Number.isSafeInteger(projectId) || projectId <= 0) error(404, 'Not found');
+		const gate = await requireMutableProject(locals.user, params.id);
+		if (!gate.ok) return gate.response;
+		const { projectId, userId } = gate;
 
 		const form = await request.formData();
 		const entryId = Number(form.get('entryId'));
@@ -422,13 +477,26 @@ export const actions: Actions = {
 		}
 
 		await getPrisma().journalEntry.deleteMany({
-			where: { id: entryId, projectId, userId: locals.user.id }
+			where: { id: entryId, projectId, userId }
 		});
 
 		return { journalDeleted: true };
 	},
 
 	deleteProject: async ({ locals, params, cookies }) => {
+		const gate = await requireMutableProject(locals.user, params.id);
+		if (!gate.ok) return gate.response;
+		const { project, userId } = gate;
+
+		if (project.ships.length > 0) {
+			return fail(409, { deleteError: 'it already shipped, so it cant be deleted.' });
+		}
+		await deleteProject(userId, project.id);
+		cookies.set('project_deleted', '1', { path: '/projects', maxAge: 15 });
+		redirect(303, '/projects');
+	},
+
+	removeFromQueue: async ({ locals, params }) => {
 		if (!locals.user) redirect(303, '/account');
 		const projectId = Number(params.id);
 		if (!Number.isSafeInteger(projectId) || projectId <= 0) error(404, 'Not found');
@@ -436,11 +504,18 @@ export const actions: Actions = {
 		const project = await getOwnedProject(locals.user.id, projectId);
 		if (!project) error(404, 'Not found');
 
-		if (project.ships.length > 0) {
-			return fail(409, { deleteError: 'it already shipped, so it cant be deleted.' });
+		const pendingShip = project.ships[0];
+		if (!pendingShip || pendingShip.status !== 'pending') {
+			return fail(409, { queueError: 'this project is not currently in the review queue.' });
 		}
-		await deleteProject(locals.user.id, project.id);
-		cookies.set('project_deleted', '1', { path: '/projects', maxAge: 15 });
-		redirect(303, '/projects');
+
+		const deleted = await getPrisma().ship.deleteMany({
+			where: { id: pendingShip.id, projectId, status: 'pending' }
+		});
+		if (deleted.count === 0) {
+			return fail(409, { queueError: 'that ship was already reviewed.' });
+		}
+
+		return { removedFromQueue: true };
 	}
 };

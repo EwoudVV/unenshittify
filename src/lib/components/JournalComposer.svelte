@@ -1,6 +1,15 @@
 <script lang="ts">
 	import { deserialize, enhance } from '$app/forms';
 	import Markdown from '#lib/components/Markdown.svelte';
+	import {
+		JOURNAL_MAX_HOURS,
+		JOURNAL_MIN_CHARS,
+		JOURNAL_MIN_HOURS,
+		countJournalChars,
+		countJournalImages,
+		isOneDecimalHours,
+		requiredJournalImages
+	} from '#lib/journal.ts';
 	import Alert from '#ui/Alert.svelte';
 	import Button from '#ui/Button.svelte';
 	import Icon from '#ui/Icon.svelte';
@@ -61,6 +70,22 @@
 	let timeLogged = $state('1');
 	let lapseUrl = $state('');
 	let content = $state('');
+
+	const timeLoggedStr = $derived(String(timeLogged ?? '').trim());
+	const parsedHours = $derived(Number(timeLoggedStr));
+	const hoursValid = $derived(
+		isOneDecimalHours(timeLoggedStr) &&
+			Number.isFinite(parsedHours) &&
+			parsedHours >= JOURNAL_MIN_HOURS &&
+			parsedHours <= JOURNAL_MAX_HOURS
+	);
+	const charCount = $derived(countJournalChars(content));
+	const imageCount = $derived(countJournalImages(content));
+	const reqImages = $derived(
+		requiredJournalImages(hoursValid ? parsedHours : JOURNAL_MIN_HOURS)
+	);
+	const charsOk = $derived(charCount >= JOURNAL_MIN_CHARS);
+	const imagesOk = $derived(imageCount >= reqImages);
 
 	// Known emoji map (server-resolved + newly discovered via search)
 	let discoveredEmojis = $state<Record<string, string>>({});
@@ -252,28 +277,68 @@
 			.catch(() => {});
 	});
 
-	function insertPlainTextAtCaret(text: string) {
+	function captureCaretRange(): Range | null {
+		if (!editorEl) return null;
+		const sel = window.getSelection();
+		if (!sel || sel.rangeCount === 0) return null;
+		const range = sel.getRangeAt(0);
+		if (!editorEl.contains(range.commonAncestorContainer)) return null;
+		return range.cloneRange();
+	}
+
+	function getDropCaretRange(e: DragEvent): Range | null {
+		if (!editorEl) return null;
+		const doc = document as Document & {
+			caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+			caretRangeFromPoint?: (x: number, y: number) => Range | null;
+		};
+		let range: Range | null = null;
+		if (typeof doc.caretPositionFromPoint === 'function') {
+			const pos = doc.caretPositionFromPoint(e.clientX, e.clientY);
+			if (pos && editorEl.contains(pos.offsetNode)) {
+				range = document.createRange();
+				range.setStart(pos.offsetNode, pos.offset);
+				range.collapse(true);
+			}
+		} else if (typeof doc.caretRangeFromPoint === 'function') {
+			const r = doc.caretRangeFromPoint(e.clientX, e.clientY);
+			if (r && editorEl.contains(r.commonAncestorContainer)) {
+				range = r;
+			}
+		}
+		return range ?? captureCaretRange();
+	}
+
+	function insertPlainTextAtCaret(text: string, targetRange?: Range | null) {
 		if (!editorEl) return;
+		const activeRange =
+			targetRange && editorEl.contains(targetRange.commonAncestorContainer)
+				? targetRange
+				: captureCaretRange();
+
 		editorEl.focus();
 		const sel = window.getSelection();
-		if (!sel || sel.rangeCount === 0) {
-			editorEl.appendChild(document.createTextNode(text));
+		if (!activeRange || !sel) {
+			const node = document.createTextNode(text);
+			editorEl.appendChild(node);
+			if (sel) {
+				const endRange = document.createRange();
+				endRange.setStartAfter(node);
+				endRange.collapse(true);
+				sel.removeAllRanges();
+				sel.addRange(endRange);
+			}
 			syncContentFromEditor();
 			return;
 		}
-		const range = sel.getRangeAt(0);
-		if (!editorEl.contains(range.commonAncestorContainer)) {
-			editorEl.appendChild(document.createTextNode(text));
-			syncContentFromEditor();
-			return;
-		}
-		range.deleteContents();
+
+		activeRange.deleteContents();
 		const node = document.createTextNode(text);
-		range.insertNode(node);
-		range.setStartAfter(node);
-		range.collapse(true);
+		activeRange.insertNode(node);
+		activeRange.setStartAfter(node);
+		activeRange.collapse(true);
 		sel.removeAllRanges();
-		sel.addRange(range);
+		sel.addRange(activeRange);
 		syncContentFromEditor();
 	}
 
@@ -561,9 +626,23 @@
 		detectColonQuery();
 	}
 
-	async function uploadAndInsertImage(file: File) {
-		uploadError = '';
-		uploadingImage = true;
+	function handleHoursInput(e: Event) {
+		const el = e.currentTarget as HTMLInputElement;
+		let val = el.value;
+		if (val.includes('.')) {
+			val = val.replace(/^(\d+\.\d).+$/, '$1');
+		}
+		const num = Number(val);
+		if (val !== '' && Number.isFinite(num) && num > JOURNAL_MAX_HOURS) {
+			val = String(JOURNAL_MAX_HOURS);
+		}
+		if (el.value !== val) {
+			el.value = val;
+		}
+		timeLogged = val;
+	}
+
+	async function uploadSingleImage(file: File): Promise<string | null> {
 		try {
 			const fd = new FormData();
 			fd.append('image', file);
@@ -573,18 +652,30 @@
 
 			if (parsed.type === 'success' && parsed.data && typeof parsed.data.imageUrl === 'string') {
 				const alt = file.name.replace(/\.[^.]+$/, '').replace(/[\[\]]/g, '') || 'image';
-				insertPlainTextAtCaret(`\n![${alt}](${parsed.data.imageUrl})\n`);
-			} else if (
-				parsed.type === 'failure' &&
-				parsed.data &&
-				typeof parsed.data.imageError === 'string'
-			) {
+				return `![${alt}](${parsed.data.imageUrl})`;
+			}
+			if (parsed.type === 'failure' && parsed.data && typeof parsed.data.imageError === 'string') {
 				uploadError = parsed.data.imageError;
 			} else {
 				uploadError = 'couldnt upload that image.';
 			}
 		} catch {
 			uploadError = 'couldnt upload that image.';
+		}
+		return null;
+	}
+
+	async function uploadAndInsertImages(files: File[], targetRange?: Range | null) {
+		if (files.length === 0) return;
+		const savedRange = targetRange ?? captureCaretRange();
+		uploadError = '';
+		uploadingImage = true;
+		try {
+			const results = await Promise.all(files.map((file) => uploadSingleImage(file)));
+			const markdownLines = results.filter((line): line is string => line !== null);
+			if (markdownLines.length > 0) {
+				insertPlainTextAtCaret(`\n${markdownLines.join('\n')}\n`, savedRange);
+			}
 		} finally {
 			uploadingImage = false;
 		}
@@ -593,19 +684,22 @@
 	function handleDrop(e: DragEvent) {
 		e.preventDefault();
 		isDragging = false;
+		const dropRange = getDropCaretRange(e);
 		const files = Array.from(e.dataTransfer?.files ?? []).filter((f) => f.type.startsWith('image/'));
-		for (const file of files) {
-			void uploadAndInsertImage(file);
+		if (files.length > 0) {
+			void uploadAndInsertImages(files, dropRange);
 		}
 	}
 
 	function handlePaste(e: ClipboardEvent) {
 		const items = Array.from(e.clipboardData?.items ?? []);
-		const imageItem = items.find((item) => item.type.startsWith('image/'));
-		const file = imageItem?.getAsFile();
-		if (file) {
+		const imageFiles = items
+			.filter((item) => item.type.startsWith('image/'))
+			.map((item) => item.getAsFile())
+			.filter((f): f is File => f !== null);
+		if (imageFiles.length > 0) {
 			e.preventDefault();
-			void uploadAndInsertImage(file);
+			void uploadAndInsertImages(imageFiles);
 			return;
 		}
 		const text = e.clipboardData?.getData('text/plain');
@@ -715,10 +809,11 @@
 				name="timeLogged"
 				type="number"
 				step="0.1"
-				min="0.1"
-				max="200"
-				placeholder="1.5"
+				min={JOURNAL_MIN_HOURS}
+				max={JOURNAL_MAX_HOURS}
+				placeholder="1"
 				bind:value={timeLogged}
+				oninput={handleHoursInput}
 				required
 			/>
 		</label>
@@ -746,9 +841,10 @@
 			class="sr-only-input"
 			type="file"
 			accept="image/png,image/jpeg,image/webp"
+			multiple
 			onchange={(e) => {
-				const file = e.currentTarget.files?.[0];
-				if (file) void uploadAndInsertImage(file);
+				const files = Array.from(e.currentTarget.files ?? []);
+				if (files.length > 0) void uploadAndInsertImages(files);
 				e.currentTarget.value = '';
 			}}
 		/>
@@ -933,9 +1029,19 @@
 					</div>
 				{/if}
 			</div>
-			<p class="editor-hint">
-				type <code>:</code> for live slack emojis · drag &amp; drop or paste images.
-			</p>
+			<div class="editor-footer">
+				<p class="editor-hint">
+					type <code>:</code> for live slack emojis · drag &amp; drop or paste images.
+				</p>
+				<div class="editor-meters">
+					<span class="meter-pill" class:is-ok={charsOk}>
+						{charCount} / {JOURNAL_MIN_CHARS} chars
+					</span>
+					<span class="meter-pill" class:is-ok={imagesOk}>
+						{imageCount} / {reqImages} images
+					</span>
+				</div>
+			</div>
 		{:else}
 			<div class="preview-box">
 				{#if content.trim()}
@@ -943,6 +1049,17 @@
 				{:else}
 					<p class="preview-empty">nothing to preview yet.</p>
 				{/if}
+			</div>
+			<div class="editor-footer">
+				<span class="editor-hint">previewing entry</span>
+				<div class="editor-meters">
+					<span class="meter-pill" class:is-ok={charsOk}>
+						{charCount} / {JOURNAL_MIN_CHARS} chars
+					</span>
+					<span class="meter-pill" class:is-ok={imagesOk}>
+						{imageCount} / {reqImages} images
+					</span>
+				</div>
 			</div>
 		{/if}
 	</div>
@@ -1202,10 +1319,39 @@
 		border-radius: 5px;
 	}
 
+	.editor-footer {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
+
 	.editor-hint {
 		margin: 0;
 		font-size: 0.78rem;
 		color: var(--ui-muted);
+	}
+
+	.editor-meters {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.meter-pill {
+		font-family: var(--ui-font-heading);
+		font-size: 0.72rem;
+		padding: 2px 8px;
+		border-radius: 999px;
+		border: 1.5px solid var(--ui-border-soft, #d5c6bd);
+		color: var(--ui-muted);
+		background: var(--ui-surface, #ffffff);
+	}
+
+	.meter-pill.is-ok {
+		border-color: var(--ui-success, #2f855a);
+		color: var(--ui-success, #2f855a);
 	}
 
 	.preview-box {

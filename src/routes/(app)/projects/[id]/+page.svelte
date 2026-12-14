@@ -27,6 +27,8 @@
 
 	const project = $derived(data.project);
 	const latestStatus = $derived(data.ships[0]?.status ?? null);
+	const isPendingReview = $derived(latestStatus === 'pending');
+	let removingFromQueue = $state(false);
 
 	let coverInputEl = $state<HTMLInputElement | undefined>(undefined);
 	let uploadingCover = $state(false);
@@ -116,6 +118,7 @@
 	}
 
 	function startProjectEdit(field: EditableProjectField) {
+		if (isPendingReview) return;
 		fieldError = '';
 		editingField = field;
 	}
@@ -438,11 +441,15 @@
 	}
 
 	const menuItems = $derived<DropdownMenuItem[]>([
-		{
-			id: 'toggle-kind',
-			label: project.kind === 'software' ? 'switch to hardware' : 'switch to software',
-			icon: 'repeat'
-		},
+		...(!isPendingReview
+			? [
+					{
+						id: 'toggle-kind',
+						label: project.kind === 'software' ? 'switch to hardware' : 'switch to software',
+						icon: 'repeat' as const
+					}
+				]
+			: []),
 		{
 			id: 'back',
 			label: 'all projects',
@@ -645,9 +652,17 @@
 				type="button"
 				class="top-cover"
 				class:is-uploading={uploadingCover}
+				class:is-locked={isPendingReview}
 				class:is-highlighted={highlightedTarget === 'cover'}
-				onclick={() => coverInputEl?.click()}
-				aria-label={project.coverImage ? 'change cover image' : 'upload cover image'}
+				disabled={isPendingReview}
+				onclick={() => {
+					if (!isPendingReview) coverInputEl?.click();
+				}}
+				aria-label={isPendingReview
+					? 'cover image locked while waiting for review'
+					: project.coverImage
+						? 'change cover image'
+						: 'upload cover image'}
 			>
 			<div class="cover-visual">
 				{#if project.coverImage}
@@ -717,18 +732,20 @@
 				{/if}
 			</div>
 
-			<div class="cover-upload-overlay" aria-hidden="true">
-				<span class="cover-upload-pill">
-					<Icon name="image-new" size={18} />
-					<span>
-						{uploadingCover
-							? 'uploading...'
-							: project.coverImage
-								? 'change cover image'
-								: 'upload cover image'}
+			{#if !isPendingReview}
+				<div class="cover-upload-overlay" aria-hidden="true">
+					<span class="cover-upload-pill">
+						<Icon name="image-new" size={18} />
+						<span>
+							{uploadingCover
+								? 'uploading...'
+								: project.coverImage
+									? 'change cover image'
+									: 'upload cover image'}
+						</span>
 					</span>
-				</span>
-			</div>
+				</div>
+			{/if}
 
 			<div class="cover-seam">
 				<DitherEdge
@@ -769,13 +786,17 @@
 						<button
 							type="button"
 							class="inline-edit-trigger"
+							class:is-locked={isPendingReview}
+							disabled={isPendingReview}
 							onclick={() => void startProjectEdit('name')}
-							title="Click to edit title"
+							title={isPendingReview ? 'Locked while waiting for review' : 'Click to edit title'}
 						>
 							<span><EmojiText text={project.name} emojis={data.emojis} /></span>
-							<span class="hover-pencil" aria-hidden="true">
-								<Icon name="pencil" size={16} />
-							</span>
+							{#if !isPendingReview}
+								<span class="hover-pencil" aria-hidden="true">
+									<Icon name="pencil" size={16} />
+								</span>
+							{/if}
 						</button>
 					</h1>
 				{/if}
@@ -793,8 +814,9 @@
 										rel="noopener nofollow"
 										aria-expanded={open}
 										aria-controls={controls}
-										title="Right-click to change demo URL"
+										title={isPendingReview ? undefined : 'Right-click to change demo URL'}
 										oncontextmenu={(e) => {
+											if (isPendingReview) return;
 											e.preventDefault();
 											openDemoOverlay();
 										}}
@@ -806,9 +828,12 @@
 									<button
 										type="button"
 										class="repo-btn is-missing"
+										disabled={isPendingReview}
 										aria-expanded={open}
 										aria-controls={controls}
-										onclick={openDemoOverlay}
+										onclick={() => {
+											if (!isPendingReview) openDemoOverlay();
+										}}
 									>
 										<Icon name="external-link" size={16} />
 										<span>add demo</span>
@@ -864,9 +889,11 @@
 									type="button"
 									class="repo-btn"
 									class:is-missing={!project.hackatimeProject}
+									disabled={isPendingReview}
 									aria-expanded={open}
 									aria-controls={controls}
 									onclick={() => {
+										if (isPendingReview) return;
 										hackatimeFilter = '';
 										hackatimeOverlayOpen = !hackatimeOverlayOpen;
 									}}
@@ -942,8 +969,9 @@
 									rel="noopener nofollow"
 									aria-expanded={open}
 									aria-controls={controls}
-									title="Right-click to change repository URL"
+									title={isPendingReview ? undefined : 'Right-click to change repository URL'}
 									oncontextmenu={(e) => {
+										if (isPendingReview) return;
 										e.preventDefault();
 										openRepoOverlay();
 									}}
@@ -955,9 +983,12 @@
 								<button
 									type="button"
 									class="repo-btn is-missing"
+									disabled={isPendingReview}
 									aria-expanded={open}
 									aria-controls={controls}
-									onclick={openRepoOverlay}
+									onclick={() => {
+										if (!isPendingReview) openRepoOverlay();
+									}}
 								>
 									<Icon name="code" size={16} />
 									<span>add repo</span>
@@ -1055,8 +1086,10 @@
 						type="button"
 						class="inline-edit-trigger"
 						class:is-empty={!project.description}
+						class:is-locked={isPendingReview}
+						disabled={isPendingReview}
 						onclick={() => void startProjectEdit('description')}
-						title="Click to edit description"
+						title={isPendingReview ? 'Locked while waiting for review' : 'Click to edit description'}
 					>
 						<span>
 							{#if project.description}
@@ -1065,9 +1098,11 @@
 								add a description...
 							{/if}
 						</span>
-						<span class="hover-pencil" aria-hidden="true">
-							<Icon name="pencil" size={14} />
-						</span>
+						{#if !isPendingReview}
+							<span class="hover-pencil" aria-hidden="true">
+								<Icon name="pencil" size={14} />
+							</span>
+						{/if}
 					</button>
 				</p>
 			{/if}
@@ -1099,8 +1134,12 @@
 									type="button"
 									class="inline-edit-trigger"
 									class:is-empty={!project.replacesWhat}
+									class:is-locked={isPendingReview}
+									disabled={isPendingReview}
 									onclick={() => void startProjectEdit('replacesWhat')}
-									title="Click to edit what it replaces"
+									title={isPendingReview
+										? 'Locked while waiting for review'
+										: 'Click to edit what it replaces'}
 								>
 									<span>
 										{#if project.replacesWhat}
@@ -1109,9 +1148,11 @@
 											add what it replaces...
 										{/if}
 									</span>
-									<span class="hover-pencil" aria-hidden="true">
-										<Icon name="pencil" size={14} />
-									</span>
+									{#if !isPendingReview}
+										<span class="hover-pencil" aria-hidden="true">
+											<Icon name="pencil" size={14} />
+										</span>
+									{/if}
 								</button>
 							</p>
 						{/if}
@@ -1147,8 +1188,9 @@
 												rel="noopener nofollow"
 												aria-expanded={open}
 												aria-controls={controls}
-												title="Right-click to change source URL"
+												title={isPendingReview ? undefined : 'Right-click to change source URL'}
 												oncontextmenu={(e) => {
+													if (isPendingReview) return;
 													e.preventDefault();
 													openSourceOverlay();
 												}}
@@ -1160,10 +1202,14 @@
 											<button
 												type="button"
 												class="source-btn is-empty"
+												disabled={isPendingReview}
 												aria-expanded={open}
 												aria-controls={controls}
-												onclick={openSourceOverlay}
+												onclick={() => {
+													if (!isPendingReview) openSourceOverlay();
+												}}
 												oncontextmenu={(e) => {
+													if (isPendingReview) return;
 													e.preventDefault();
 													openSourceOverlay();
 												}}
@@ -1229,8 +1275,12 @@
 									type="button"
 									class="inline-edit-trigger"
 									class:is-empty={!project.whatGotWorse}
+									class:is-locked={isPendingReview}
+									disabled={isPendingReview}
 									onclick={() => void startProjectEdit('whatGotWorse')}
-									title="Click to edit what got worse"
+									title={isPendingReview
+										? 'Locked while waiting for review'
+										: 'Click to edit what got worse'}
 								>
 									<span>
 										{#if project.whatGotWorse}
@@ -1239,9 +1289,11 @@
 											add what got worse...
 										{/if}
 									</span>
-									<span class="hover-pencil" aria-hidden="true">
-										<Icon name="pencil" size={14} />
-									</span>
+									{#if !isPendingReview}
+										<span class="hover-pencil" aria-hidden="true">
+											<Icon name="pencil" size={14} />
+										</span>
+									{/if}
 								</button>
 							</p>
 						{/if}
@@ -1257,6 +1309,39 @@
 						your last ship is waiting for review. reviews take up to 3 days, and you can ship again
 						after.
 					</Alert>
+				{/if}
+				{#if data.waiting}
+					<form
+						method="POST"
+						action="?/removeFromQueue"
+						class="queue-withdraw-form"
+						use:enhance={() => {
+							removingFromQueue = true;
+							return async ({ update }) => {
+								removingFromQueue = false;
+								await update();
+							};
+						}}
+					>
+						{#if form?.queueError}
+							<Alert variant="danger">{form.queueError}</Alert>
+						{/if}
+						<div class="queue-withdraw-row">
+							<span class="queue-withdraw-hint">need to make changes?</span>
+							<Button
+								type="submit"
+								variant="outline"
+								size="sm"
+								wobble="interact"
+								loading={removingFromQueue}
+							>
+								<span class="btn-with-icon">
+									<Icon name="close" size={14} />
+									<span>remove from queue</span>
+								</span>
+							</Button>
+						</div>
+					</form>
 				{:else if data.missing.length > 0 || !data.canShip}
 					<!-- everything thats left, at once, so nobody fills in the project and only then hears about their id -->
 					<Card paper seed={project.id} padding="md" wobble="always">
@@ -1346,7 +1431,11 @@
 				variant={journalFormOpen ? 'outline' : 'primary'}
 				size="sm"
 				wobble="interact"
-				onclick={() => (journalFormOpen = !journalFormOpen)}
+				disabled={isPendingReview}
+				title={isPendingReview ? 'Locked while waiting for review' : undefined}
+				onclick={() => {
+					if (!isPendingReview) journalFormOpen = !journalFormOpen;
+				}}
 			>
 				<span class="btn-with-icon">
 					<Icon name={journalFormOpen ? 'close' : 'plus'} size={15} />
@@ -1436,7 +1525,7 @@
 												<Badge variant="outline" size="sm">
 													{formatAmount(entry.timeLogged)} h
 												</Badge>
-												{#if !isEditing}
+												{#if !isEditing && !isPendingReview}
 													<DropdownMenu
 														items={entryMenuItems()}
 														placement="bottom-end"
@@ -1705,8 +1794,12 @@
 			transform 0.2s ease;
 	}
 
-	.top-cover:hover .cover-visual,
-	.top-cover:focus-visible .cover-visual,
+	.top-cover.is-locked {
+		cursor: default;
+	}
+
+	.top-cover:not(.is-locked):hover .cover-visual,
+	.top-cover:not(.is-locked):focus-visible .cover-visual,
 	.top-cover.is-uploading .cover-visual {
 		filter: blur(6px) brightness(0.82);
 		transform: scale(1.03);
@@ -2010,6 +2103,10 @@
 		max-width: 100%;
 	}
 
+	.inline-edit-trigger.is-locked {
+		cursor: default;
+	}
+
 	.inline-edit-trigger.is-empty {
 		color: var(--ui-muted);
 		font-style: italic;
@@ -2241,6 +2338,26 @@
 	.ship-panel {
 		display: flex;
 		flex-direction: column;
+		gap: 10px;
+	}
+
+	.queue-withdraw-form {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.queue-withdraw-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+	}
+
+	.queue-withdraw-hint {
+		font-size: 0.88rem;
+		color: var(--ui-muted);
 	}
 
 	.ship-panel :global(.ui-card-wrap),
@@ -2587,6 +2704,10 @@
 		user-select: none;
 		-webkit-user-select: none;
 		max-width: 100%;
+	}
+
+	.inline-edit-trigger.is-locked {
+		cursor: default;
 	}
 
 	.inline-edit-trigger.is-empty {

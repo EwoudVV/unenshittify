@@ -101,7 +101,7 @@
 	const showWorkspaceNav = $derived(data.signedIn);
 	const isProjectDetail = $derived(
 		!page.error &&
-			/^\/(?:projects\/(?:\d+|new)|shop\/(?:\d+|orders\/\d+)|fulfillment\/(?:items\/(?:new|\d+)|orders\/\d+)|settings(?:\/[^/]+)?)\/?$/.test(
+			/^\/(?:projects\/(?:\d+(?:\/ship)?|new)|shop\/(?:\d+|orders\/\d+)|fulfillment\/(?:items\/(?:new|\d+)|orders\/\d+)|settings(?:\/[^/]+)?)\/?$/.test(
 				page.url.pathname
 			)
 	);
