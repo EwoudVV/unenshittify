@@ -66,6 +66,22 @@ export async function exchangeCode(
 	return parsed.data.access_token;
 }
 
+const addressSchema = z
+	.object({
+		formatted: z.string().nullish(),
+		street_address: z.string().nullish(),
+		line1: z.string().nullish(),
+		line2: z.string().nullish(),
+		locality: z.string().nullish(),
+		city: z.string().nullish(),
+		region: z.string().nullish(),
+		state: z.string().nullish(),
+		postal_code: z.string().nullish(),
+		zip_code: z.string().nullish(),
+		country: z.string().nullish()
+	})
+	.nullish();
+
 const userInfoSchema = z.object({
 	/** hack club's id for the person, like ident!abc123. never changes */
 	sub: z.string().min(1),
@@ -76,7 +92,10 @@ const userInfoSchema = z.object({
 	slack_id: z.string().nullish(),
 	/** verified, pending, needs_submission or ineligible */
 	verification_status: z.string().nullish(),
-	ysws_eligible: z.boolean().nullish()
+	ysws_eligible: z.boolean().nullish(),
+	birthdate: z.string().nullish(),
+	birthday: z.string().nullish(),
+	address: addressSchema
 });
 
 export type HcaUserInfo = z.infer<typeof userInfoSchema>;

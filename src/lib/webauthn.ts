@@ -20,28 +20,25 @@ function fromBase64Url(str: string): ArrayBuffer {
 export async function registerAdminPasskey(name: string): Promise<{
 	ok: boolean;
 	error?: string;
+	requiresHcaReauth?: boolean;
 	passkey?: { id: string; name: string; createdAt: string };
 }> {
 	if (typeof window === 'undefined' || !window.PublicKeyCredential) {
 		return { ok: false, error: 'passkeys are not supported in this browser.' };
 	}
 
-	let optRes = await fetch('/api/admin/passkeys/register/options', { method: 'POST' });
+	const optRes = await fetch('/api/admin/passkeys/register/options', { method: 'POST' });
 	if (optRes.status === 403) {
 		const errBody = (await optRes.json().catch(() => null)) as {
 			error?: string;
-			requiresExistingPasskey?: boolean;
+			requiresHcaReauth?: boolean;
 		} | null;
-		if (errBody?.requiresExistingPasskey) {
-			const auth = await authenticateAdminPasskey();
-			if (!auth.ok) {
-				return { ok: false, error: auth.error };
-			}
-			optRes = await fetch('/api/admin/passkeys/register/options', {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ assertion: auth.assertion })
-			});
+		if (errBody?.requiresHcaReauth) {
+			return {
+				ok: false,
+				requiresHcaReauth: true,
+				error: errBody.error ?? 're-verify with Hack Club Auth first.'
+			};
 		}
 	}
 	if (!optRes.ok) {

@@ -16,7 +16,7 @@
 	} from '#lib/accessibility.ts';
 	import { formatDate } from '#lib/ships.ts';
 	import { formatRolls, REGION_LABELS, SHOP_REGIONS } from '#lib/shop.ts';
-	import { registerAdminPasskey } from '#lib/webauthn.ts';
+	import { authenticateAdminPasskey, registerAdminPasskey } from '#lib/webauthn.ts';
 	import Alert from '#ui/Alert.svelte';
 	import Avatar from '#ui/Avatar.svelte';
 	import Badge from '#ui/Badge.svelte';
@@ -102,12 +102,32 @@
 	let passkeyBusy = $state(false);
 	let passkeyMsg = $state<{ ok: boolean; text: string } | null>(null);
 
+	const reauthBanner = $derived.by(() => {
+		if (data.passkeyReauthStatus === 'ok') {
+			return { ok: true, text: 'hack club auth verified — you can register a new passkey now.' };
+		}
+		if (data.passkeyReauthStatus === 'mismatch') {
+			return { ok: false, text: 'that hack club auth login belonged to a different account.' };
+		}
+		if (data.passkeyReauthStatus === 'cancelled') {
+			return { ok: false, text: 'hack club auth verification was cancelled.' };
+		}
+		if (data.passkeyReauthStatus === 'expired' || data.passkeyReauthStatus === 'failed') {
+			return { ok: false, text: 'hack club auth verification failed. please try again.' };
+		}
+		return null;
+	});
+
 	async function handleAddPasskey(e: SubmitEvent) {
 		e.preventDefault();
 		passkeyBusy = true;
 		passkeyMsg = null;
 		const res = await registerAdminPasskey(passkeyName.trim() || 'admin passkey');
 		passkeyBusy = false;
+		if (res.requiresHcaReauth) {
+			window.location.href = '/auth/passkey-reauth';
+			return;
+		}
 		if (!res.ok) {
 			passkeyMsg = { ok: false, text: res.error ?? 'failed to register passkey.' };
 			return;
@@ -118,12 +138,26 @@
 	}
 
 	async function handleDeletePasskey(id: string) {
+		if (data.passkeys.length <= 1) {
+			passkeyMsg = { ok: false, text: 'cannot delete your last passkey.' };
+			return;
+		}
 		passkeyBusy = true;
 		passkeyMsg = null;
 		try {
-			const res = await fetch(`/api/admin/passkeys/${encodeURIComponent(id)}`, { method: 'DELETE' });
+			const auth = await authenticateAdminPasskey();
+			if (!auth.ok) {
+				passkeyMsg = { ok: false, text: auth.error ?? 'passkey confirmation cancelled.' };
+				return;
+			}
+			const res = await fetch(`/api/admin/passkeys/${encodeURIComponent(id)}`, {
+				method: 'DELETE',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ assertion: auth.assertion })
+			});
+			const body = (await res.json().catch(() => null)) as { error?: string } | null;
 			if (!res.ok) {
-				passkeyMsg = { ok: false, text: 'could not remove that passkey.' };
+				passkeyMsg = { ok: false, text: body?.error ?? 'could not remove that passkey.' };
 			} else {
 				passkeyMsg = { ok: true, text: 'passkey removed.' };
 				await invalidateAll();
@@ -415,7 +449,16 @@
 
 								<fieldset class="address-grid">
 									<legend>default shipping address</legend>
-									<p class="hint">prefilled when you order physical items in the shop.</p>
+									{#if p.shippingManagedByHca}
+										<Alert variant="neutral">
+											your shipping details are synced from Hack Club Auth. to change them, update your address on{' '}
+											<a href="https://auth.hackclub.com" target="_blank" rel="noreferrer">auth.hackclub.com</a> and click sync below.
+										</Alert>
+									{:else}
+										<p class="hint">
+											prefilled when you order physical items in the shop, and required before shipping a project.
+										</p>
+									{/if}
 									<Input
 										class="wide"
 										name="addressLine1"
@@ -423,6 +466,7 @@
 										autocomplete="address-line1"
 										value={p.address.line1}
 										maxlength={200}
+										disabled={p.shippingManagedByHca}
 									/>
 									<Input
 										class="wide"
@@ -431,6 +475,7 @@
 										autocomplete="address-line2"
 										value={p.address.line2}
 										maxlength={200}
+										disabled={p.shippingManagedByHca}
 									/>
 									<Input
 										name="city"
@@ -438,6 +483,7 @@
 										autocomplete="address-level2"
 										value={p.address.city}
 										maxlength={100}
+										disabled={p.shippingManagedByHca}
 									/>
 									<Input
 										name="stateProvince"
@@ -445,6 +491,7 @@
 										autocomplete="address-level1"
 										value={p.address.stateProvince}
 										maxlength={100}
+										disabled={p.shippingManagedByHca}
 									/>
 									<Input
 										name="zipCode"
@@ -452,6 +499,7 @@
 										autocomplete="postal-code"
 										value={p.address.zipCode}
 										maxlength={20}
+										disabled={p.shippingManagedByHca}
 									/>
 									<Input
 										name="country"
@@ -459,6 +507,7 @@
 										autocomplete="country-name"
 										value={p.address.country}
 										maxlength={100}
+										disabled={p.shippingManagedByHca}
 									/>
 								</fieldset>
 
@@ -699,20 +748,41 @@
 
 								{#if passkeyMsg}
 									<Alert variant={passkeyMsg.ok ? 'success' : 'danger'}>{passkeyMsg.text}</Alert>
+								{:else if reauthBanner}
+									<Alert variant={reauthBanner.ok ? 'success' : 'danger'}>{reauthBanner.text}</Alert>
 								{/if}
 
-								<form class="passkey-form" onsubmit={handleAddPasskey}>
-									<div class="passkey-input-wrap">
-										<Input
-											label="passkey label"
-											placeholder="macbook touch id, yubikey..."
-											bind:value={passkeyName}
-										/>
+								{#if !data.hasPasskeyReauthProof}
+									<div class="passkey-form">
+										<p class="hint">
+											to add a new passkey, re-verify your identity with Hack Club Auth (your current login session will stay intact).
+										</p>
+										<Button
+											type="button"
+											variant="primary"
+											size="sm"
+											wobble="interact"
+											onclick={() => {
+												window.location.href = '/auth/passkey-reauth';
+											}}
+										>
+											verify with hack club auth
+										</Button>
 									</div>
-									<Button type="submit" variant="primary" size="sm" disabled={passkeyBusy} wobble="interact">
-										{passkeyBusy ? 'waiting...' : 'register passkey'}
-									</Button>
-								</form>
+								{:else}
+									<form class="passkey-form" onsubmit={handleAddPasskey}>
+										<div class="passkey-input-wrap">
+											<Input
+												label="passkey label"
+												placeholder="macbook touch id, yubikey..."
+												bind:value={passkeyName}
+											/>
+										</div>
+										<Button type="submit" variant="primary" size="sm" disabled={passkeyBusy} wobble="interact">
+											{passkeyBusy ? 'waiting...' : 'register passkey'}
+										</Button>
+									</form>
+								{/if}
 
 								{#if data.passkeys.length === 0}
 									<p class="foot-note">no passkeys registered yet.</p>
@@ -733,7 +803,7 @@
 													type="button"
 													variant="danger"
 													size="sm"
-													disabled={passkeyBusy}
+													disabled={passkeyBusy || data.passkeys.length <= 1}
 													onclick={() => handleDeletePasskey(pk.id)}
 												>
 													remove
@@ -741,6 +811,9 @@
 											</li>
 										{/each}
 									</ul>
+									{#if data.passkeys.length <= 1}
+										<p class="foot-note">your last passkey cannot be removed.</p>
+									{/if}
 								{/if}
 							</div>
 						</Card>

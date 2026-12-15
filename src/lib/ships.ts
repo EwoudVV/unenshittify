@@ -66,6 +66,25 @@ export const DEMO_TYPES = {
 
 export type DemoType = keyof typeof DEMO_TYPES;
 
+/** Infers the most likely software demo type from a demo or repository URL, defaulting to 'web'. */
+export function inferDemoType(demoUrl: string | null | undefined, repoUrl?: string | null): DemoType {
+	const raw = (demoUrl || repoUrl || '').trim().toLowerCase();
+	if (!raw) return 'web';
+	if (/chromewebstore\.google\.com|chrome\.google\.com\/webstore|addons\.mozilla\.org/.test(raw)) {
+		return 'extension';
+	}
+	if (/npmjs\.com|pypi\.org|crates\.io|rubygems\.org|pkg\.go\.dev/.test(raw)) {
+		return 'cli';
+	}
+	if (/play\.google\.com|apps\.apple\.com|testflight\.apple\.com|\.apk(\?|$)/.test(raw)) {
+		return 'mobile';
+	}
+	if (/github\.com\/[^/]+\/[^/]+\/releases/.test(raw)) {
+		return 'desktop';
+	}
+	return 'web';
+}
+
 /** most screenshots one ship can have */
 export const MAX_SCREENSHOTS = 6;
 

@@ -3,7 +3,7 @@ import type { ShopRegion } from '@prisma/client';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { staffAccess } from '#lib/server/access.ts';
 import { getHackatimeConfig } from '#lib/server/auth/config.ts';
-import { listUserPasskeys } from '#lib/server/passkeys.ts';
+import { hasPasskeyRegProof, listUserPasskeys } from '#lib/server/passkeys.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
 import { SHOP_REGIONS } from '#lib/shop.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -42,7 +42,7 @@ async function fetchHackatimeUsername(hackatimeId: string): Promise<string | nul
 	}
 }
 
-export const load: PageServerLoad = async ({ locals, params }) => {
+export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const user = locals.user;
 	if (!user) redirect(303, '/account');
 
@@ -63,6 +63,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			select: {
 				githubUsername: true,
 				preferredHoursSource: true,
+				birthday: true,
 				shopRegion: true,
 				addressLine1: true,
 				addressLine2: true,
@@ -100,6 +101,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			hackatimeUsername,
 			verificationStatus: user.verificationStatus,
 			yswsEligible: user.yswsEligible,
+			shippingManagedByHca: Boolean(dbUser?.birthday),
 			shopRegion: dbUser?.shopRegion ?? ('row' as const),
 			rolls: balance ? Number(balance.balance) : 0,
 			projectCount,
@@ -121,6 +123,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 				? 'hackatime'
 				: 'kairos') as 'kairos' | 'hackatime',
 		isAdmin: access.admin,
+		hasPasskeyReauthProof: access.admin ? hasPasskeyRegProof(user.id) : false,
+		passkeyReauthStatus: url.searchParams.get('passkey_reauth'),
 		passkeys: passkeys.map((pk) => ({
 			id: pk.id,
 			name: pk.name,
@@ -140,6 +144,19 @@ export const actions: Actions = {
 			return fail(400, { error: 'pick a valid shop region.' });
 		}
 
+		const prisma = getPrisma();
+		const existing = await prisma.user.findUnique({
+			where: { id: locals.user.id },
+			select: { birthday: true }
+		});
+		if (existing?.birthday) {
+			await prisma.user.update({
+				where: { id: locals.user.id },
+				data: { shopRegion: regionRaw as ShopRegion }
+			});
+			return { saved: true };
+		}
+
 		const str = (key: string, max: number) => String(form.get(key) ?? '').trim().slice(0, max);
 
 		const addressLine1 = str('addressLine1', 200) || null;
@@ -149,7 +166,7 @@ export const actions: Actions = {
 		const zipCode = str('zipCode', 20) || null;
 		const country = str('country', 100) || null;
 
-		await getPrisma().user.update({
+		await prisma.user.update({
 			where: { id: locals.user.id },
 			data: {
 				shopRegion: regionRaw as ShopRegion,

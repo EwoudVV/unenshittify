@@ -55,7 +55,16 @@ const regProofs = (() => {
 })();
 
 export function grantPasskeyRegProof(userId: number) {
-	regProofs.set(userId, Date.now() + 2 * 60 * 1000);
+	regProofs.set(userId, Date.now() + 5 * 60 * 1000);
+}
+
+export function hasPasskeyRegProof(userId: number): boolean {
+	const exp = regProofs.get(userId);
+	if (typeof exp !== 'number' || exp <= Date.now()) {
+		regProofs.delete(userId);
+		return false;
+	}
+	return true;
 }
 
 export function consumePasskeyRegProof(userId: number): boolean {

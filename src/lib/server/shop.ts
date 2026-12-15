@@ -784,13 +784,17 @@ export async function placeOrder(
 		// their shop page is older than the last edit
 		const picked = pickOptions(optionsOnSale(item), input.variant ?? null, input.addons ?? []);
 		if (!picked) throw new ShopProblem('option_gone');
-		if (!quantityOk(input.quantity, item.maxItemQty, item.minItemQty))
+		const effectiveMaxQty = kind === 'physical' && item.maxItemQty === null ? 1 : item.maxItemQty;
+		if (!quantityOk(input.quantity, effectiveMaxQty, item.minItemQty))
 			throw new ShopProblem('bad_quantity');
 
 		const address = kind === 'physical' ? input.address : null;
 		if (kind === 'physical' && !address) throw new ShopProblem('no_address');
-		// deduct coins based on the user's selected shop region regardless of shipping address
-		const region = user.shopRegion ?? regionForCountry(user.country);
+		// physical orders are priced by the destination shipping country, not an arbitrary shopRegion
+		const region =
+			kind === 'physical' && address
+				? regionForCountry(address.country)
+				: (user.shopRegion ?? regionForCountry(user.country));
 		const price = priceFor(item.prices, region);
 		if (price === null) throw new ShopProblem('not_sold_here');
 

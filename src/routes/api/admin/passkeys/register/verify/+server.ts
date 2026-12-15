@@ -2,7 +2,6 @@ import { json } from '@sveltejs/kit';
 import { requireStaff } from '#lib/server/access.ts';
 import {
 	consumePasskeyRegProof,
-	listUserPasskeys,
 	verifyAndSavePasskey,
 	type RegistrationPayload
 } from '#lib/server/passkeys.ts';
@@ -10,10 +9,13 @@ import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ locals, request, url }) => {
 	const { user } = await requireStaff(locals, 'admin');
-	const existing = await listUserPasskeys(user.id);
-	if (existing.length > 0 && !consumePasskeyRegProof(user.id)) {
+	if (!consumePasskeyRegProof(user.id)) {
 		return json(
-			{ ok: false, error: 'verify an existing passkey first.', requiresExistingPasskey: true },
+			{
+				ok: false,
+				error: 're-verify with Hack Club Auth first.',
+				requiresHcaReauth: true
+			},
 			{ status: 403 }
 		);
 	}

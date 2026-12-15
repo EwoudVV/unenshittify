@@ -342,7 +342,7 @@ export class TicketService {
 		if (!ticket) {
 			return { ok: false, reason: 'not_found' };
 		}
-		if (startsWithStaffSkipPrefix(input.text)) {
+		if (isTeamOnlyNote(input.text) || startsWithStaffSkipPrefix(input.text)) {
 			return { ok: false, reason: 'internal_note' };
 		}
 

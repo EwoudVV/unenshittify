@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { computeBomColumnTotal, getNumericBomColumns } from '#lib/bom.ts';
 	import Choices from '#lib/components/Choices.svelte';
 	import EmojiText from '#lib/components/EmojiText.svelte';
 	import { waitedText } from '#lib/review.ts';
@@ -163,61 +164,13 @@
 	let bomCalcMode = $state(false);
 	let bomSelectedCol = $state<number | null>(null);
 
-	function parseBomNumber(raw: string): number | null {
-		const trimmed = raw.trim();
-		if (!trimmed || trimmed === '-' || /^n\/a$/i.test(trimmed)) return null;
-		const match = trimmed.match(/^([$€£])?\s*(-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)$/);
-		if (!match) return null;
-		const num = Number(match[2].replaceAll(',', ''));
-		return Number.isFinite(num) ? num : null;
-	}
+	const bomNumericCols = $derived(getNumericBomColumns(order.hwGrant?.bomRows ?? []));
 
-	const bomNumericCols = $derived.by(() => {
-		const rows = order.hwGrant?.bomRows ?? [];
-		if (rows.length < 2) return [] as boolean[];
-		const headers = rows[0];
-		const body = rows.slice(1);
-		return headers.map((_, ci) => {
-			let count = 0;
-			for (const r of body) {
-				const cell = (r[ci] ?? '').trim();
-				if (!cell || cell === '-' || /^n\/a$/i.test(cell)) continue;
-				if (parseBomNumber(cell) === null) return false;
-				count++;
-			}
-			return count > 0;
-		});
-	});
-
-	const bomSelectedTotal = $derived.by(() => {
-		const rows = order.hwGrant?.bomRows ?? [];
-		if (bomSelectedCol === null || !bomNumericCols[bomSelectedCol] || rows.length < 2) {
-			return null;
-		}
-		const colIndex = bomSelectedCol;
-		const colName = rows[0][colIndex] || `column ${colIndex + 1}`;
-		let sum = 0;
-		let count = 0;
-		let hasCurrency = false;
-		let hasDecimal = false;
-		for (const r of rows.slice(1)) {
-			const raw = (r[colIndex] ?? '').trim();
-			const val = parseBomNumber(raw);
-			if (val === null) continue;
-			if (/^[$€£]/.test(raw)) hasCurrency = true;
-			if (raw.includes('.')) hasDecimal = true;
-			sum += val;
-			count++;
-		}
-		const isMoneyHeader = /price|cost|total|amount|usd|\$/i.test(colName);
-		const formatted =
-			hasCurrency || isMoneyHeader
-				? `$${sum.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-				: hasDecimal
-					? sum.toLocaleString('en-US', { maximumFractionDigits: 4 })
-					: sum.toLocaleString('en-US');
-		return { colName, sum, formatted, count };
-	});
+	const bomSelectedTotal = $derived(
+		bomSelectedCol === null
+			? null
+			: computeBomColumnTotal(order.hwGrant?.bomRows ?? [], bomSelectedCol, bomNumericCols)
+	);
 
 	function toggleBomCalc() {
 		bomCalcMode = !bomCalcMode;

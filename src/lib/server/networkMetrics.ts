@@ -126,8 +126,21 @@ function fnv1a(input: string): string {
 }
 
 function normalizePath(rawPath: string): string {
-	if (!rawPath || rawPath === '/') return '/';
-	return rawPath.replace(/\/\d+(?=\/|$)/g, '/:id');
+	const clean = (rawPath || '/').split(/[?#]/)[0] || '/';
+	if (clean === '/') return '/';
+	return clean.replace(/\/\d+(?=\/|$)/g, '/:id');
+}
+
+const RETENTION_DAYS = 30;
+let lastPruneAt = 0;
+
+function maybePruneOldTelemetry(now: number): void {
+	if (!hasDatabase() || now - lastPruneAt < HOUR_MS) return;
+	lastPruneAt = now;
+	const cutoff = new Date(now - RETENTION_DAYS * DAY_MS);
+	const prisma = getPrisma();
+	void prisma.networkEvent.deleteMany({ where: { createdAt: { lt: cutoff } } }).catch(() => {});
+	void prisma.crashReport.deleteMany({ where: { createdAt: { lt: cutoff } } }).catch(() => {});
 }
 
 function shouldSkipPath(path: string): boolean {
@@ -228,6 +241,7 @@ export function recordNetworkRequest(input: {
 	}
 
 	if (hasDatabase()) {
+		maybePruneOldTelemetry(sample.ts);
 		void getPrisma()
 			.networkEvent.create({
 				data: {
@@ -258,12 +272,17 @@ export async function recordCrashReport(input: {
 	userAgent?: string | null;
 }): Promise<void> {
 	const ts = Date.now();
+	maybePruneOldTelemetry(ts);
+	const cleanPath = (input.path || '/').split(/[?#]/)[0].slice(0, 300) || '/';
+	const cleanPrev = input.previousPath
+		? input.previousPath.split(/[?#]/)[0].slice(0, 300) || null
+		: null;
 	const clean = {
 		status: Math.max(400, Math.min(599, Math.round(input.status || 500))),
 		message: input.message.slice(0, 500),
-		path: input.path.slice(0, 300),
-		previousPath: input.previousPath ? input.previousPath.slice(0, 300) : null,
-		action: input.action ? input.action.slice(0, 200) : null,
+		path: cleanPath,
+		previousPath: cleanPrev,
+		action: null as string | null,
 		stack: input.stack ? input.stack.slice(0, 2000) : null,
 		userId: input.userId ?? null,
 		userAgent: input.userAgent ? input.userAgent.slice(0, 300) : null

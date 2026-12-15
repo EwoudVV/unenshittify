@@ -1,5 +1,7 @@
 import { GITHUB_TOKEN } from '$app/env/private';
 import { createHash } from 'node:crypto';
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 import { checkRepo, parseGithubRepo } from './github.ts';
 
 export type PreflightStatus = 'pass' | 'warn' | 'fail';
@@ -153,22 +155,78 @@ async function fetchRepoInspection(repoUrl: string): Promise<RepoInspection> {
 	};
 }
 
-async function checkUrlAccessible(rawUrl: string): Promise<boolean> {
+function isPrivateOrReservedIp(ip: string): boolean {
+	const normalized = ip.trim().toLowerCase().replace(/^\[|\]$/g, '');
+	const v4Mapped = normalized.startsWith('::ffff:') ? normalized.slice(7) : null;
+	if (v4Mapped && isIP(v4Mapped) === 4) return isPrivateOrReservedIp(v4Mapped);
+
+	const kind = isIP(normalized);
+	if (kind === 4) {
+		const parts = normalized.split('.').map(Number);
+		if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+			return true;
+		}
+		const [a, b] = parts;
+		if (a === 0 || a === 10 || a === 127) return true;
+		if (a === 169 && b === 254) return true;
+		if (a === 172 && b >= 16 && b <= 31) return true;
+		if (a === 192 && b === 168) return true;
+		if (a === 100 && b >= 64 && b <= 127) return true;
+		if (a >= 224) return true;
+		return false;
+	}
+	if (kind === 6) {
+		if (normalized === '::' || normalized === '::1') return true;
+		if (/^(fc|fd)[0-9a-f]{2}:/i.test(normalized)) return true;
+		if (/^fe[89ab][0-9a-f]:/i.test(normalized)) return true;
+		return false;
+	}
+	return true;
+}
+
+async function isSafePublicHttpsUrl(rawUrl: string): Promise<URL | null> {
 	try {
 		const parsed = new URL(rawUrl.trim());
-		if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+		if (parsed.protocol !== 'https:') return null;
+		const host = parsed.hostname.trim().toLowerCase();
+		if (
+			!host ||
+			host === 'localhost' ||
+			host.endsWith('.localhost') ||
+			host.endsWith('.local') ||
+			host.endsWith('.internal')
+		) {
+			return null;
+		}
+		const stripped = host.replace(/^\[|\]$/g, '');
+		if (isIP(stripped) !== 0) {
+			return isPrivateOrReservedIp(stripped) ? null : parsed;
+		}
+		const records = await lookup(host, { all: true, verbatim: true }).catch(() => []);
+		if (records.length === 0) return null;
+		if (records.some((r) => isPrivateOrReservedIp(r.address))) return null;
+		return parsed;
+	} catch {
+		return null;
+	}
+}
+
+async function checkUrlAccessible(rawUrl: string): Promise<boolean> {
+	const parsed = await isSafePublicHttpsUrl(rawUrl);
+	if (!parsed) return false;
+	try {
 		const headRes = await fetch(parsed.toString(), {
 			method: 'HEAD',
-			redirect: 'follow',
+			redirect: 'manual',
 			signal: AbortSignal.timeout(4000)
 		}).catch(() => null);
-		if (headRes && headRes.status >= 200 && headRes.status < 400) return true;
+		if (headRes && headRes.status >= 200 && headRes.status < 300) return true;
 		const getRes = await fetch(parsed.toString(), {
 			method: 'GET',
-			redirect: 'follow',
+			redirect: 'manual',
 			signal: AbortSignal.timeout(4500)
 		}).catch(() => null);
-		return Boolean(getRes && getRes.status >= 200 && getRes.status < 400);
+		return Boolean(getRes && getRes.status >= 200 && getRes.status < 300);
 	} catch {
 		return false;
 	}

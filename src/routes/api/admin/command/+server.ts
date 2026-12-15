@@ -1,8 +1,10 @@
 import { json } from '@sveltejs/kit';
 import { dev } from '$app/env';
 import { requireStaff } from '#lib/server/access.ts';
+import { logEvent } from '#lib/server/audit.ts';
 import { SESSION_COOKIE } from '#lib/server/auth/session.ts';
 import type { AssertionPayload } from '#lib/server/passkeys.ts';
+import { getPrisma } from '#lib/server/prisma.ts';
 import {
 	executeBigAdminAction,
 	executeQuickAdminOp,
@@ -45,11 +47,44 @@ export const POST: RequestHandler = async ({ locals, request, url, cookies }) =>
 			durationMinutes?: number | null;
 			reason?: string | null;
 			text?: string | null;
+			targetUserId?: number;
 		};
 	} | null;
 
 	if (!body?.action) {
 		return json({ ok: false, error: 'missing action.' }, { status: 400 });
+	}
+
+	if (body.action === 'ban_user' || body.action === 'unban_user') {
+		const targetUserId = Number(body.payload?.targetUserId);
+		if (!Number.isSafeInteger(targetUserId) || targetUserId <= 0) {
+			return json({ ok: false, error: 'invalid targetUserId.' }, { status: 400 });
+		}
+		if (targetUserId === user.id) {
+			return json({ ok: false, error: 'cannot ban yourself.' }, { status: 400 });
+		}
+		const prisma = getPrisma();
+		const isBan = body.action === 'ban_user';
+		const updated = await prisma.user.updateMany({
+			where: { id: targetUserId },
+			data: { bannedAt: isBan ? new Date() : null }
+		});
+		if (updated.count === 0) {
+			return json({ ok: false, error: 'user not found.' }, { status: 404 });
+		}
+		if (isBan) {
+			await prisma.session.deleteMany({ where: { userId: targetUserId } });
+		}
+		await logEvent({
+			actorType: 'staff',
+			actorId: user.slackId || String(user.id),
+			domain: 'admin',
+			action: isBan ? 'admin.user_ban' : 'admin.user_unban',
+			targetType: 'user',
+			targetId: String(targetUserId),
+			details: body.payload?.reason ? { reason: body.payload.reason } : undefined
+		});
+		return json({ ok: true, banned: isBan });
 	}
 
 	if (body.action === 'view_as_maker') {

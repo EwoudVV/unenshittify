@@ -1,11 +1,13 @@
 import { GITHUB_TOKEN } from '$app/env/private';
 import { error, fail, redirect } from '@sveltejs/kit';
+import { fetchRepoBomRows } from '#lib/server/bom.ts';
 import { checkRepo } from '#lib/server/github.ts';
 import { currentTracker } from '#lib/server/hours.ts';
 import { runPreflightChecks } from '#lib/server/preflight.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
 import { getOwnedProject, missingForShip } from '#lib/server/projects.ts';
-import { AlreadyWaitingError, createShip } from '#lib/server/ships.ts';
+import { AlreadyWaitingError, createShip, parseShipForm } from '#lib/server/ships.ts';
+import { inferDemoType } from '#lib/ships.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 async function shippable(locals: App.Locals, rawId: string) {
@@ -15,21 +17,29 @@ async function shippable(locals: App.Locals, rawId: string) {
 	if (!Number.isSafeInteger(projectId) || projectId <= 0) error(404, 'Not found');
 	const project = await getOwnedProject(user.id, projectId);
 	if (!project) error(404, 'Not found');
-	if (
-		!user.yswsEligible ||
-		project.ships[0]?.status === 'pending' ||
-		missingForShip(project).length > 0
-	) {
+	if (project.ships[0]?.status === 'pending' || missingForShip(project).length > 0) {
 		redirect(303, `/projects/${project.id}`);
 	}
 	return { user, project };
 }
 
+async function userHasShippingDetails(userId: number): Promise<boolean> {
+	const dbUser = await getPrisma().user.findUnique({
+		where: { id: userId },
+		select: { addressLine1: true, city: true, country: true }
+	});
+	return Boolean(dbUser?.addressLine1?.trim() && dbUser?.city?.trim() && dbUser?.country?.trim());
+}
+
 export const load: PageServerLoad = async ({ locals, params }) => {
 	const { user, project } = await shippable(locals, params.id);
-	const journalsCount = await getPrisma().journalEntry.count({
-		where: { projectId: project.id, userId: user.id }
-	});
+	const [journalsCount, hasShippingDetails, bomRows] = await Promise.all([
+		getPrisma().journalEntry.count({
+			where: { projectId: project.id, userId: user.id }
+		}),
+		userHasShippingDetails(user.id),
+		project.kind === 'hardware' ? fetchRepoBomRows(project.repoUrl) : Promise.resolve([])
+	]);
 	return {
 		project: {
 			id: project.id,
@@ -46,19 +56,61 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			demoUrl: project.demoUrl ?? '',
 			coverImageUrl: project.coverImageUrl ?? ''
 		},
+		yswsEligible: user.yswsEligible,
+		hasShippingDetails,
+		bomRows,
+		inferredDemoType:
+			project.kind === 'software' ? inferDemoType(project.demoUrl, project.repoUrl) : null,
 		isUpdate: project.ships.length > 0
 	};
 };
 
 export const actions: Actions = {
-	default: async ({ locals, params, request }) => {
+	default: async ({ locals, params, request, url }) => {
 		const { user, project } = await shippable(locals, params.id);
-		const formData = await request.formData();
-		const rawStage = String(formData.get('stage') ?? '').trim();
-		if (project.kind === 'hardware' && rawStage !== 'design' && rawStage !== 'build') {
-			return fail(400, { problem: 'pick whether this is a design review or final build.' });
+		if (!user.yswsEligible) {
+			return fail(400, {
+				problem: 'verify your eligibility on Hack Club Auth (auth.hackclub.com) before shipping.'
+			});
 		}
-		const hardwareStage: 'design' | 'build' = rawStage === 'build' ? 'build' : 'design';
+		if (!(await userHasShippingDetails(user.id))) {
+			return fail(400, {
+				problem: 'add your shipping details in settings (/settings/shipping) before shipping.'
+			});
+		}
+		const formData = await request.formData();
+
+		// Automatically populate project-derived fields for parseShipForm
+		if (!formData.get('demoUrl') && (project.demoUrl || project.repoUrl)) {
+			formData.set('demoUrl', project.demoUrl || project.repoUrl || '');
+		}
+		if (project.kind === 'software') {
+			if (!formData.get('demoType')) {
+				formData.set('demoType', inferDemoType(project.demoUrl, project.repoUrl));
+			}
+			if (formData.getAll('hackatime').length === 0 && project.hackatimeProject) {
+				formData.set('hackatime', project.hackatimeProject);
+			}
+		} else {
+			if (!formData.get('journalLink')) {
+				formData.set('journalLink', `${url.origin}/projects/${project.id}/journals`);
+			}
+		}
+
+		const hoursSource = project.kind === 'software' ? currentTracker().source : null;
+		const parsed = parseShipForm(formData, {
+			kind: project.kind,
+			needsPersonal: false,
+			hoursSource
+		});
+		if (!parsed.ok) {
+			const firstErr = Object.values(parsed.errors)[0] ?? 'check the form fields below.';
+			return fail(400, {
+				problem: firstErr,
+				fieldErrors: parsed.errors,
+				values: parsed.values
+			});
+		}
 
 		// Verify public GitHub repo (no license requirement)
 		if (!project.repoUrl?.trim()) {
@@ -97,39 +149,13 @@ export const actions: Actions = {
 			return fail(400, { problem: 'fix the failing pre-flight checks before shipping.' });
 		}
 
-		const hoursSource = project.kind === 'software' ? currentTracker().source : null;
 		const screenshots = project.coverImageUrl ? [project.coverImageUrl] : [];
 
 		try {
 			await createShip({
 				userId: user.id,
 				project: { id: project.id, kind: project.kind, repoUrl: project.repoUrl },
-				input:
-					project.kind === 'software'
-						? {
-								demoUrl: project.demoUrl || project.repoUrl,
-								demoType: 'web',
-								hackatimeProjects: project.hackatimeProject ? [project.hackatimeProject] : [],
-								usedAi: false,
-								aiUsageDetails: null,
-								makerNotes: null,
-								stage: null,
-								journalLink: null,
-								bomTotal: null,
-								personal: null
-							}
-						: {
-								demoUrl: project.demoUrl || project.repoUrl,
-								demoType: null,
-								hackatimeProjects: [],
-								usedAi: false,
-								aiUsageDetails: null,
-								makerNotes: null,
-								stage: hardwareStage,
-								journalLink: null,
-								bomTotal: null,
-								personal: null
-							},
+				input: parsed.data,
 				screenshots,
 				hoursSource
 			});

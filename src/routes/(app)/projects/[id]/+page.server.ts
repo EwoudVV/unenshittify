@@ -552,12 +552,33 @@ export const actions: Actions = {
 			return fail(409, { queueError: 'this project is not currently in the review queue.' });
 		}
 
-		const deleted = await getPrisma().ship.deleteMany({
-			where: { id: pendingShip.id, projectId, status: 'pending' }
+		const prisma = getPrisma();
+		const existingClaim = await prisma.reviewClaim.findUnique({
+			where: { shipId: pendingShip.id },
+			select: { shipId: true }
+		});
+		if (existingClaim) {
+			return fail(409, {
+				queueError: 'a reviewer has already claimed this ship, so it cannot be withdrawn.'
+			});
+		}
+
+		const deleted = await prisma.ship.deleteMany({
+			where: { id: pendingShip.id, projectId, status: 'pending', claim: null }
 		});
 		if (deleted.count === 0) {
-			return fail(409, { queueError: 'that ship was already reviewed.' });
+			return fail(409, { queueError: 'that ship was already claimed or reviewed.' });
 		}
+
+		await logEvent({
+			actorType: 'user',
+			actorId: locals.user.slackId || String(locals.user.id),
+			domain: 'ship',
+			action: 'ship.withdraw',
+			targetType: 'ship',
+			targetId: String(pendingShip.id),
+			details: { projectId }
+		});
 
 		return { removedFromQueue: true };
 	}

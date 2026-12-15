@@ -2,15 +2,20 @@
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
+	import { computeBomColumnTotal, getNumericBomColumns } from '#lib/bom.ts';
 	import EmojiText from '#lib/components/EmojiText.svelte';
+	import { DEMO_TYPES } from '#lib/ships.ts';
 	import { formatDuration } from '#lib/time.ts';
 	import type { PreflightReport, PreflightStatus } from '#lib/server/preflight.ts';
 	import Alert from '#ui/Alert.svelte';
 	import Badge from '#ui/Badge.svelte';
 	import Button from '#ui/Button.svelte';
+	import Checkbox from '#ui/Checkbox.svelte';
 	import DitherEdge from '#ui/DitherEdge.svelte';
 	import Icon from '#ui/Icon.svelte';
+	import Input from '#ui/Input.svelte';
 	import Tabs, { type TabItem } from '#ui/Tabs.svelte';
+	import Textarea from '#ui/Textarea.svelte';
 	import '#ui/tokens.css';
 	import type { PageProps } from './$types';
 
@@ -26,6 +31,29 @@
 		{ value: 'build', label: 'final build' }
 	];
 
+	const bomRows = $derived(data.bomRows ?? []);
+	const bomNumericCols = $derived(getNumericBomColumns(bomRows));
+	let bomSelectedCol = $state<number | null>(null);
+	const bomSelectedTotal = $derived(
+		bomSelectedCol === null ? null : computeBomColumnTotal(bomRows, bomSelectedCol, bomNumericCols)
+	);
+	let bomTotalManual = $state('');
+	const bomTotalValue = $derived(
+		bomSelectedTotal ? String(bomSelectedTotal.rounded) : bomTotalManual
+	);
+
+	function selectBomCol(ci: number) {
+		if (!bomNumericCols[ci]) return;
+		bomSelectedCol = bomSelectedCol === ci ? null : ci;
+	}
+
+	let usedAi = $state(false);
+	let aiUsageDetails = $state('');
+
+	const fieldErrors = $derived(
+		(form as { fieldErrors?: Record<string, string> } | null)?.fieldErrors ?? {}
+	);
+
 	async function loadPreflight(refresh = false) {
 		preflightLoading = true;
 		preflightError = '';
@@ -34,7 +62,8 @@
 				`/api/projects/${data.project.id}/preflight${refresh ? '?refresh=1' : ''}`
 			);
 			if (!res.ok) {
-				preflightError = 'could not run pre-flight checks right now.';
+				const errBody = (await res.json().catch(() => null)) as { error?: string } | null;
+				preflightError = errBody?.error ?? 'could not run pre-flight checks right now.';
 				return;
 			}
 			preflight = (await res.json()) as PreflightReport;
@@ -292,11 +321,36 @@
 			};
 		}}
 	>
+		{#if !data.yswsEligible}
+			<Alert variant="danger">
+				you need to verify your eligibility on{' '}
+				<a href="https://auth.hackclub.com" target="_blank" rel="noreferrer">Hack Club Auth (auth.hackclub.com)</a>{' '}
+				before shipping, then log back in to refresh your status.
+			</Alert>
+		{/if}
+		{#if !data.hasShippingDetails}
+			<Alert variant="danger">
+				add your shipping details in <a href="/settings/shipping">shop &amp; shipping settings</a> before shipping.
+			</Alert>
+		{/if}
+		{#if form?.problem}
+			<Alert variant="danger">{form.problem}</Alert>
+		{/if}
 		{#if preflight && !canShip}
 			<Alert variant="danger">
 				fix the failing check(s) above on your project or GitHub repo, then click re-run checks.
 			</Alert>
 		{/if}
+
+		{#if data.project.kind === 'software' && data.inferredDemoType}
+			<div class="demo-type-note">
+				<span class="stage-label">detected demo type</span>
+				<span class="demo-type-pill">
+					{DEMO_TYPES[data.inferredDemoType].label}
+				</span>
+			</div>
+		{/if}
+
 		{#if data.project.kind === 'hardware'}
 			<input type="hidden" name="stage" value={hardwareStage} />
 			<div class="stage-picker">
@@ -313,14 +367,139 @@
 			{#if canShip && !hardwareStage}
 				<p class="stage-hint">pick design review or final build before shipping.</p>
 			{/if}
+
+			{#if hardwareStage === 'design'}
+				<div class="ship-subsection">
+					<div class="bom-head">
+						<div>
+							<span class="stage-label">BOM.csv price column</span>
+							<p class="sub-hint">
+								click the price/total column in your repo's <code>BOM.csv</code> to set your BOM total (USD).
+							</p>
+						</div>
+						{#if bomSelectedTotal}
+							<div class="hw-calc-pill">
+								<span>{bomSelectedTotal.colName} ({bomSelectedTotal.count}):</span>
+								<strong>{bomSelectedTotal.formatted}</strong>
+								<button
+									type="button"
+									class="hw-calc-clear"
+									aria-label="Clear selected column total"
+									onclick={() => (bomSelectedCol = null)}
+								>
+									<Icon name="close" size={12} />
+								</button>
+							</div>
+						{/if}
+					</div>
+
+					{#if bomRows.length > 0}
+						<div class="hw-bom-table-wrap">
+							<table class="hw-bom-table">
+								<thead>
+									<tr>
+										{#each bomRows[0] as cell, ci (ci)}
+											<th
+												class:is-calc-target={bomNumericCols[ci]}
+												class:is-calc-selected={bomSelectedCol === ci}
+											>
+												{#if bomNumericCols[ci]}
+													<button
+														type="button"
+														class="hw-th-btn"
+														onclick={() => selectBomCol(ci)}
+													>
+														<span>{cell}</span>
+														<span class="hw-th-sum-tag">Σ</span>
+													</button>
+												{:else}
+													{cell}
+												{/if}
+											</th>
+										{/each}
+									</tr>
+								</thead>
+								<tbody>
+									{#each bomRows.slice(1) as row, ri (ri)}
+										<tr>
+											{#each row as cell, ci (ci)}
+												<td
+													class:is-calc-target={bomNumericCols[ci]}
+													class:is-calc-selected={bomSelectedCol === ci}
+													onclick={() => selectBomCol(ci)}
+												>
+													{cell}
+												</td>
+											{/each}
+										</tr>
+									{/each}
+								</tbody>
+							</table>
+						</div>
+					{:else}
+						<p class="sub-hint">
+							could not load <code>BOM.csv</code> from your repo — enter your BOM total (with shipping &amp; tax) below.
+						</p>
+					{/if}
+
+					<div class="bom-input-row">
+						{#if bomSelectedTotal}
+							<input type="hidden" name="bomTotal" value={bomTotalValue} />
+							<Input
+								label="bom total (usd)"
+								value={bomTotalValue}
+								readonly
+								error={fieldErrors.bomTotal}
+								hint="calculated from the selected BOM.csv column"
+							/>
+						{:else}
+							<Input
+								name="bomTotal"
+								label="bom total (usd)"
+								placeholder="e.g. 64.50"
+								bind:value={bomTotalManual}
+								error={fieldErrors.bomTotal}
+								hint={bomRows.length > 0 ? 'or click a numeric column above' : 'include shipping and tax'}
+							/>
+						{/if}
+					</div>
+				</div>
+			{/if}
 		{/if}
+
+		<div class="ship-subsection">
+			<input type="hidden" name="usedAi" value={usedAi ? 'on' : ''} />
+			<Checkbox
+				bind:checked={usedAi}
+				label="i used AI to help build this"
+				description="check this if you used any AI coding, CAD, or writing tools on this project."
+				wobble="interact"
+			/>
+			{#if usedAi}
+				<div class="ai-details-wrap">
+					<Textarea
+						name="aiUsageDetails"
+						label="what did you use AI for?"
+						placeholder="e.g. used Claude to scaffold the API routes and debug CSS layout..."
+						bind:value={aiUsageDetails}
+						error={fieldErrors.aiUsageDetails}
+						rows={3}
+						maxlength={1000}
+						showCount
+						required
+						wobble="interact"
+					/>
+				</div>
+			{/if}
+		</div>
+
 		<div class="actions">
 			<Button
 				type="submit"
 				variant="primary"
 				wobble="interact"
 				loading={sending}
-				disabled={preflightLoading || !canShip || (data.project.kind === 'hardware' && !hardwareStage)}
+				disabled={!data.yswsEligible || !data.hasShippingDetails || preflightLoading || !canShip || (data.project.kind === 'hardware' && !hardwareStage)}
 			>
 				<Icon name="ship" size={15} />
 				<span>{sending ? 'shipping...' : 'ship it'}</span>
@@ -772,5 +951,154 @@
 		margin: 0;
 		font-size: 0.85rem;
 		color: var(--ui-muted);
+	}
+
+	.demo-type-note {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.demo-type-pill {
+		display: inline-flex;
+		align-items: center;
+		padding: 3px 10px;
+		border-radius: var(--ui-radius-pill);
+		border: 1.5px solid var(--ui-border);
+		background: var(--ui-surface-muted);
+		font-size: 0.85rem;
+		font-weight: 600;
+		color: var(--ui-ink);
+	}
+
+	.ship-subsection {
+		display: grid;
+		gap: 10px;
+		padding: 14px 16px;
+		border: 1.5px dashed color-mix(in srgb, var(--ui-ink) 32%, transparent);
+		border-radius: var(--ui-radius-sm);
+		background: var(--ui-surface);
+		color: var(--ui-ink);
+	}
+
+	.sub-hint {
+		margin: 2px 0 0;
+		font-size: 0.84rem;
+		color: var(--ui-muted);
+	}
+
+	.bom-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 10px;
+	}
+
+	.hw-calc-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 4px 10px;
+		border-radius: var(--ui-radius-pill);
+		border: 1.5px solid var(--ui-accent-border);
+		background: color-mix(in srgb, var(--ui-accent) 18%, var(--ui-surface));
+		font-size: 0.84rem;
+		color: var(--ui-ink);
+	}
+
+	.hw-calc-clear {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		background: none;
+		border: none;
+		padding: 2px;
+		cursor: pointer;
+		color: var(--ui-muted);
+	}
+
+	.hw-bom-table-wrap {
+		overflow-x: auto;
+		max-height: 360px;
+		border: 1.5px solid color-mix(in srgb, var(--ui-ink) 32%, transparent);
+		border-radius: var(--ui-radius-sm);
+		background: var(--ui-bg);
+		color: var(--ui-ink);
+	}
+
+	.hw-bom-table {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: 0.82rem;
+		color: var(--ui-ink);
+	}
+
+	.hw-bom-table th,
+	.hw-bom-table td {
+		padding: 7px 10px;
+		border-bottom: 1px dashed color-mix(in srgb, var(--ui-ink) 24%, transparent);
+		text-align: left;
+		white-space: nowrap;
+		color: var(--ui-ink);
+	}
+
+	.hw-bom-table th {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		background: color-mix(in srgb, var(--ui-bg) 92%, var(--ui-ink) 8%);
+		border-bottom: 1.5px solid color-mix(in srgb, var(--ui-ink) 32%, transparent);
+		font-weight: 700;
+	}
+
+	.hw-bom-table th.is-calc-target,
+	.hw-bom-table td.is-calc-target {
+		cursor: pointer;
+		background: color-mix(in srgb, var(--ui-accent) 10%, transparent);
+	}
+
+	.hw-bom-table th.is-calc-target:hover,
+	.hw-bom-table td.is-calc-target:hover {
+		background: color-mix(in srgb, var(--ui-accent) 18%, transparent);
+	}
+
+	.hw-bom-table th.is-calc-selected,
+	.hw-bom-table td.is-calc-selected {
+		background: color-mix(in srgb, var(--ui-accent) 26%, transparent);
+	}
+
+	.hw-th-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		background: none;
+		border: none;
+		padding: 0;
+		font: inherit;
+		color: inherit;
+		cursor: pointer;
+	}
+
+	.hw-th-sum-tag {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 18px;
+		height: 18px;
+		border-radius: 999px;
+		background: var(--ui-accent);
+		color: var(--ui-accent-ink);
+		font-size: 0.72rem;
+		font-weight: 700;
+	}
+
+	.bom-input-row {
+		max-width: 280px;
+	}
+
+	.ai-details-wrap {
+		margin-top: 4px;
 	}
 </style>

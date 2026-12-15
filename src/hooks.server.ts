@@ -137,8 +137,6 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const isBypassPath =
 		path === '/maintenance' ||
 		path.startsWith('/maintenance/') ||
-		path.startsWith('/admin') ||
-		path.startsWith('/api/admin') ||
 		path.startsWith('/auth') ||
 		path === '/api/health' ||
 		path.startsWith('/fonts') ||

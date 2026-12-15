@@ -1434,7 +1434,7 @@
 
 	<hr class="perf" />
 
-	<section class="part journal-part" bind:this={journalSectionEl}>
+	<section id="timeline" class="part journal-part" bind:this={journalSectionEl}>
 		<div class="journal-header">
 			<h2>activity</h2>
 			<Button
