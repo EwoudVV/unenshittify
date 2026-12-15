@@ -165,6 +165,8 @@
 
 	.ui-acc-title {
 		font-family: var(--ui-font-heading, inherit);
+		font-size: 1.12rem;
+		line-height: 1.35;
 		font-weight: var(--ui-heading-weight, 600);
 	}
 
