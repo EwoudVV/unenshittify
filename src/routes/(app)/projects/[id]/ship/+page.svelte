@@ -979,6 +979,10 @@
 		color: var(--ui-muted);
 	}
 
+	.sub-hint code {
+		font-family: inherit;
+	}
+
 	.bom-head {
 		display: flex;
 		flex-wrap: wrap;
