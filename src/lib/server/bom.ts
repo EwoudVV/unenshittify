@@ -6,8 +6,12 @@ const bomRowsCache = ((
 	globalThis as { __hwBomRowsCache?: Map<string, { rows: string[][]; expiresAt: number }> }
 ).__hwBomRowsCache ??= new Map());
 
-/** Parses up to 40 non-empty rows of a CSV string into a 2D array of trimmed cells. */
-export function parseCsvRows(csv: string, maxRows = 40): string[][] {
+/** a BOM bigger than this isnt a real BOM, so the rest is ignored */
+export const BOM_MAX_ROWS = 1000;
+const BOM_MAX_BYTES = 512 * 1024;
+
+/** Parses up to maxRows non-empty rows of a CSV string into a 2D array of trimmed cells. */
+export function parseCsvRows(csv: string, maxRows = BOM_MAX_ROWS): string[][] {
 	const rows: string[][] = [];
 	let row: string[] = [];
 	let cell = '';
@@ -71,7 +75,9 @@ export async function fetchRepoBomRows(
 				{ headers, signal: AbortSignal.timeout(4000) }
 			);
 			if (commitsRes.ok) {
-				const commits = (await commitsRes.json().catch(() => null)) as Array<{ sha?: string }> | null;
+				const commits = (await commitsRes.json().catch(() => null)) as Array<{
+					sha?: string;
+				}> | null;
 				if (commits?.[0]?.sha) ref = commits[0].sha;
 			}
 		}
@@ -94,10 +100,32 @@ export async function fetchRepoBomRows(
 			{ signal: AbortSignal.timeout(4000) }
 		);
 		if (!rawRes.ok) return cached?.rows ?? [];
-		const rows = parseCsvRows(await rawRes.text());
+		const rows = parseCsvRows(await readCapped(rawRes, BOM_MAX_BYTES));
 		bomRowsCache.set(cacheKey, { rows, expiresAt: Date.now() + BOM_CACHE_TTL_MS });
 		return rows;
 	} catch {
 		return cached?.rows ?? [];
 	}
+}
+
+/** the body as text, stopping after maxBytes so a huge file cant fill the server's memory */
+async function readCapped(res: Response, maxBytes: number): Promise<string> {
+	if (!res.body) return '';
+	const reader = res.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let size = 0;
+	while (size < maxBytes) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		chunks.push(value);
+		size += value.byteLength;
+	}
+	await reader.cancel().catch(() => {});
+	const all = new Uint8Array(size);
+	let at = 0;
+	for (const chunk of chunks) {
+		all.set(chunk, at);
+		at += chunk.byteLength;
+	}
+	return new TextDecoder().decode(all.subarray(0, maxBytes));
 }

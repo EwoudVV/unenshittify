@@ -3,6 +3,7 @@ import type { ShopRegion } from '@prisma/client';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { staffAccess } from '#lib/server/access.ts';
 import { getHackatimeConfig } from '#lib/server/auth/config.ts';
+import { HCA_SENDS_ADDRESS } from '#lib/server/auth/hca.ts';
 import { hasPasskeyRegProof, listUserPasskeys } from '#lib/server/passkeys.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
 import { SHOP_REGIONS } from '#lib/shop.ts';
@@ -101,7 +102,9 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			hackatimeUsername,
 			verificationStatus: user.verificationStatus,
 			yswsEligible: user.yswsEligible,
-			shippingManagedByHca: Boolean(dbUser?.birthday),
+			// a birthday can also come from the ship page, so it only means hca has the address
+			// once the app asks hca for it
+			shippingManagedByHca: HCA_SENDS_ADDRESS && Boolean(dbUser?.birthday),
 			shopRegion: dbUser?.shopRegion ?? ('row' as const),
 			rolls: balance ? Number(balance.balance) : 0,
 			projectCount,
@@ -149,7 +152,7 @@ export const actions: Actions = {
 			where: { id: locals.user.id },
 			select: { birthday: true }
 		});
-		if (existing?.birthday) {
+		if (HCA_SENDS_ADDRESS && existing?.birthday) {
 			await prisma.user.update({
 				where: { id: locals.user.id },
 				data: { shopRegion: regionRaw as ShopRegion }

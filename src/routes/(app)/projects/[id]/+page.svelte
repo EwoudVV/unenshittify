@@ -812,7 +812,7 @@
 				{/if}
 			</div>
 			<div class="title-actions">
-				{#if data.demoUrl || project.kind === 'software'}
+				{#if data.demoUrl || project.kind === 'software' || project.kind === 'hardware'}
 					<div bind:this={demoBtnWrapEl} class:is-highlighted={highlightedTarget === 'demo'}>
 						<Popover bind:open={demoOverlayOpen} placement="bottom" align="end" torn>
 							{#snippet trigger({ open, controls })}
@@ -846,7 +846,7 @@
 										}}
 									>
 										<Icon name="external-link" size={16} />
-										<span>add demo</span>
+										<span>{project.kind === 'hardware' ? 'add photos / video' : 'add demo'}</span>
 									</button>
 								{/if}
 							{/snippet}

@@ -7,13 +7,15 @@ import { currentTracker } from '#lib/server/hours.ts';
 import { runPreflightChecks } from '#lib/server/preflight.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
 import { getOwnedProject, missingForShip } from '#lib/server/projects.ts';
-import {
-	AlreadyWaitingError,
-	createShip,
-	parseShipForm
-} from '#lib/server/ships.ts';
+import { AlreadyWaitingError, createShip, parseShipForm } from '#lib/server/ships.ts';
 import { inferDemoType } from '#lib/ships.ts';
 import type { Actions, PageServerLoad } from './$types';
+
+// a ship attempt fetches github, the demo and the cover, so one try per project every 15s
+const SHIP_COOLDOWN_MS = 15_000;
+const shipAttemptAt = ((
+	globalThis as { __ueShipAttemptAt?: Map<number, number> }
+).__ueShipAttemptAt ??= new Map());
 
 async function shippable(locals: App.Locals, rawId: string) {
 	const user = locals.user;
@@ -28,21 +30,33 @@ async function shippable(locals: App.Locals, rawId: string) {
 	return { user, project };
 }
 
-async function userHasShippingDetails(userId: number): Promise<boolean> {
+/** the address from settings, and whether we still need their birthday (hca doesnt send it yet) */
+async function personalDetails(userId: number) {
 	const dbUser = await getPrisma().user.findUnique({
 		where: { id: userId },
-		select: { addressLine1: true, city: true, country: true }
+		select: {
+			birthday: true,
+			addressLine1: true,
+			addressLine2: true,
+			city: true,
+			stateProvince: true,
+			zipCode: true,
+			country: true
+		}
 	});
-	return Boolean(dbUser?.addressLine1?.trim() && dbUser?.city?.trim() && dbUser?.country?.trim());
+	const hasAddress = Boolean(
+		dbUser?.addressLine1?.trim() && dbUser?.city?.trim() && dbUser?.country?.trim()
+	);
+	return { dbUser, hasAddress, needsBirthday: !dbUser?.birthday };
 }
 
 export const load: PageServerLoad = async ({ locals, params }) => {
 	const { user, project } = await shippable(locals, params.id);
-	const [journalsCount, hasShippingDetails, bomRows] = await Promise.all([
+	const [journalsCount, personal, bomRows] = await Promise.all([
 		getPrisma().journalEntry.count({
 			where: { projectId: project.id, userId: user.id }
 		}),
-		userHasShippingDetails(user.id),
+		personalDetails(user.id),
 		project.kind === 'hardware' ? fetchRepoBomRows(project.repoUrl) : Promise.resolve([])
 	]);
 	return {
@@ -62,7 +76,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			coverImageUrl: project.coverImageUrl ?? ''
 		},
 		yswsEligible: user.yswsEligible,
-		hasShippingDetails,
+		hasShippingDetails: personal.hasAddress,
+		needsBirthday: personal.needsBirthday,
 		bomRows,
 		inferredDemoType:
 			project.kind === 'software' ? inferDemoType(project.demoUrl, project.repoUrl) : null,
@@ -78,17 +93,29 @@ export const actions: Actions = {
 				problem: 'verify your eligibility on Hack Club Auth (auth.hackclub.com) before shipping.'
 			});
 		}
-		if (!(await userHasShippingDetails(user.id))) {
+		const personal = await personalDetails(user.id);
+		if (!personal.hasAddress || !personal.dbUser) {
 			return fail(400, {
-				problem: 'add your shipping details in settings (/settings/shipping) before shipping.'
+				problem: 'add your shipping address in settings (/settings/shipping) before shipping.'
 			});
 		}
 		const formData = await request.formData();
 
-		// Automatically populate project-derived fields for parseShipForm
-		if (!formData.get('demoUrl') && (project.demoUrl || project.repoUrl)) {
-			formData.set('demoUrl', project.demoUrl || project.repoUrl || '');
+		// the birthday is asked on this page until hca sends it. the address always comes from
+		// settings, never from the form, so parseShipForm gets the saved one
+		if (personal.needsBirthday) {
+			const a = personal.dbUser;
+			formData.set('addressLine1', a.addressLine1 ?? '');
+			formData.set('addressLine2', a.addressLine2 ?? '');
+			formData.set('city', a.city ?? '');
+			formData.set('stateProvince', a.stateProvince ?? '');
+			formData.set('zipCode', a.zipCode ?? '');
+			formData.set('country', a.country ?? '');
 		}
+
+		// the demo is always the one on the project (the one the checks looked at), never the repo:
+		// a hardware final build needs real photos or a video of it working
+		formData.set('demoUrl', project.demoUrl ?? '');
 		if (project.kind === 'software') {
 			if (!formData.get('demoType')) {
 				formData.set('demoType', inferDemoType(project.demoUrl, project.repoUrl));
@@ -103,7 +130,8 @@ export const actions: Actions = {
 			if (formData.get('stage') === 'design') {
 				const rawCol = formData.get('bomCol');
 				const colIdx = typeof rawCol === 'string' && rawCol.trim() !== '' ? Number(rawCol) : NaN;
-				const bomRows = await fetchRepoBomRows(project.repoUrl, { bypassCache: true });
+				// the same (cached) rows the page showed, so the picked column is the same column
+				const bomRows = await fetchRepoBomRows(project.repoUrl);
 				const numericCols = getNumericBomColumns(bomRows);
 				const computed =
 					Number.isInteger(colIdx) && colIdx >= 0 && numericCols[colIdx]
@@ -122,7 +150,7 @@ export const actions: Actions = {
 		const hoursSource = project.kind === 'software' ? currentTracker().source : null;
 		const parsed = parseShipForm(formData, {
 			kind: project.kind,
-			needsPersonal: false,
+			needsPersonal: personal.needsBirthday,
 			hoursSource
 		});
 		if (!parsed.ok) {
@@ -133,6 +161,16 @@ export const actions: Actions = {
 				values: parsed.values
 			});
 		}
+
+		const now = Date.now();
+		const waitMs = SHIP_COOLDOWN_MS - (now - (shipAttemptAt.get(project.id) ?? 0));
+		if (waitMs > 0) {
+			return fail(429, {
+				problem: `wait ${Math.ceil(waitMs / 1000)} seconds and try shipping again.`
+			});
+		}
+		shipAttemptAt.set(project.id, now);
+		for (const [id, at] of shipAttemptAt) if (now - at > SHIP_COOLDOWN_MS) shipAttemptAt.delete(id);
 
 		// Verify public GitHub repo (no license requirement)
 		if (!project.repoUrl?.trim()) {
@@ -163,8 +201,7 @@ export const actions: Actions = {
 				coverImageUrl: project.coverImageUrl,
 				whatGotWorse: project.whatGotWorse
 			},
-			journals,
-			{ bypassCache: true }
+			journals
 		);
 
 		if (!report.summary.canShip) {

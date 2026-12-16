@@ -10,6 +10,10 @@
 		loading?: boolean;
 		fullWidth?: boolean;
 		wobble?: WobbleMode;
+		/** set it and the button is a link (an <a>) that looks the same */
+		href?: string;
+		target?: string;
+		rel?: string;
 		children: Snippet;
 	}
 
@@ -22,6 +26,9 @@
 		disabled = false,
 		type = 'button',
 		class: className = '',
+		href,
+		target,
+		rel,
 		children,
 		...rest
 	}: Props = $props();
@@ -29,22 +36,7 @@
 	const wob = createWobbleState(() => wobble);
 </script>
 
-<button
-	{type}
-	disabled={disabled || loading}
-	aria-disabled={disabled || loading || undefined}
-	aria-busy={loading || undefined}
-	class="ui-btn ui-btn-{variant} ui-btn-{size} {fullWidth ? 'ui-btn-full' : ''} {wob.active &&
-	variant !== 'ghost'
-		? 'has-wobble'
-		: ''} {className}"
-	onpointerdown={wob.onpointerdown}
-	onkeydown={(e) => {
-		if (e.key === ' ' || e.key === 'Enter') wob.onkeydown(true);
-	}}
-	onkeyup={wob.onkeyup}
-	{...rest}
->
+{#snippet content()}
 	{#if wob.active && variant !== 'ghost'}
 		<Wobble radius={10} jitter={wobble === 'interact' ? 1.7 : 1.4} />
 	{/if}
@@ -52,9 +44,51 @@
 		<span class="ui-btn-spinner" aria-hidden="true"></span>
 	{/if}
 	<span class="ui-btn-label">{@render children()}</span>
-</button>
+{/snippet}
+
+{#if href}
+	<a
+		{href}
+		{target}
+		rel={rel ?? (target === '_blank' ? 'noopener' : undefined)}
+		class="ui-btn ui-btn-{variant} ui-btn-{size} {fullWidth ? 'ui-btn-full' : ''} {wob.active &&
+		variant !== 'ghost'
+			? 'has-wobble'
+			: ''} {className}"
+		onpointerdown={wob.onpointerdown}
+		onkeydown={(e) => {
+			if (e.key === 'Enter') wob.onkeydown(true);
+		}}
+		onkeyup={wob.onkeyup}
+	>
+		{@render content()}
+	</a>
+{:else}
+	<button
+		{type}
+		disabled={disabled || loading}
+		aria-disabled={disabled || loading || undefined}
+		aria-busy={loading || undefined}
+		class="ui-btn ui-btn-{variant} ui-btn-{size} {fullWidth ? 'ui-btn-full' : ''} {wob.active &&
+		variant !== 'ghost'
+			? 'has-wobble'
+			: ''} {className}"
+		onpointerdown={wob.onpointerdown}
+		onkeydown={(e) => {
+			if (e.key === ' ' || e.key === 'Enter') wob.onkeydown(true);
+		}}
+		onkeyup={wob.onkeyup}
+		{...rest}
+	>
+		{@render content()}
+	</button>
+{/if}
 
 <style>
+	a.ui-btn {
+		text-decoration: none;
+	}
+
 	.ui-btn {
 		position: relative;
 		isolation: isolate;

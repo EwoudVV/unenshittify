@@ -8,6 +8,9 @@ import { z } from 'zod';
 /** what the app asks for. birthday and address only come once hq makes the app official */
 export const HCA_SCOPES = 'openid profile email name slack_id verification_status';
 
+/** hca only fills in the address (and then keeps it in sync) once the app asks for it */
+export const HCA_SENDS_ADDRESS = HCA_SCOPES.split(' ').includes('address');
+
 export interface HcaConfig {
 	/** https://auth.hackclub.com, without a trailing slash */
 	baseUrl: string;

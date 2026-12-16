@@ -11,6 +11,7 @@
 	import Badge from '#ui/Badge.svelte';
 	import Button from '#ui/Button.svelte';
 	import Checkbox from '#ui/Checkbox.svelte';
+	import DateInput from '#ui/DateInput.svelte';
 	import DitherEdge from '#ui/DitherEdge.svelte';
 	import Icon from '#ui/Icon.svelte';
 	import Select from '#ui/Select.svelte';
@@ -38,6 +39,8 @@
 		bomSelectedCol === null ? null : computeBomColumnTotal(bomRows, bomSelectedCol, bomNumericCols)
 	);
 	let demoType = $state<DemoType>(data.inferredDemoType ?? 'web');
+	let birthday = $state('');
+	const today = new Date().toISOString().slice(0, 10);
 	const DEMO_TYPE_OPTIONS = Object.entries(DEMO_TYPES).map(([value, info]) => ({
 		value,
 		label: info.label
@@ -327,9 +330,7 @@
 		{/if}
 		{#if !data.hasShippingDetails}
 			<Alert variant="danger">
-				update your shipping details on{' '}
-				<a href="https://auth.hackclub.com" target="_blank" rel="noreferrer">Hack Club Auth</a>{' '}
-				and sync them in <a href="/settings/shipping">settings</a> before shipping.
+				add your shipping address in <a href="/settings/shipping">settings</a> before shipping.
 			</Alert>
 		{/if}
 		{#if form?.problem}
@@ -339,6 +340,21 @@
 			<Alert variant="danger">
 				fix the failing check(s) above on your project or GitHub repo, then click re-run checks.
 			</Alert>
+		{/if}
+
+		{#if data.needsBirthday}
+			<div class="ship-subsection">
+				<input type="hidden" name="birthday" value={birthday} />
+				<DateInput
+					label="your birthday"
+					hint="hq needs this once, to count your project in the unified ysws database. only the team members who send prizes can see it."
+					bind:value={birthday}
+					max={today}
+					required
+					error={fieldErrors.birthday}
+					wobble="interact"
+				/>
+			</div>
 		{/if}
 
 		{#if data.project.kind === 'software'}
@@ -370,6 +386,12 @@
 			</div>
 			{#if canShip && !hardwareStage}
 				<p class="stage-hint">pick design review or final build before shipping.</p>
+			{/if}
+			{#if hardwareStage === 'build' && !data.project.demoUrl}
+				<Alert variant="danger">
+					a final build needs a link to photos or a video of it working. add it as the demo on
+					<a href="/projects/{data.project.id}">your project</a> first.
+				</Alert>
 			{/if}
 
 			{#if hardwareStage === 'design'}
@@ -486,7 +508,7 @@
 				variant="primary"
 				wobble="interact"
 				loading={sending}
-				disabled={!data.yswsEligible || !data.hasShippingDetails || preflightLoading || !canShip || (data.project.kind === 'hardware' && (!hardwareStage || (hardwareStage === 'design' && bomSelectedCol === null)))}
+				disabled={!data.yswsEligible || !data.hasShippingDetails || preflightLoading || !canShip || (data.project.kind === 'hardware' && (!hardwareStage || (hardwareStage === 'design' && bomSelectedCol === null) || (hardwareStage === 'build' && !data.project.demoUrl)))}
 			>
 				<Icon name="ship" size={15} />
 				<span>{sending ? 'shipping...' : 'ship it'}</span>

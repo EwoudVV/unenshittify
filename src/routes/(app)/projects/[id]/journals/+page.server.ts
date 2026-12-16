@@ -1,4 +1,5 @@
 import { error } from '@sveltejs/kit';
+import { staffAccess } from '#lib/server/access.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
 import type { PageServerLoad } from './$types';
 
@@ -18,11 +19,17 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			kind: true,
 			description: true,
 			repoUrl: true,
-			isHidden: true,
 			user: { select: { firstName: true, lastName: true } }
 		}
 	});
 	if (!project) {
+		error(404, 'Not found');
+	}
+
+	// journals show a teen's full name and work, so only they and the team can see them.
+	// anyone else, logged out included, gets the same 404 as a project that doesnt exist
+	const isOwner = !!locals.user && locals.user.id === project.userId;
+	if (!isOwner && !(await staffAccess(locals.user)).quickCheck) {
 		error(404, 'Not found');
 	}
 
@@ -42,7 +49,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const totalHours = journals.reduce((sum, j) => sum + Number(j.timeLogged), 0);
 
 	return {
-		isOwner: locals.user?.id === project.userId,
+		isOwner,
 		project: {
 			id: project.id,
 			name: project.name,
@@ -57,7 +64,12 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			title: j.title,
 			content: j.content,
 			timeLogged: Number(j.timeLogged),
-			lapseUrls: j.lapseUrl ? j.lapseUrl.split(',').map((s) => s.trim()).filter(Boolean) : [],
+			lapseUrls: j.lapseUrl
+				? j.lapseUrl
+						.split(',')
+						.map((s) => s.trim())
+						.filter(Boolean)
+				: [],
 			loggedAt: j.loggedAt.toISOString()
 		}))
 	};

@@ -27,7 +27,7 @@ import {
 } from '../shop.ts';
 import { logEvent } from './audit.ts';
 import { getPrisma } from './prisma.ts';
-import { nextRandomId } from './randomId.ts';
+import { nextRandomId, parsePgIntId } from './randomId.ts';
 
 /**
  * the shop (docs/submissions.md, the shop section). makers spend rolls on items, the
@@ -113,11 +113,9 @@ export function parseAddress(form: FormData): {
 	};
 }
 
-/** a whole number from a form field, or null */
+/** a whole number from a form field that fits a postgres int (new ids are 10 digits), or null */
 function wholeNumber(value: FormDataEntryValue | null): number | null {
-	const raw = String(value ?? '').trim();
-	if (!/^\d{1,9}$/.test(raw)) return null;
-	return Number(raw);
+	return parsePgIntId(String(value ?? '').trim());
 }
 
 export interface OrderForm {

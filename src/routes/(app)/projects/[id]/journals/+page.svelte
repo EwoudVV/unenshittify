@@ -18,13 +18,20 @@
 </svelte:head>
 
 <div class="journals-page">
-	<Card torn tornEdges={['top', 'right', 'bottom', 'left']} paper padding="lg" seed={data.project.id}>
+	<Card
+		torn
+		tornEdges={['top', 'right', 'bottom', 'left']}
+		paper
+		padding="lg"
+		seed={data.project.id}
+	>
 		<div class="header-row">
 			<div class="header-meta">
 				<div class="badge-row">
 					<Badge variant="outline" size="sm">{data.project.kind}</Badge>
 					<Badge variant="neutral" size="sm">
-						{data.journals.length} {data.journals.length === 1 ? 'entry' : 'entries'}
+						{data.journals.length}
+						{data.journals.length === 1 ? 'entry' : 'entries'}
 					</Badge>
 					<Badge variant="accent" size="sm">{formatAmount(data.totalHours)}h logged</Badge>
 				</div>
@@ -39,8 +46,13 @@
 
 			<div class="header-actions">
 				{#if data.isOwner}
-					<Button href="/projects/{data.project.id}#timeline" variant="outline" size="sm" wobble="interact">
-						<Icon name="edit" size={14} />
+					<Button
+						href="/projects/{data.project.id}#timeline"
+						variant="outline"
+						size="sm"
+						wobble="interact"
+					>
+						<Icon name="pencil" size={14} />
 						<span>edit in project</span>
 					</Button>
 				{/if}
