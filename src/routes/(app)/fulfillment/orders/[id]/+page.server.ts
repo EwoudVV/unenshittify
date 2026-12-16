@@ -166,14 +166,19 @@ export const actions: Actions = {
 		}
 		const rawApproved = String(formData.get('approvedAmountUsd') ?? '').trim();
 		const approvedAmountUsd = rawApproved ? Number(rawApproved) : null;
+		if (rawApproved !== '' && (approvedAmountUsd === null || !Number.isFinite(approvedAmountUsd) || approvedAmountUsd <= 0)) {
+			return fail(400, {
+				form: 'fulfill',
+				values: { trackingUrl: parsed.trackingUrl ?? '', note: parsed.note ?? '' },
+				problem: 'approved amount must be a positive dollar value.'
+			});
+		}
 		let change: OrderChange;
 		try {
 			change = await fulfillOrder(staff, orderId, {
 				trackingUrl: parsed.trackingUrl,
 				note: parsed.note,
-				...(approvedAmountUsd !== null && Number.isFinite(approvedAmountUsd) && approvedAmountUsd > 0
-					? { approvedAmountUsd }
-					: {})
+				...(approvedAmountUsd !== null ? { approvedAmountUsd } : {})
 			});
 		} catch (err) {
 			if (err instanceof ShopProblem) {

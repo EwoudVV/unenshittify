@@ -24,9 +24,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 				rollBalance: { select: { balance: true } }
 			}
 		}),
-		prisma.project.count({ where: { userId: user.id } }),
+		prisma.project.count({ where: { userId: user.id, deletedAt: null } }),
 		prisma.ship.findMany({
-			where: { project: { userId: user.id } },
+			where: { project: { userId: user.id, deletedAt: null } },
 			select: { status: true, approvedHours: true }
 		}),
 		prisma.shopOrder.findMany({

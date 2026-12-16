@@ -23,6 +23,7 @@ import {
 	deleteProject,
 	getOwnedProject,
 	missingForShip,
+	ProjectLockedError,
 	projectSchema,
 	rollsForShips
 } from '#lib/server/projects.ts';
@@ -434,12 +435,12 @@ export const actions: Actions = {
 
 		const updateData: Record<string, unknown> = { [key]: parsed.data };
 		if (key === 'hackatimeProject') {
-			const rawSeconds = form.get('seconds');
-			const secs = rawSeconds !== null ? Number(rawSeconds) : NaN;
 			if (!parsed.data) {
 				updateData.trackedSeconds = 0;
-			} else if (Number.isFinite(secs) && secs >= 0) {
-				updateData.trackedSeconds = Math.round(secs);
+			} else if (locals.user?.slackId) {
+				const ht = await fetchHackatimeProjects(locals.user.slackId).catch(() => null);
+				const match = ht?.ok ? ht.projects.find((p) => p.name === parsed.data) : null;
+				updateData.trackedSeconds = match ? Math.max(0, Math.round(match.seconds)) : 0;
 			}
 		}
 
@@ -535,7 +536,14 @@ export const actions: Actions = {
 		if (project.ships.length > 0) {
 			return fail(409, { deleteError: 'it already shipped, so it cant be deleted.' });
 		}
-		await deleteProject(userId, project.id);
+		try {
+			await deleteProject(userId, project.id);
+		} catch (err) {
+			if (err instanceof ProjectLockedError) {
+				return fail(409, { deleteError: 'it already shipped, so it cant be deleted.' });
+			}
+			throw err;
+		}
 		cookies.set('project_deleted', '1', { path: '/projects', maxAge: 15 });
 		redirect(303, '/projects');
 	},

@@ -317,6 +317,9 @@ export class ProjectLockedError extends Error {
  */
 export async function deleteProject(userId: number, projectId: number): Promise<void> {
 	await getPrisma().$transaction(async (tx) => {
+		const locked = await tx.$queryRaw<{ id: number }[]>`
+			SELECT id FROM projects WHERE id = ${projectId} AND user_id = ${userId} AND deleted_at IS NULL FOR UPDATE`;
+		if (locked.length === 0) return;
 		const ships = await tx.ship.count({ where: { projectId } });
 		if (ships > 0) throw new ProjectLockedError('this project has ships');
 		await tx.project.update({ where: { id: projectId }, data: { deletedAt: new Date() } });

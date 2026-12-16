@@ -123,7 +123,7 @@
 		...(data.quickCheck
 			? [
 					{
-						href: '/review',
+						href: '/support/tickets',
 						count: data.stats.openTickets,
 						label: 'open help tickets',
 						icon: 'message' as const

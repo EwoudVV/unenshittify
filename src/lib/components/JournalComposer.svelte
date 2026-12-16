@@ -760,8 +760,9 @@
 	method="POST"
 	{action}
 	class="journal-form"
-	use:enhance={() => {
+	use:enhance={({ formData }) => {
 		syncContentFromEditor();
+		formData.set('content', content);
 		saving = true;
 		return async ({ result, update }) => {
 			saving = false;

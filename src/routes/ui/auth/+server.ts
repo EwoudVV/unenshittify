@@ -16,7 +16,23 @@ function sanitizeNext(next: string | null | undefined): string {
 	return next;
 }
 
-export const POST: RequestHandler = async ({ request, cookies }) => {
+const UI_AUTH_WINDOW_MS = 60_000;
+const UI_AUTH_MAX_ATTEMPTS = 10;
+const uiAuthAttempts = new Map<string, number[]>();
+
+function isUiAuthRateLimited(ip: string): boolean {
+	const now = Date.now();
+	const recent = (uiAuthAttempts.get(ip) ?? []).filter((t) => now - t < UI_AUTH_WINDOW_MS);
+	if (recent.length >= UI_AUTH_MAX_ATTEMPTS) {
+		uiAuthAttempts.set(ip, recent);
+		return true;
+	}
+	recent.push(now);
+	uiAuthAttempts.set(ip, recent);
+	return false;
+}
+
+export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
 	const contentType = request.headers.get('content-type') ?? '';
 	const isJson = contentType.includes('application/json');
 
@@ -25,6 +41,20 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 			return json({ error: 'Not found' }, { status: 404 });
 		}
 		error(404, 'Not found');
+	}
+
+	const clientIp = (() => {
+		try {
+			return getClientAddress();
+		} catch {
+			return 'unknown';
+		}
+	})();
+	if (isUiAuthRateLimited(clientIp)) {
+		if (isJson) {
+			return json({ error: 'Too many attempts. Try again in a minute.' }, { status: 429 });
+		}
+		error(429, 'Too many attempts. Try again in a minute.');
 	}
 
 	let password = '';

@@ -237,7 +237,7 @@
 	<section class="part">
 		<h2>this ship</h2>
 		<dl>
-			{#if project.kind === 'software' || ship.shipType === 'build'}
+			{#if (project.kind === 'software' || ship.shipType === 'build') && ship.demoUrl}
 				<dt>demo</dt>
 				<dd>
 					<a href={ship.demoUrl} rel="noopener nofollow">

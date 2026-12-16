@@ -34,6 +34,7 @@
 	function buildSearchUrl(nextQ?: string): string {
 		const trimmed = (nextQ !== undefined ? nextQ : query).trim();
 		const params = new URLSearchParams();
+		if (data.scope && data.scope !== 'all') params.set('type', data.scope);
 		if (trimmed) params.set('q', trimmed);
 		const qs = params.toString();
 		return qs ? `/admin/search?${qs}` : '/admin/search';

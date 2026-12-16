@@ -34,7 +34,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			title: true,
 			content: true,
 			timeLogged: true,
-			lapseUrls: true,
+			lapseUrl: true,
 			loggedAt: true
 		}
 	});
@@ -57,7 +57,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			title: j.title,
 			content: j.content,
 			timeLogged: Number(j.timeLogged),
-			lapseUrls: j.lapseUrls,
+			lapseUrls: j.lapseUrl ? j.lapseUrl.split(',').map((s) => s.trim()).filter(Boolean) : [],
 			loggedAt: j.loggedAt.toISOString()
 		}))
 	};

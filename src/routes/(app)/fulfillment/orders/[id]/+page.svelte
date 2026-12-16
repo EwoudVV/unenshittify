@@ -85,22 +85,22 @@
 	let sendWhat = $state('');
 	let trackingUrlVal = $derived(valuesOf('fulfill').trackingUrl ?? '');
 	let noteToMakerVal = $derived(valuesOf('fulfill').note ?? '');
-	let approvedAmountDraft = $state<string | null>(null);
-	let approvedAmountVal = $derived(approvedAmountDraft ?? String(order.rolls));
+	let approvedAmountVal = $derived(String(order.rolls));
 
 	function askToSend(event: MouseEvent) {
 		if (!sendForm) return;
-		const link = trackingUrlVal.trim();
-		const note = noteToMakerVal.trim();
-		if (!link && !note) return;
 		event.preventDefault();
 		if (!sendForm.reportValidity()) return;
+		const link = trackingUrlVal.trim();
+		const note = noteToMakerVal.trim();
 		sendWhat =
 			link && note
 				? `${linkMeta.confirmLabel} and your note`
 				: link
 					? linkMeta.confirmLabel
-					: 'your note';
+					: note
+						? 'your note'
+						: 'this order';
 		confirmSend = true;
 	}
 

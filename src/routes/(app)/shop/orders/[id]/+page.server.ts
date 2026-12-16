@@ -33,7 +33,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			region: order.region,
 			what: orderLabel(order.shopItem.name, order.quantity, order.shopItem.kind, order.options),
 			quantity: order.quantity,
-			totalRolls: Math.round(order.totalRolls),
+			totalRolls: order.totalRolls,
 			requestedAt: order.requestedAt.toISOString(),
 			updatedAt: order.updatedAt.toISOString(),
 			snapshotVersion: order.shopSnapshot.version,

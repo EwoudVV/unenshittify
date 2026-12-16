@@ -1222,8 +1222,10 @@ export async function fulfillOrder(
 			}
 		});
 
+		let refunded: number | null = null;
 		if (order.orderKind === 'hw_grant' && approvedAmt !== null && approvedAmt < requestedRolls) {
 			const diff = new Prisma.Decimal((requestedRolls - approvedAmt).toFixed(2));
+			refunded = Number(diff);
 			await moveRolls(tx, {
 				userId: locked.user_id,
 				amount: diff,
@@ -1267,7 +1269,7 @@ export async function fulfillOrder(
 			kind: resolvedKind,
 			quantity: order.quantity,
 			options: chosenOptions(order.options),
-			refund: null,
+			refund: refunded,
 			reason: null,
 			trackingUrl: input.trackingUrl,
 			note: input.note

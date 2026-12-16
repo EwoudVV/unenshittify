@@ -143,7 +143,7 @@ async function lockShip(tx: Tx, shipId: number, staff: Staff): Promise<LockedShi
 		SELECT s.status::text AS status, s.quick_checked_at, s.created_at,
 			p.user_id AS owner_id, p.id AS project_id
 		FROM ships s JOIN projects p ON p.id = s.project_id
-		WHERE s.id = ${shipId}
+		WHERE s.id = ${shipId} AND p.deleted_at IS NULL
 		FOR UPDATE OF s`;
 	const ship = rows[0];
 	if (!ship || ship.status !== 'pending') throw new ReviewProblem('gone');

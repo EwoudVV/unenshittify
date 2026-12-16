@@ -789,8 +789,8 @@
 					</div>
 				</div>
 				<div class="jt-body">
-					<div class="skel-bar" style:width="180px; height: 16px;"></div>
-					<div class="skel-bar" style:width="120px; height: 11px; margin-top: 6px;"></div>
+					<div class="skel-bar" style:width="180px" style:height="16px"></div>
+					<div class="skel-bar" style:width="120px" style:height="11px" style:margin-top="6px"></div>
 					<div class="skel-torn-card">
 						<Card torn tornEdges={['top', 'right', 'bottom', 'left']} paper padding="md" seed={99}>
 							<div class="skel-stack">

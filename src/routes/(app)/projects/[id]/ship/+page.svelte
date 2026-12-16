@@ -262,10 +262,6 @@
 			</div>
 		{/if}
 
-		{#if form?.problem}
-			<Alert variant="danger">{form.problem}</Alert>
-		{/if}
-
 		{#if preflightError}
 			<Alert variant="danger">{preflightError}</Alert>
 		{:else if preflightLoading && !preflight}

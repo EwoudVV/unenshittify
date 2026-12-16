@@ -227,6 +227,10 @@ export async function createShip(opts: {
 }) {
 	const { userId, project, input, screenshots, hoursSource } = opts;
 	return getPrisma().$transaction(async (tx) => {
+		const locked = await tx.$queryRaw<{ id: number }[]>`
+			SELECT id FROM projects WHERE id = ${project.id} AND user_id = ${userId} AND deleted_at IS NULL FOR UPDATE`;
+		if (locked.length === 0) throw new Error('project not found');
+
 		const waiting = await tx.ship.count({ where: { projectId: project.id, status: 'pending' } });
 		if (waiting > 0) throw new AlreadyWaitingError('a ship on this project is still waiting');
 

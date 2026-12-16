@@ -269,9 +269,17 @@ export const actions: Actions = {
 			if (hours.state === 'ok') hackatimeHours = hours.total;
 		}
 
-		const parsed = parseReviewForm(await request.formData(), { hackatimeHours, hoursSource });
+		const formData = await request.formData();
+		const parsed = parseReviewForm(formData, { hackatimeHours, hoursSource });
 		if (!parsed.ok)
 			return fail(400, { form: 'review', values: parsed.values, errors: parsed.errors });
+		if (ship.project.kind === 'software' && parsed.data.decision === 'approve' && hackatimeHours === null) {
+			return fail(400, {
+				form: 'review',
+				values: parsed.values,
+				problem: 'cannot approve software hours while tracker hours are unavailable.'
+			});
+		}
 
 		let outcome: ReviewOutcome;
 		try {

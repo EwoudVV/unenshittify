@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { parsePgIntId } from '#lib/server/randomId.ts';
 
 export const LOG_CATEGORIES = [
 	'all',
@@ -103,7 +104,7 @@ function categoryWhere(category: LogCategoryFilter): Prisma.AuditEventWhereInput
 				OR: [
 					{ action: { startsWith: 'admin.passkey' } },
 					{ action: 'admin.lockdown' },
-					{ action: 'admin.revoke-sessions' },
+					{ action: 'admin.revoke_sessions' },
 					{ action: 'admin.maintenance' }
 				]
 			};
@@ -201,7 +202,7 @@ export function buildAuditWhere(
 	}
 
 	if (filters.q) {
-		const num = /^\d{1,9}$/.test(filters.q) ? Number(filters.q) : null;
+		const num = parsePgIntId(filters.q);
 		andClauses.push({
 			OR: [
 				{ action: { contains: filters.q, mode: 'insensitive' } },

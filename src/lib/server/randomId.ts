@@ -32,3 +32,12 @@ export async function nextRandomId(db: DbClient, table: string): Promise<number>
 	const seq = rows[0]?.seq ?? 1;
 	return permuteId30(seq);
 }
+
+export const PG_INT4_MAX = 2_147_483_647;
+
+/** Parses a positive PostgreSQL INT4 ID (1..2147483647) from a route/form string. */
+export function parsePgIntId(raw: unknown): number | null {
+	if (typeof raw !== 'string' || !/^\d{1,10}$/.test(raw)) return null;
+	const id = Number(raw);
+	return Number.isSafeInteger(id) && id > 0 && id <= PG_INT4_MAX ? id : null;
+}
