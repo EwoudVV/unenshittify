@@ -1,229 +1,306 @@
 <script lang="ts">
+	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
+	import { cubicOut } from 'svelte/easing';
+	import { fade } from 'svelte/transition';
+	import SiteFooter from '#lib/components/SiteFooter.svelte';
 	import Wobble from '#lib/components/Wobble.svelte';
+	import { animateElementHeight, motionMs, rollNavState } from '#ui/motion.svelte.ts';
+	import '#ui/tokens.css';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
 
-	const links = $derived([
-		{ href: '/projects', label: 'projects' },
-		...(data.staff.review ? [{ href: '/review', label: 'review' }] : []),
-		...(data.staff.admin ? [{ href: '/admin', label: 'admin' }] : []),
-		{ href: '/account', label: data.signedIn ? 'account' : 'log in' },
-		{ href: '/docs', label: 'docs' }
-	]);
+	let sheetBodyEl = $state<HTMLDivElement | undefined>(undefined);
+	let sheetBodyInnerEl = $state<HTMLDivElement | undefined>(undefined);
+	let isSheetRolling = $state(false);
 
-	function isHere(href: string): boolean {
-		return page.url.pathname === href || page.url.pathname.startsWith(`${href}/`);
+	let rollMainEl = $state<HTMLDivElement | undefined>(undefined);
+	let isRolling = $state(false);
+	let pendingFromHeight: number | null = null;
+	let cancelPendingHeight: (() => void) | undefined;
+
+	const isSettingsSubNav = (a?: string, b?: string) =>
+		Boolean(a?.startsWith('/settings') && b?.startsWith('/settings'));
+
+	beforeNavigate(({ from, to }) => {
+		if (!to || from?.url.pathname === to.url.pathname) return;
+		if (isSettingsSubNav(from?.url.pathname, to.url.pathname)) return;
+		const dur = motionMs(420);
+		if (dur <= 0) return;
+
+		if (to.url.pathname.startsWith('/docs') && sheetBodyEl) {
+			rollNavState.pendingSheetHeight = Math.round(sheetBodyEl.getBoundingClientRect().height);
+			return;
+		}
+
+		if (rollMainEl && !to.url.pathname.startsWith('/ui') && to.url.pathname !== '/') {
+			cancelPendingHeight?.();
+			cancelPendingHeight = undefined;
+			const startH = Math.round(rollMainEl.getBoundingClientRect().height);
+			pendingFromHeight = startH;
+			rollMainEl.style.transition = 'none';
+			rollMainEl.style.height = `${startH}px`;
+			isRolling = true;
+		}
+	});
+
+	afterNavigate(() => {
+		// Let trackRollPage consume pendingFromHeight on cross-route transitions;
+		// only clean up on the next frame if no new roll-page mounted (e.g. same-path query nav).
+		requestAnimationFrame(() => {
+			if (rollMainEl && !cancelPendingHeight && pendingFromHeight === null) {
+				rollMainEl.style.height = '';
+				rollMainEl.style.transition = '';
+				isRolling = false;
+			}
+		});
+	});
+
+	function trackCrossLayoutRoll(el: HTMLElement) {
+		const fromH = rollNavState.pendingSheetHeight;
+		rollNavState.pendingSheetHeight = null;
+		const dur = motionMs(420);
+		if (fromH === null || dur <= 0 || !sheetBodyInnerEl) return;
+		isSheetRolling = true;
+		return animateElementHeight(
+			el,
+			sheetBodyInnerEl,
+			fromH,
+			() => {
+				isSheetRolling = false;
+			},
+			dur
+		);
 	}
 
-	const rollsText = $derived(
-		data.rolls === null
-			? null
-			: new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(data.rolls)
+	function trackRollPage(el: HTMLElement) {
+		const fromH = pendingFromHeight;
+		pendingFromHeight = null;
+		const dur = motionMs(420);
+		if (fromH === null || dur <= 0 || !rollMainEl) {
+			isRolling = false;
+			return;
+		}
+		cancelPendingHeight = animateElementHeight(
+			rollMainEl,
+			el,
+			fromH,
+			() => {
+				isRolling = false;
+				cancelPendingHeight = undefined;
+			},
+			dur
+		);
+		return () => {
+			cancelPendingHeight?.();
+			cancelPendingHeight = undefined;
+		};
+	}
+
+	const showWorkspaceNav = $derived(data.signedIn);
+	const isProjectDetail = $derived(
+		!page.error &&
+			/^\/(?:projects\/(?:\d+(?:\/ship)?|new)|shop\/(?:\d+|orders\/\d+)|fulfillment\/(?:items\/(?:new|\d+)|orders\/\d+)|settings(?:\/[^/]+)?)\/?$/.test(
+				page.url.pathname
+			)
+	);
+	const isSplitSheet = $derived(!page.error && page.url.pathname.startsWith('/support/tickets'));
+	const pageTransitionKey = $derived(
+		page.url.pathname.startsWith('/settings') ? '/settings' : page.url.pathname
 	);
 </script>
 
-<!-- every logged in page is a sheet of the same roll as the docs -->
-<main class="sheet">
-	<Wobble tear={28} jitter={2} radius={6} />
+<div
+	class="app-stage ui-theme"
+	class:has-sidebar-gutter={showWorkspaceNav}
+	class:is-split-stage={isSplitSheet}
+>
+	<div class="roll-stage" class:is-split={isSplitSheet}>
+		{#if isSplitSheet}
+			<div class="split-roll-main">
+				{#key page.url.pathname}
+					<div
+						class="roll-page"
+						in:fade={{ duration: motionMs(200), delay: motionMs(40), easing: cubicOut }}
+						out:fade={{ duration: motionMs(90) }}
+					>
+						{@render children()}
+					</div>
+				{/key}
+			</div>
+		{:else}
+			<!-- same 980px hanging toilet paper roll width as /docs -->
+			<main class="sheet" class:no-top-pad={isProjectDetail}>
+				<Wobble tear={28} jitter={2} radius={6} seed={42} />
 
-	<header class="top">
-		<a class="home" href="/">
-			<svg class="arrow" viewBox="0 0 24 12" aria-hidden="true">
-				<path d="M1 6.5C8 5.5 14 7 21 6M16.5 2.5 21 6l-4.5 3.5" />
-			</svg>
-			unenshittify
-		</a>
-		<nav aria-label="the platform">
-			{#each links as link (link.href)}
-				<a href={link.href} aria-current={isHere(link.href) ? 'page' : undefined}>{link.label}</a>
-			{/each}
-		</nav>
-		{#if rollsText !== null}
-			<p class="rolls">{rollsText} {data.rolls === 1 ? 'roll' : 'rolls'}</p>
+				<div
+					bind:this={sheetBodyEl}
+					class="sheet-body"
+					class:is-rolling={isSheetRolling}
+					{@attach (el) => trackCrossLayoutRoll(el)}
+				>
+					<div bind:this={sheetBodyInnerEl} class="sheet-body-inner">
+						<div bind:this={rollMainEl} class="roll-main" class:is-rolling={isRolling}>
+							{#key pageTransitionKey}
+								<div
+									class="roll-page"
+									{@attach (el) => trackRollPage(el)}
+									in:fade={{ duration: motionMs(200), delay: motionMs(40), easing: cubicOut }}
+									out:fade={{ duration: motionMs(90) }}
+								>
+									{@render children()}
+								</div>
+							{/key}
+						</div>
+					</div>
+				</div>
+
+				<Wobble tear={28} jitter={2} radius={6} seed={42} strokeOnly />
+			</main>
 		{/if}
-		<img class="mascot" src="/mascot.svg" width="300" height="300" alt="" />
-	</header>
+	</div>
 
-	{@render children()}
-</main>
-
-<footer>
-	<p>mascot by httperry. fonts: pirkkala by otto ojala, pixellari by zacchary dempsey-plante.</p>
-	<p>no trackers, no popups, and no cookies unless you log in.</p>
-</footer>
+	<SiteFooter showMascot />
+</div>
 
 <style>
+	.app-stage {
+		position: relative;
+		width: 100%;
+		box-sizing: border-box;
+	}
+
+	.roll-stage {
+		position: relative;
+		width: min(980px, 100% - 24px);
+		margin: -16px auto 0;
+	}
+
+	.roll-stage.is-split {
+		width: min(1320px, 100% - 24px);
+	}
+
+	.split-roll-main {
+		min-width: 0;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	/* Keep the exact /docs roll width: min(980px, 100% - 24px) */
 	.sheet {
 		position: relative;
+		z-index: 2;
 		isolation: isolate;
-		--fill: var(--color-paper);
+		--fill: var(--ui-bg, var(--color-paper));
+		--wobble-stroke: var(--ui-border, var(--color-ink));
+		color: var(--ui-ink, var(--color-ink));
 		--line: 4px;
 		--pad: 20px;
-		width: min(640px, 100% - 32px);
-		margin: -16px auto 0;
-		padding: 16px 0 32px;
+		width: 100%;
+		padding: 34px 0 44px;
 	}
 
-	/* the top of the roll: home, the nav, your rolls, and the mascot on the right */
-	.top {
+	.sheet.no-top-pad {
+		padding-top: 0;
+	}
+
+	.app-stage.has-sidebar-gutter {
+		padding-left: 72px;
+		padding-right: 16px;
+	}
+
+	@media (min-width: 1460px) {
+		.app-stage.has-sidebar-gutter:not(.is-split-stage) {
+			padding-left: 0;
+			padding-right: 0;
+		}
+	}
+
+	@media (min-width: 1560px) {
+		.app-stage.has-sidebar-gutter.is-split-stage {
+			padding-left: 0;
+			padding-right: 0;
+		}
+	}
+
+	.sheet-body,
+	.sheet-body-inner {
+		min-width: 0;
+	}
+
+	.sheet-body {
 		position: relative;
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 8px 20px;
-		/* room for the mascot on the right */
-		padding: 32px 124px 0 var(--pad);
-		min-height: 112px;
+		z-index: 1;
+		overflow: hidden;
 	}
 
-	.home {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		font-family: var(--font-heading);
-		text-decoration: none;
+	.sheet-body.is-rolling {
+		overflow: hidden;
 	}
 
-	.home:hover {
-		background: none;
+	.roll-main {
+		min-width: 0;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 	}
 
-	.arrow {
-		width: 24px;
-		height: 12px;
-		scale: -1 1;
-		transition: translate 0.15s;
+	.roll-main.is-rolling {
+		overflow: hidden;
 	}
 
-	.home:hover .arrow {
-		translate: -4px 0;
+	.roll-page {
+		grid-area: 1 / 1;
+		align-self: start;
+		min-width: 0;
 	}
 
-	.arrow path {
-		fill: none;
-		stroke: var(--color-ink);
-		stroke-width: 2px;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-		vector-effect: non-scaling-stroke;
-	}
-
-	nav {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px 16px;
-	}
-
-	nav a {
-		font-family: var(--font-heading);
-		text-decoration: none;
-	}
-
-	nav a[aria-current='page'] {
-		text-decoration: underline 2px;
-		text-underline-offset: 3px;
-	}
-
-	.rolls {
-		font-family: var(--font-heading);
-		background: var(--color-blush);
-		padding: 0 6px;
-	}
-
-	.mascot {
-		position: absolute;
-		top: 24px;
-		right: 12px;
-		width: 96px;
-		height: auto;
-		rotate: 6deg;
-	}
-
-	/* what pages use inside the sheet */
-
+	/* Inner page sections (.part) used across (app) routes */
 	.sheet :global(.part) {
-		padding: 24px var(--pad) 40px;
+		padding: 24px var(--pad) 36px;
 	}
 
-	/* the torn bottom of the sheet needs room */
 	.sheet :global(.part:last-child) {
-		padding-bottom: 56px;
+		padding-bottom: 48px;
 	}
 
 	.sheet :global(h1) {
-		font-size: 3rem;
+		font-size: 2.75rem;
 		line-height: 1;
 	}
 
 	.sheet :global(.lede) {
-		margin-top: 16px;
+		margin-top: 14px;
 	}
 
-	/* the perforation between two squares, drawn like the pills on the mascot */
 	.sheet :global(hr.perf) {
 		height: 10px;
 		border: 0;
-		background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='10'><g fill='%23f1e6dc'><rect x='8' y='1' width='26' height='8' rx='4'/><rect x='48' y='0' width='24' height='9' rx='4.5'/><rect x='86' y='1.5' width='27' height='7.5' rx='3.75'/></g></svg>")
-			center / 120px 10px;
-		background-repeat: round no-repeat;
+		margin: 0 6px;
+		background-color: #f1e6dc;
+		-webkit-mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='10'><g fill='%23000'><rect x='8' y='1' width='26' height='8' rx='4'/><rect x='48' y='0' width='24' height='9' rx='4.5'/><rect x='86' y='1.5' width='27' height='7.5' rx='3.75'/></g></svg>")
+			center / 120px 10px round no-repeat;
+		mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='10'><g fill='%23000'><rect x='8' y='1' width='26' height='8' rx='4'/><rect x='48' y='0' width='24' height='9' rx='4.5'/><rect x='86' y='1.5' width='27' height='7.5' rx='3.75'/></g></svg>")
+			center / 120px 10px round no-repeat;
 	}
 
-	footer {
-		padding: 40px 16px 64px;
-		text-align: center;
-	}
-
-	footer p {
-		display: inline;
-		background: var(--color-blush);
-		box-decoration-break: clone;
-		-webkit-box-decoration-break: clone;
-		padding: 2px 6px;
-		line-height: 2;
-	}
-
-	footer p + p::before {
-		content: '\A';
-		white-space: pre;
+	:global([data-ui-mode='dark']) .sheet :global(hr.perf) {
+		background-color: var(--ui-border-soft, #33312e);
 	}
 
 	@media (min-width: 640px) {
 		.sheet {
-			--pad: 48px;
-		}
-
-		.top {
-			padding-right: 200px;
-			min-height: 128px;
-		}
-
-		.mascot {
-			top: 40px;
-			right: 40px;
-			width: 140px;
+			--pad: 38px;
+			padding-bottom: 56px;
 		}
 
 		.sheet :global(h1) {
-			font-size: 4rem;
+			font-size: 3.5rem;
 		}
 
 		.sheet :global(.lede) {
-			font-size: 1.5rem;
+			font-size: 1.35rem;
 		}
 	}
 
-	@media (min-width: 1040px) {
-		/* room to spare: the mascot hangs off the edge of the sheet, like on the landing page */
-		.top {
-			padding-right: var(--pad);
-		}
-
-		.mascot {
-			top: 64px;
-			right: -128px;
-			width: 216px;
-		}
-	}
 </style>

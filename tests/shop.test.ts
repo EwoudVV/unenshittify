@@ -78,15 +78,16 @@ describe('items and amounts', () => {
 		expect(itemKind('sticker')).toBe('physical');
 	});
 
-	it('sells physical things one at a time and grants up to the cap', () => {
-		expect(quantityOk('physical', 1)).toBe(true);
-		expect(quantityOk('physical', 2)).toBe(false);
-		expect(quantityOk('grant', 3)).toBe(true);
-		expect(quantityOk('grant', MAX_GRANT_QUANTITY)).toBe(true);
-		expect(quantityOk('grant', MAX_GRANT_QUANTITY + 1)).toBe(false);
-		expect(quantityOk('parts', 70)).toBe(true);
-		expect(quantityOk('grant', 0)).toBe(false);
-		expect(quantityOk('grant', 1.5)).toBe(false);
+	it('checks quantities against maxItemQty when set, and allows any positive integer otherwise', () => {
+		expect(quantityOk(1, 1)).toBe(true);
+		expect(quantityOk(2, 1)).toBe(false);
+		expect(quantityOk(3, 5)).toBe(true);
+		expect(quantityOk(5, 5)).toBe(true);
+		expect(quantityOk(6, 5)).toBe(false);
+		expect(quantityOk(70, null)).toBe(true);
+		expect(quantityOk(70, undefined)).toBe(true);
+		expect(quantityOk(0, null)).toBe(false);
+		expect(quantityOk(1.5, null)).toBe(false);
 	});
 
 	it('caps parts money at the approved bom minus what was already given', () => {

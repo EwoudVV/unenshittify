@@ -9,7 +9,6 @@
 	import Choices from '#lib/components/Choices.svelte';
 	import {
 		formatRolls,
-		MAX_GRANT_QUANTITY,
 		orderLabel,
 		orderTotal,
 		regionForCountry,
@@ -37,7 +36,7 @@
 	const uid = $props.id();
 
 	// only changes when this item gets an answer, so another item failing leaves this form alone
-	const mine = $derived(failed);
+	const mine = $derived(failed && 'values' in failed && failed.values ? failed : null);
 
 	// physical things: where it goes. what they typed if their order didnt go through, else the
 	// address they gave when they shipped. same names as the ship form
@@ -86,12 +85,16 @@
 	// how many grants, or how many dollars of parts money (the rest of the bom to start with)
 	function startQuantity(): number {
 		const typed = Number(mine?.values.quantity) || 0;
-		if (item.kind === 'grant') return Math.min(Math.max(typed || 1, 1), MAX_GRANT_QUANTITY);
+		const minQty = Math.max(1, item.minItemQty ?? 1);
+		if (item.kind === 'grant') {
+			const base = Math.max(typed || minQty, minQty);
+			return item.maxItemQty != null ? Math.min(base, item.maxItemQty) : base;
+		}
 		if (item.kind === 'parts') {
 			const left = project?.left ?? 1;
-			return Math.min(Math.max(typed || left, 1), left);
+			return Math.min(Math.max(typed || left, minQty), left);
 		}
-		return 1;
+		return minQty;
 	}
 	let quantity = $derived(startQuantity());
 
@@ -320,8 +323,8 @@
 			{:else if item.kind === 'grant'}
 				<NumberStepper
 					label="how many"
-					min={1}
-					max={MAX_GRANT_QUANTITY}
+					min={Math.max(1, item.minItemQty ?? 1)}
+					max={item.maxItemQty ?? undefined}
 					bind:value={quantity}
 					wobble="interact"
 				/>
@@ -339,8 +342,8 @@
 				/>
 				<NumberStepper
 					label="how much, in $"
-					min={1}
-					max={project?.left ?? 1}
+					min={Math.max(1, item.minItemQty ?? 1)}
+					max={item.maxItemQty != null ? Math.min(project?.left ?? 1, item.maxItemQty) : (project?.left ?? 1)}
 					bind:value={quantity}
 					wobble="interact"
 				/>

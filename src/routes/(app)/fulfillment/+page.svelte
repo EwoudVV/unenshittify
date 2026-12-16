@@ -1,12 +1,25 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import EmojiText from '#lib/components/EmojiText.svelte';
+	import { extractImagePalette, type ExtractedPalette } from '#lib/imagePalette.ts';
 	import { waitedText } from '#lib/review.ts';
 	import { formatDate } from '#lib/ships.ts';
-	import { formatRolls, ORDER_STATUS_LABELS, orderStatusBadge, REGION_LABELS } from '#lib/shop.ts';
+	import {
+		formatRolls,
+		ORDER_STATUS_LABELS,
+		orderStatusBadge,
+		REGION_LABELS
+	} from '#lib/shop.ts';
 	import Alert from '#ui/Alert.svelte';
+	import Avatar from '#ui/Avatar.svelte';
 	import Badge from '#ui/Badge.svelte';
 	import Button from '#ui/Button.svelte';
+	import Card from '#ui/Card.svelte';
+	import DitherEdge from '#ui/DitherEdge.svelte';
 	import EmptyState from '#ui/EmptyState.svelte';
+	import Icon from '#ui/Icon.svelte';
+	import Input from '#ui/Input.svelte';
+	import Tabs, { type TabItem } from '#ui/Tabs.svelte';
 	import '#ui/tokens.css';
 	import type { PageProps } from './$types';
 
@@ -14,12 +27,66 @@
 
 	type Order = (typeof data.waiting)[number];
 
-	// what the order page sends people back here with
 	const decidedText: Record<string, string> = {
 		fulfilled: 'marked sent. wipey is telling them.',
 		rejected: 'rejected. their rolls are back and wipey is telling them why.',
 		cancelled: 'cancelled. their rolls are back and wipey is telling them why.'
 	};
+
+	let activeTab = $state<'waiting' | 'decided'>('waiting');
+	let search = $state('');
+
+	const queueTabs = $derived<TabItem[]>([
+		{ value: 'waiting', label: `waiting (${data.waiting.length})`, icon: 'clock' },
+		{ value: 'decided', label: `decided (${data.done.length})`, icon: 'archive' }
+	]);
+
+	const waitingRolls = $derived(
+		data.waiting.reduce((sum, order) => sum + Number(order.rolls || 0), 0)
+	);
+
+	function filterOrders(rows: Order[]): Order[] {
+		const q = search.trim().toLowerCase();
+		if (!q) return rows;
+		return rows.filter((order) => {
+			return (
+				String(order.id).includes(q.replace(/^#/, '')) ||
+				order.what.toLowerCase().includes(q) ||
+				order.who.toLowerCase().includes(q) ||
+				(order.whoHandle?.toLowerCase().includes(q.replace(/^@/, '')) ?? false) ||
+				(order.project?.name.toLowerCase().includes(q) ?? false)
+			);
+		});
+	}
+
+	const visibleRows = $derived(
+		filterOrders(activeTab === 'waiting' ? data.waiting : data.done)
+	);
+
+	let clientPalettes = $state<Record<number, ExtractedPalette>>({});
+
+	function registerImage(node: HTMLImageElement, orderId: number) {
+		let currentId = orderId;
+		const run = () => {
+			if (clientPalettes[currentId]) return;
+			if (!node.complete || node.naturalWidth === 0) return;
+			const extracted = extractImagePalette(node, 'right');
+			if (extracted) {
+				clientPalettes[currentId] = extracted;
+			}
+		};
+		node.addEventListener('load', run);
+		if (node.complete && node.naturalWidth > 0) run();
+		return {
+			update(nextId: number) {
+				currentId = nextId;
+				run();
+			},
+			destroy() {
+				node.removeEventListener('load', run);
+			}
+		};
+	}
 </script>
 
 <svelte:head>
@@ -28,123 +95,499 @@
 </svelte:head>
 
 <div class="ui-theme">
-	<div class="part">
-		<p class="back"><a href="/admin">admin</a></p>
-		<h1>fulfillment</h1>
-		<p class="lede">shop orders, oldest first. send them, or say why not and the rolls go back.</p>
-		{#if data.decided && decidedText[data.decided]}
-			<div class="notice"><Alert variant="success">{decidedText[data.decided]}</Alert></div>
-		{/if}
-		<div class="actions">
-			<Button variant="outline" wobble="interact" onclick={() => void goto('/fulfillment/items')}>
-				edit the items
+	<div class="part header-part">
+		<div class="top-nav">
+			<Button variant="outline" size="sm" onclick={() => void goto('/admin')}>
+				<span class="btn-with-icon">
+					<Icon name="arrow-left" size={14} />
+					<span>back to admin</span>
+				</span>
 			</Button>
 		</div>
+
+		<div class="title-row">
+			<h1>
+				fulfillment
+				<Badge variant={data.waiting.length > 0 ? 'accent' : 'neutral'}>
+					{data.waiting.length} waiting
+				</Badge>
+			</h1>
+
+			<Button
+				variant="primary"
+				size="md"
+				wobble="interact"
+				onclick={() => void goto('/fulfillment/items')}
+			>
+				<span class="btn-with-icon">
+					<Icon name="store" size={15} />
+					<span>shop items</span>
+				</span>
+			</Button>
+		</div>
+
+		<p class="lede">
+			shop orders, oldest first. send them, or say why not and the rolls go back.
+		</p>
+
+		{#if data.decided && decidedText[data.decided]}
+			<div class="notice">
+				<Alert variant="success">{decidedText[data.decided]}</Alert>
+			</div>
+		{/if}
+
+		<div class="summary-strip">
+			<div class="mini-stat">
+				<span class="mini-val">{data.waiting.length}</span>
+				<span class="mini-lbl btn-with-icon">
+					<Icon name="clock" size={13} />
+					<span>waiting in queue</span>
+				</span>
+			</div>
+			<div class="mini-stat">
+				<span class="mini-val">{formatRolls(waitingRolls)}</span>
+				<span class="mini-lbl btn-with-icon">
+					<Icon name="coins" size={13} />
+					<span>rolls queued</span>
+				</span>
+			</div>
+			<div class="mini-stat">
+				<span class="mini-val">{data.done.length}</span>
+				<span class="mini-lbl btn-with-icon">
+					<Icon name="check" size={13} />
+					<span>recently decided</span>
+				</span>
+			</div>
+		</div>
+
+		<div class="controls-bar">
+			<div class="search-wrap">
+				<Input
+					placeholder="search #order, item, maker, @handle, or project..."
+					bind:value={search}
+				/>
+			</div>
+
+			<div class="tabs-row">
+				<Tabs items={queueTabs} bind:value={activeTab} size="sm" wobble="interact" />
+				{#if activeTab === 'decided'}
+					<span class="decided-hint">last 50 sent, rejected or cancelled</span>
+				{/if}
+			</div>
+		</div>
+
+		<div class="orders-section">
+			{#if visibleRows.length === 0}
+				<EmptyState
+					icon={activeTab === 'waiting' ? 'inbox' : 'archive'}
+					title={search
+						? 'no matching orders'
+						: activeTab === 'waiting'
+							? 'nothing waiting'
+							: 'nothing decided yet'}
+					description={search
+						? 'try clearing your search.'
+						: activeTab === 'waiting'
+							? 'all shop orders have been handled.'
+							: 'decisions will show up here.'}
+				/>
+			{:else}
+				<ol class="orders-list">
+					{#each visibleRows as order (order.id)}
+						<li>
+							<a class="order-card-link" href="/fulfillment/orders/{order.id}">
+								<Card
+									seed={200 + order.id}
+									padding="sm"
+									wobble="interact"
+									class="order-card-shell"
+								>
+									<div class="order-card-inner">
+										<div class="order-media">
+											{#if order.itemImage}
+												<img
+													src={order.itemImage}
+													alt=""
+													crossorigin="anonymous"
+													loading="lazy"
+													decoding="async"
+													use:registerImage={order.id}
+												/>
+											{:else}
+												<div class="order-thumb-fallback" aria-hidden="true">
+													<Icon name="store" size={24} />
+												</div>
+											{/if}
+											<div class="order-dither-seam" aria-hidden="true">
+												<DitherEdge
+													side="right"
+													bgColor="transparent"
+													color="var(--ui-surface, #ffffff)"
+													midColor={clientPalettes[order.id]?.mid ?? ''}
+													cellSize={4}
+													rows={16}
+													layers={5}
+													seed={17 + order.id}
+												/>
+											</div>
+										</div>
+
+										<div class="order-content">
+											<div class="order-body">
+												<div class="order-top">
+													<span class="order-id">#{order.id}</span>
+													<span class="order-what">
+														<EmojiText text={order.what} />
+													</span>
+													<Badge variant="neutral" size="sm">{order.itemKind}</Badge>
+												</div>
+
+												<div class="order-meta">
+													<span class="maker-chip">
+														<Avatar
+															src={order.whoAvatar ?? undefined}
+															name={order.who || 'maker'}
+															size="sm"
+														/>
+														<span class="maker-name">{order.who || 'someone'}</span>
+														{#if order.whoHandle}
+															<span class="maker-handle">@{order.whoHandle}</span>
+														{/if}
+													</span>
+													<span class="dot">·</span>
+													<span class="meta-item">
+														<Icon name="globe" size={12} />
+														<span>{REGION_LABELS[order.region]}</span>
+													</span>
+													<span class="dot">·</span>
+													<span>{formatDate(order.requestedAt)}</span>
+												</div>
+											</div>
+
+											<div class="order-right">
+												<div class="order-badges">
+													{#if activeTab === 'decided'}
+														<Badge variant={orderStatusBadge(order.status)} size="sm">
+															{ORDER_STATUS_LABELS[order.status]}
+														</Badge>
+													{:else}
+														<Badge variant="accent" size="sm">{waitedText(order.requestedAt)}</Badge>
+													{/if}
+													<span class="rolls-pill">
+														<Icon name="coins" size={12} />
+														<span>{formatRolls(order.rolls)}</span>
+													</span>
+												</div>
+
+												{#if order.project}
+													<div class="project-chip" title={order.project.name}>
+														<Icon name="folder" size={12} />
+														<span>{order.project.name}</span>
+													</div>
+												{/if}
+											</div>
+										</div>
+									</div>
+								</Card>
+							</a>
+						</li>
+					{/each}
+				</ol>
+			{/if}
+		</div>
 	</div>
-
-	<!-- one order per row: what, then who, rolls, region, when and the project for parts money -->
-	{#snippet orders(rows: Order[], decided: boolean)}
-		<ol class="orders">
-			{#each rows as order (order.id)}
-				<li>
-					<a class="what" href="/fulfillment/orders/{order.id}">#{order.id} {order.what}</a>
-					<span class="state">
-						{#if decided}
-							<Badge variant={orderStatusBadge(order.status)} size="sm">
-								{ORDER_STATUS_LABELS[order.status]}
-							</Badge>
-						{:else}
-							<Badge size="sm">{waitedText(order.requestedAt)}</Badge>
-						{/if}
-					</span>
-					<span class="meta">
-						{order.who || 'someone'} · {formatRolls(order.rolls)} · {REGION_LABELS[order.region]} · ordered
-						{formatDate(order.requestedAt)}
-						{#if order.project}
-							· for
-							{#if data.projectLinks}
-								<a href="/admin/projects/{order.project.id}">{order.project.name}</a>
-							{:else}
-								{order.project.name}
-							{/if}
-						{/if}
-					</span>
-				</li>
-			{/each}
-		</ol>
-	{/snippet}
-
-	<hr class="perf" />
-	<section class="part">
-		<h2>waiting <Badge size="sm">{data.waiting.length}</Badge></h2>
-		{#if data.waiting.length === 0}
-			<EmptyState icon="inbox" title="nothing waiting" description="" />
-		{:else}
-			{@render orders(data.waiting, false)}
-		{/if}
-	</section>
-
-	<hr class="perf" />
-	<section class="part">
-		<h2>decided</h2>
-		<p class="hint">the last 50 that got sent, rejected or cancelled.</p>
-		{#if data.done.length === 0}
-			<EmptyState icon="archive" title="nothing decided yet" description="" />
-		{:else}
-			{@render orders(data.done, true)}
-		{/if}
-	</section>
 </div>
 
 <style>
-	.back {
-		margin-bottom: 8px;
+	.header-part {
+		padding-top: 8px;
+		padding-bottom: 40px;
 	}
 
-	.notice,
-	.actions {
-		margin-top: 24px;
+	.top-nav {
+		margin-bottom: 12px;
 	}
 
-	h2 {
-		display: flex;
+	.btn-with-icon {
+		display: inline-flex;
 		align-items: center;
-		gap: 12px;
-		font-size: 2rem;
-		margin-bottom: 16px;
+		gap: 6px;
 	}
 
-	.hint {
+	.title-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px 16px;
+	}
+
+	h1 {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px;
+		font-size: 2.2rem;
+		line-height: 1.1;
+	}
+
+	.lede {
+		margin-top: 8px;
 		color: var(--ui-muted);
-		margin-bottom: 16px;
+		max-width: 68ch;
 	}
 
-	.orders {
+	.notice {
+		margin-top: 16px;
+	}
+
+	.summary-strip {
 		display: grid;
-		gap: 16px;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 12px;
+		margin-top: 20px;
+	}
+
+	@media (max-width: 600px) {
+		.summary-strip {
+			grid-template-columns: 1fr;
+		}
+	}
+
+	.mini-stat {
+		display: grid;
+		gap: 4px;
+		padding: 12px 14px;
+		border: 1px dashed color-mix(in srgb, var(--ui-border) 35%, transparent);
+		border-radius: var(--ui-radius-sm, 7px);
+		background: color-mix(in srgb, var(--ui-surface) 60%, transparent);
+	}
+
+	.mini-val {
+		font-family: var(--ui-font-heading);
+		font-size: 1.35rem;
+		line-height: 1.15;
+	}
+
+	.mini-lbl {
+		font-size: 0.84rem;
+		color: var(--ui-muted);
+	}
+
+	.controls-bar {
+		display: grid;
+		gap: 12px;
+		margin-top: 20px;
+	}
+
+	.search-wrap {
+		width: 100%;
+		min-width: 0;
+	}
+
+	.tabs-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+	}
+
+	.decided-hint {
+		font-size: 0.84rem;
+		color: var(--ui-muted);
+	}
+
+	.orders-section {
+		margin-top: 16px;
+	}
+
+	.orders-list {
 		list-style: none;
 		padding: 0;
-	}
-
-	.orders li {
+		margin: 0;
 		display: grid;
-		grid-template-columns: 1fr auto;
-		gap: 4px 12px;
-		align-items: baseline;
+		gap: 12px;
 	}
 
-	.what {
-		overflow-wrap: anywhere;
+	.order-card-link {
+		display: block;
+		color: inherit;
+		text-decoration: none;
+		background: transparent;
+		transition: transform 0.14s ease;
 	}
 
-	.state {
-		grid-column: 2;
-		grid-row: 1;
+	.order-card-link:hover,
+	.order-card-link:focus-visible {
+		background: transparent;
+		text-decoration: none;
+		transform: translateY(-1px);
 	}
 
-	.meta {
-		grid-column: 1 / -1;
+	.orders-list :global(.order-card-shell .ui-card) {
+		padding: 0;
+		overflow: hidden;
+	}
+
+	.order-card-inner {
+		display: flex;
+		align-items: stretch;
+		min-height: 98px;
+	}
+
+	.order-media {
+		position: relative;
+		flex: none;
+		width: 176px;
+		background: var(--ui-surface-muted);
+		overflow: hidden;
+	}
+
+	.order-media img {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		display: block;
+	}
+
+	.order-thumb-fallback {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		height: 100%;
+		padding-right: 28px;
 		color: var(--ui-muted);
+	}
+
+	.order-dither-seam {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		right: -2px;
+		z-index: 2;
+		pointer-events: none;
+		display: flex;
+		align-items: stretch;
+	}
+
+	.order-dither-seam :global(.ui-dither-edge) {
+		margin: 0;
+		height: 100%;
+	}
+
+	.order-content {
+		flex: 1 1 auto;
+		min-width: 0;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px 16px;
+		padding: 12px 16px 12px 10px;
+	}
+
+	@media (min-width: 680px) {
+		.order-content {
+			flex-wrap: nowrap;
+		}
+	}
+
+	.order-body {
+		flex: 1 1 0%;
+		display: grid;
+		gap: 5px;
+		min-width: 0;
+	}
+
+	.order-top {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+	}
+
+	.order-id {
+		flex: none;
+		font-family: var(--ui-font-heading);
+		font-size: 0.85rem;
+		color: var(--ui-muted);
+	}
+
+	.order-what {
+		font-family: var(--ui-font-heading);
+		font-size: 1.02rem;
 		overflow-wrap: anywhere;
+		min-width: 0;
+	}
+
+	.order-meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px;
+		font-size: 0.84rem;
+		color: var(--ui-muted);
+	}
+
+	.maker-chip,
+	.meta-item {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+	}
+
+	.maker-name {
+		color: var(--ui-ink);
+	}
+
+	.maker-handle {
+		color: var(--ui-muted);
+	}
+
+	.order-right {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 6px;
+		flex: none;
+	}
+
+	.order-badges {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.rolls-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		font-family: var(--ui-font-heading);
+		font-size: 0.88rem;
+		color: var(--ui-ink);
+	}
+
+	.project-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		max-width: 155px;
+		font-size: 0.8rem;
+		color: var(--ui-muted);
+	}
+
+	.project-chip :global(svg) {
+		flex: none;
+	}
+
+	.project-chip span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 </style>

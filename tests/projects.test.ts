@@ -5,14 +5,22 @@ vi.mock('$app/env/private', () => ({
 	INITIAL_STAFF_IDS: '',
 	GITHUB_TOKEN: undefined
 }));
-vi.mock('../src/lib/server/prisma.ts', () => ({ getPrisma: () => ({}) }));
+const prisma = {
+	project: { findMany: vi.fn(), updateMany: vi.fn() },
+	$transaction: vi.fn(async (ops: unknown[]) => Promise.all(ops))
+};
+
+vi.mock('../src/lib/server/prisma.ts', () => ({ getPrisma: () => prisma }));
 
 import {
 	addLicenseUrl,
 	missingForShip,
 	parseForm,
 	projectSchema,
-	repoProblem
+	refreshTrackedSeconds,
+	refreshTrackedSecondsLater,
+	repoProblem,
+	TRACKED_SECONDS_TTL_MS
 } from '../src/lib/server/projects.ts';
 
 function formOf(fields: Record<string, string>): FormData {
@@ -29,6 +37,7 @@ describe('starting a project', () => {
 		expect(parsed.data).toEqual({
 			name: 'sims 4 /j',
 			kind: 'software',
+			hackatimeProject: null,
 			replacesWhat: null,
 			whatGotWorse: null,
 			gotWorseLink: null,
@@ -54,6 +63,11 @@ describe('starting a project', () => {
 
 describe('what shipping needs', () => {
 	const done = {
+		kind: 'software' as const,
+		hackatimeProject: 'notes-app',
+		coverImageUrl: 'https://cdn.example/cover.png',
+		demoUrl: 'https://demo.example',
+		journal: { _count: { entries: 1 } },
 		replacesWhat: 'youtube',
 		whatGotWorse: 'ads',
 		gotWorseLink: 'https://example.com/a',
@@ -69,6 +83,22 @@ describe('what shipping needs', () => {
 		expect(missingForShip({ ...done, repoUrl: null, gotWorseLink: null, description: '' })).toEqual(
 			['the repo', 'what got worse, with a link', 'what it does']
 		);
+	});
+
+	it('needs a hackatime project and demo link for software, but not for hardware', () => {
+		expect(missingForShip({ ...done, hackatimeProject: null, demoUrl: null })).toEqual([
+			'the hackatime project',
+			'a demo link'
+		]);
+		expect(
+			missingForShip({ ...done, kind: 'hardware', hackatimeProject: null, demoUrl: null })
+		).toEqual([]);
+	});
+
+	it('needs a cover image and at least one journal entry', () => {
+		expect(
+			missingForShip({ ...done, coverImageUrl: null, journal: { _count: { entries: 0 } } })
+		).toEqual(['a cover image', 'a journal entry']);
 	});
 });
 
@@ -127,5 +157,108 @@ describe('the repo check when shipping', () => {
 		expect(addLicenseUrl('Example/notes-app', 'ünï code')).toBe(
 			'https://github.com/Example/notes-app/new/%C3%BCn%C3%AF%20code?filename=LICENSE'
 		);
+	});
+});
+
+describe('tracked time on projects', () => {
+	const now = new Date('2026-12-08T12:00:00Z');
+
+	afterEach(() => {
+		vi.clearAllMocks();
+	});
+
+	it('updates every project from one hackatime lookup, and marks when', async () => {
+		prisma.project.findMany.mockResolvedValue([
+			{ id: 1, hackatimeProject: 'notes-app' },
+			{ id: 2, hackatimeProject: 'scratch' }
+		]);
+		prisma.project.updateMany.mockImplementation(async (args: unknown) => args);
+		const fetchFn = vi.fn(async (input: string | URL | Request) => {
+			const url = new URL(String(input));
+			expect(url.searchParams.get('projects')).toBe('notes-app,scratch');
+			return new Response(
+				JSON.stringify({
+					projects: [
+						{ name: 'notes-app', total_seconds: 7260 },
+						{ name: 'scratch', total_seconds: 300 }
+					]
+				})
+			);
+		}) as unknown as typeof fetch;
+
+		await refreshTrackedSeconds(7, 'U0123', { fetchFn, now });
+
+		expect(prisma.project.updateMany).toHaveBeenCalledWith({
+			where: { id: 1, userId: 7 },
+			data: { trackedSeconds: 7260, trackedAt: now }
+		});
+		expect(prisma.project.updateMany).toHaveBeenCalledWith({
+			where: { id: 2, userId: 7 },
+			data: { trackedSeconds: 300, trackedAt: now }
+		});
+		// one request for all of their projects
+		expect(fetchFn).toHaveBeenCalledTimes(1);
+	});
+
+	it('only asks about projects older than the cooldown', async () => {
+		prisma.project.findMany.mockResolvedValue([]);
+		const fetchFn = vi.fn() as unknown as typeof fetch;
+		await refreshTrackedSeconds(7, 'U0123', { fetchFn, now });
+
+		expect(prisma.project.findMany).toHaveBeenCalledWith(
+			expect.objectContaining({
+				where: expect.objectContaining({
+					userId: 7,
+					OR: [
+						{ trackedAt: null },
+						{ trackedAt: { lt: new Date(now.getTime() - TRACKED_SECONDS_TTL_MS) } }
+					]
+				})
+			})
+		);
+		expect(fetchFn).not.toHaveBeenCalled();
+	});
+
+	it('does nothing without a hackatime or slack id', async () => {
+		await refreshTrackedSeconds(7, null);
+		expect(prisma.project.findMany).not.toHaveBeenCalled();
+	});
+
+	it('leaves the saved numbers alone when hackatime is down', async () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		prisma.project.findMany.mockResolvedValue([{ id: 1, hackatimeProject: 'notes-app' }]);
+		const fetchFn = vi.fn(async () => new Response('', { status: 500 })) as unknown as typeof fetch;
+		await refreshTrackedSeconds(7, 'U0123', { fetchFn, now });
+		expect(prisma.project.updateMany).not.toHaveBeenCalled();
+	});
+
+	it('sets a project hackatime no longer knows back to 0', async () => {
+		prisma.project.findMany.mockResolvedValue([{ id: 1, hackatimeProject: 'old-name' }]);
+		prisma.project.updateMany.mockImplementation(async (args: unknown) => args);
+		const fetchFn = vi.fn(
+			async () => new Response(JSON.stringify({ projects: [] }))
+		) as unknown as typeof fetch;
+		await refreshTrackedSeconds(7, 'U0123', { fetchFn, now });
+		expect(prisma.project.updateMany).toHaveBeenCalledWith({
+			where: { id: 1, userId: 7 },
+			data: { trackedSeconds: 0, trackedAt: now }
+		});
+	});
+
+	it('asks hackatime once when a burst of page loads comes in', async () => {
+		let release!: (value: Response) => void;
+		const gate = new Promise<Response>((resolve) => (release = resolve));
+		const fetchFn = vi.fn(() => gate) as unknown as typeof fetch;
+		prisma.project.findMany.mockResolvedValue([{ id: 1, hackatimeProject: 'notes-app' }]);
+		prisma.project.updateMany.mockImplementation(async (args: unknown) => args);
+
+		refreshTrackedSecondsLater(7, 'U0123', { fetchFn, now });
+		refreshTrackedSecondsLater(7, 'U0123', { fetchFn, now });
+		release(
+			new Response(JSON.stringify({ projects: [{ name: 'notes-app', total_seconds: 7200 }] }))
+		);
+		await vi.waitFor(() => expect(prisma.project.updateMany).toHaveBeenCalledTimes(1));
+
+		expect(fetchFn).toHaveBeenCalledTimes(1);
 	});
 });

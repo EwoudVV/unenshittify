@@ -1,17 +1,21 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { requireStaff } from '#lib/server/access.ts';
+import { fetchRepoBomRows } from '#lib/server/bom.ts';
 import { idFrom, shopkeeper } from '#lib/server/fulfillment.ts';
 import { dmOrderUpdate } from '#lib/server/notify.ts';
+import { getPrisma } from '#lib/server/prisma.ts';
 import {
 	fulfillOrder,
 	loadOrderForStaff,
 	type OrderChange,
 	parseFulfillForm,
 	parseRefuseForm,
+	partsProjects,
 	refuseOrder,
 	saveOrderNote,
 	ShopProblem
 } from '#lib/server/shop.ts';
+import { fetchPublicSlackProfile } from '#lib/server/slackProfiles.ts';
 import { orderLabel, SHOP_PROBLEMS } from '#lib/shop.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -25,26 +29,109 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const order = await loadOrderForStaff(idFrom(params.id));
 	if (!order) error(404, 'Not found');
 
+	const u = order.user as {
+		id: number;
+		firstName: string;
+		lastName: string;
+		slackId: string | null;
+		slackUsername?: string | null;
+		slackAvatarUrl?: string | null;
+		email: string;
+	};
+	let makerHandle = u.slackUsername ?? null;
+	let makerAvatar = u.slackAvatarUrl ?? null;
+	if (u.slackId && (!makerHandle || !makerAvatar)) {
+		try {
+			const profile = await fetchPublicSlackProfile(u.slackId);
+			if (profile) {
+				makerHandle = makerHandle || profile.name || null;
+				makerAvatar = makerAvatar || profile.avatar || null;
+				const prisma = getPrisma();
+				if (prisma.user?.update) {
+					await prisma.user.update({
+						where: { id: u.id },
+						data: {
+							...(profile.name ? { slackUsername: profile.name } : {}),
+							...(profile.avatar ? { slackAvatarUrl: profile.avatar } : {})
+						}
+					});
+				}
+			}
+		} catch {
+			// non-fatal if Slack profile lookup fails
+		}
+	}
+
+	let hwGrant: {
+		repoUrl: string | null;
+		bomTotal: number;
+		bomGiven: number;
+		bomLeft: number;
+		bomRows: string[][];
+	} | null = null;
+
+	if (order.orderKind === 'hw_grant' && order.project) {
+		const [partsList, approvedDesignShip] = await Promise.all([
+			partsProjects(getPrisma(), order.user.id, order.project.id).catch(() => []),
+			getPrisma().ship.findFirst({
+				where: {
+					projectId: order.project.id,
+					bomTotal: { not: null },
+					status: { in: ['approved', 'approved_with_hours_cut'] }
+				},
+				orderBy: { createdAt: 'desc' },
+				select: { createdAt: true }
+			})
+		]);
+		const bomRows = await fetchRepoBomRows(order.project.repoUrl, {
+			at: approvedDesignShip?.createdAt
+		});
+		const pInfo = partsList[0];
+		const bomTotal = pInfo?.bomTotal ?? 0;
+		const countsInGiven = order.status === 'pending' || order.status === 'fulfilled';
+		const currentCounted = countsInGiven ? Number(order.approvedAmountUsd ?? order.totalRolls) : 0;
+		const priorGiven = Math.max(0, (pInfo?.given ?? 0) - currentCounted);
+		hwGrant = {
+			repoUrl: order.project.repoUrl ?? null,
+			bomTotal,
+			bomGiven: priorGiven,
+			bomLeft: Math.max(0, bomTotal - priorGiven),
+			bomRows
+		};
+	}
+
 	const name = (person: { firstName: string; lastName: string }) =>
 		`${person.firstName} ${person.lastName}`.trim();
 	return {
 		order: {
 			id: order.id,
+			orderKind: order.orderKind,
 			status: order.status,
-			what: orderLabel(order.shopItem.name, order.quantity, order.shopItem.kind, order.options),
+			what:
+				order.orderKind === 'hw_grant'
+					? `hardware grant · ${order.project?.name ?? 'project'}`
+					: orderLabel(order.shopItem.name, order.quantity, order.shopItem.kind, order.options),
 			quantity: order.quantity,
 			// what they picked and what each one added, copied from the item when they ordered
 			options: order.options,
 			rolls: order.totalRolls,
+			approvedAmountUsd: order.approvedAmountUsd,
+			cartScreenshotUrls: order.cartScreenshotUrls,
+			noteToFulfiller: order.noteToFulfiller,
 			region: order.region,
 			requestedAt: order.requestedAt.toISOString(),
 			item: order.shopItem,
 			maker: {
+				id: order.user.id,
 				name: name(order.user),
 				slackId: order.user.slackId,
-				email: order.user.email
+				handle: makerHandle,
+				avatar: makerAvatar,
+				email: order.user.email,
+				country: order.user.country
 			},
 			project: order.project,
+			hwGrant,
 			address: order.shippingAddress,
 			trackingUrl: order.trackingUrl,
 			fulfillmentNotes: order.fulfillmentNotes,
@@ -72,15 +159,26 @@ export const actions: Actions = {
 	fulfill: async ({ locals, params, request, url }) => {
 		const staff = await shopkeeper(locals);
 		const orderId = idFrom(params.id);
-		const parsed = parseFulfillForm(await request.formData());
+		const formData = await request.formData();
+		const parsed = parseFulfillForm(formData);
 		if (!parsed.ok) {
 			return fail(400, { form: 'fulfill', values: parsed.values, errors: parsed.errors });
+		}
+		const rawApproved = String(formData.get('approvedAmountUsd') ?? '').trim();
+		const approvedAmountUsd = rawApproved ? Number(rawApproved) : null;
+		if (rawApproved !== '' && (approvedAmountUsd === null || !Number.isFinite(approvedAmountUsd) || approvedAmountUsd <= 0)) {
+			return fail(400, {
+				form: 'fulfill',
+				values: { trackingUrl: parsed.trackingUrl ?? '', note: parsed.note ?? '' },
+				problem: 'approved amount must be a positive dollar value.'
+			});
 		}
 		let change: OrderChange;
 		try {
 			change = await fulfillOrder(staff, orderId, {
 				trackingUrl: parsed.trackingUrl,
-				note: parsed.note
+				note: parsed.note,
+				...(approvedAmountUsd !== null ? { approvedAmountUsd } : {})
 			});
 		} catch (err) {
 			if (err instanceof ShopProblem) {

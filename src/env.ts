@@ -94,6 +94,14 @@ export const variables = defineEnvVars({
 		description: 'hackatime itself. only change it to test against a fake server',
 		schema: (value) => (optional(value) ?? 'https://hackatime.hackclub.com').replace(/\/+$/, '')
 	},
+	HACKATIME_CLIENT_ID: {
+		description: 'client id of the hackatime oauth app. linking hackatime is off without it',
+		schema: optional
+	},
+	HACKATIME_CLIENT_SECRET: {
+		description: 'client secret of the same hackatime oauth app',
+		schema: optional
+	},
 	KAIROS_API_KEY: {
 		description:
 			'kairos program key (kp_...). with it, hours come from kairos instead of hackatime',

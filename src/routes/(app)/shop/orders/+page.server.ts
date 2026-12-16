@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { getHcaConfig } from '#lib/server/auth/config.ts';
+import { parsePgIntId } from '#lib/server/randomId.ts';
 import { cancelOwnOrder, loadMyOrders, ShopProblem } from '#lib/server/shop.ts';
 import { orderLabel, SHOP_PROBLEMS } from '#lib/shop.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -31,7 +32,14 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				: null,
 			trackingUrl: webLink(order.trackingUrl),
 			note: order.fulfillmentNotes,
-			reason: order.decisionReason
+			reason: order.decisionReason,
+			...('shopSnapshot' in order && order.shopSnapshot
+				? {
+						snapshotVersion: order.shopSnapshot.version,
+						region: order.region,
+						updatedAt: order.updatedAt.toISOString()
+					}
+				: {})
 		})),
 		loginOpen: true,
 		// the shop sends people here right after they order
@@ -43,7 +51,7 @@ export const actions: Actions = {
 	cancel: async ({ locals, request }) => {
 		if (!locals.user) redirect(303, '/account');
 		const raw = String((await request.formData()).get('orderId') ?? '');
-		const orderId = /^\d{1,9}$/.test(raw) ? Number(raw) : null;
+		const orderId = parsePgIntId(raw);
 		if (orderId === null) return fail(400, { orderId, problem: SHOP_PROBLEMS.gone });
 		try {
 			await cancelOwnOrder(locals.user.id, orderId);

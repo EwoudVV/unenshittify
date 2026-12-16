@@ -19,6 +19,7 @@
 		tornIntensity?: number;
 		seed?: number;
 		paper?: boolean;
+		paperSeed?: number;
 		layered?: boolean;
 		wobble?: WobbleMode;
 		class?: string;
@@ -41,6 +42,7 @@
 		tornIntensity = 12,
 		seed = 77,
 		paper = false,
+		paperSeed,
 		layered = false,
 		wobble = 'off',
 		class: className = '',
@@ -114,7 +116,7 @@
 		{#if wob.active}
 			<Wobble
 				radius={10}
-				jitter={wobble === 'interact' ? 0.95 : 0.7}
+				jitter={wobble === 'interact' ? 1.65 : 1.5}
 				tear={torn ? clampedTear : 0}
 				tearEdges={activeTornEdges}
 				{seed}
@@ -135,7 +137,12 @@
 		{#if paper}
 			<canvas
 				class="ui-card-paper"
-				use:paperTexture={{ seed: 707, tileWidth: 420, tileHeight: 525, centered: true }}
+				use:paperTexture={{
+					seed: paperSeed ?? (seed !== 77 ? Math.round(seed) || 707 : 707),
+					tileWidth: 420,
+					tileHeight: 525,
+					centered: true
+				}}
 				style:clip-path={torn && shapePath ? `path('${shapePath}')` : undefined}
 				aria-hidden="true"
 			></canvas>
@@ -312,7 +319,7 @@
 	}
 
 	.ui-card.has-drawn-tear .ui-card-paper,
-	.ui-card.has-wobble .ui-card-paper {
+	.ui-card.has-wobble.is-torn .ui-card-paper {
 		border-radius: 0;
 	}
 

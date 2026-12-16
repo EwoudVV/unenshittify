@@ -3,35 +3,42 @@
 	import type { Snippet } from 'svelte';
 	import { firstEnabledIndex, lastEnabledIndex, nextEnabledIndex } from './a11y.ts';
 	import { projectSlidingPill, trackPointerDrag } from './drag.ts';
+	import Icon from './Icon.svelte';
+	import type { PixelIconName } from './pixelarticons.ts';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	export interface TabItem {
 		value: string;
 		label: string;
+		icon?: PixelIconName;
 		content?: string;
 		disabled?: boolean;
 	}
 
 	interface Props {
 		value?: string;
+		previewValue?: string;
 		items: TabItem[];
 		label?: string;
 		orientation?: 'horizontal' | 'vertical';
 		size?: 'sm' | 'md' | 'lg';
 		fullWidth?: boolean;
 		wobble?: WobbleMode;
+		allowEmpty?: boolean;
 		class?: string;
 		children?: Snippet<[string]>;
 	}
 
 	let {
 		value = $bindable(''),
+		previewValue = $bindable(''),
 		items,
 		label = '',
 		orientation = 'horizontal',
 		size = 'md',
 		fullWidth = false,
 		wobble = 'off',
+		allowEmpty = false,
 		class: className = '',
 		children
 	}: Props = $props();
@@ -51,19 +58,20 @@
 
 	const isTabDisabled = (idx: number) => Boolean(items[idx]?.disabled);
 	const activeItem = $derived(
-		items.find((t) => t.value === value) ?? items.find((t) => !t.disabled) ?? items[0]
+		items.find((t) => t.value === value) ??
+			(allowEmpty ? undefined : (items.find((t) => !t.disabled) ?? items[0]))
 	);
 	const activeValue = $derived(
-		items.some((t) => t.value === value) ? value : (activeItem?.value ?? '')
+		items.some((t) => t.value === value) ? value : allowEmpty ? '' : (activeItem?.value ?? '')
 	);
 	const activeIndex = $derived(items.findIndex((t) => t.value === activeValue));
 	const focusableIndex = $derived.by(() => {
 		if (activeIndex >= 0 && !isTabDisabled(activeIndex)) return activeIndex;
 		return firstEnabledIndex(items.length, isTabDisabled);
 	});
-	const visualActiveValue = $derived(
-		dragging && pendingValue !== null ? pendingValue : activeValue
-	);
+	// while dragging, the text stays styled for the real selection: the pill previews under the
+	// pointer, but two entries showing selected text at once looks like a bug
+	const visualActiveValue = $derived(activeValue);
 	const hasPanel = $derived(Boolean(children || activeItem?.content));
 	const panelId = `${baseId}-panel`;
 	const activeTabId = $derived(activeIndex >= 0 ? `${baseId}-tab-${activeIndex}` : undefined);
@@ -116,18 +124,36 @@
 		const btnEl = btnEls[index];
 		const rect = listEl?.getBoundingClientRect();
 		const downLocalX = listEl && rect ? startX - (rect.left + listEl.clientLeft) : 0;
-		const startCenter = btnEl ? btnEl.offsetLeft + btnEl.offsetWidth / 2 : downLocalX;
-		const grabCenterOffsetX = downLocalX - startCenter;
+		const downLocalY = listEl && rect ? startY - (rect.top + listEl.clientTop) : 0;
+		// how far from the pill's center the pointer grabbed it, along the tablist's axis
+		const grabCenterOffset =
+			orientation === 'vertical'
+				? btnEl
+					? downLocalY - (btnEl.offsetTop + btnEl.offsetHeight / 2)
+					: 0
+				: btnEl
+					? downLocalX - (btnEl.offsetLeft + btnEl.offsetWidth / 2)
+					: downLocalX;
 
 		pendingValue = item.value;
 		let activeDrag = false;
+		let cancelled = false;
 
 		trackPointerDrag(
 			(mv) => {
-				if (
-					!activeDrag &&
-					(Math.abs(mv.clientX - startX) >= 3 || Math.abs(mv.clientY - startY) >= 3)
-				) {
+				if (!activeDrag && !cancelled) {
+					const dx = Math.abs(mv.clientX - startX);
+					const dy = Math.abs(mv.clientY - startY);
+					// only a gesture along the tablist's own axis is a drag: a cross-axis move is a
+					// page scroll (touch-action: none keeps the browser from scrolling on the list,
+					// so this guard is what leaves the gesture alone instead of selecting a tab)
+					const along = orientation === 'vertical' ? dy : dx;
+					const across = orientation === 'vertical' ? dx : dy;
+					if (along < 3) return;
+					if (along <= across) {
+						cancelled = true;
+						return;
+					}
 					activeDrag = true;
 					dragging = true;
 				}
@@ -137,7 +163,8 @@
 						btnEls,
 						mv.clientX,
 						mv.clientY,
-						grabCenterOffsetX
+						grabCenterOffset,
+						orientation
 					);
 					if (!proj) return;
 					pillX = proj.x;
@@ -146,18 +173,36 @@
 					pillH = proj.h;
 					hasPill = true;
 					const hit = items[proj.nearestIdx];
-					if (hit && !hit.disabled) {
-						pendingValue = hit.value;
-					}
+					if (hit && !hit.disabled) previewValue = hit.value;
+					// dragging only previews the pill: the section changes once, on release
 				}
 			},
 			(endEvt) => {
-				const commitVal = pendingValue;
+				const proj =
+					activeDrag && listEl
+						? projectSlidingPill(
+								listEl,
+								btnEls,
+								endEvt.clientX,
+								endEvt.clientY,
+								grabCenterOffset,
+								orientation
+							)
+						: null;
+				const hit = proj ? items[proj.nearestIdx] : undefined;
+				const commitVal = hit && !hit.disabled ? hit.value : pendingValue;
 				pendingValue = null;
+				previewValue = '';
 				if (activeDrag) {
 					dragging = false;
 				}
-				if (endEvt.type !== 'pointercancel' && commitVal !== null && value !== commitVal) {
+				// a scroll gesture (or cancel) never changes the selection; a plain tap still does
+				const commit =
+					!cancelled &&
+					endEvt.type !== 'pointercancel' &&
+					commitVal !== null &&
+					value !== commitVal;
+				if (commit) {
 					value = commitVal;
 				}
 				syncPill();
@@ -217,7 +262,7 @@
 				aria-hidden="true"
 			>
 				{#if wob.active}
-					<Wobble radius={7} jitter={wobble === 'interact' ? 0.95 : 0.7} />
+					<Wobble radius={7} jitter={wobble === 'interact' ? 1.55 : 1.35} />
 				{/if}
 			</span>
 		{/if}
@@ -249,7 +294,12 @@
 				onkeydown={(e) => onKeyDown(i, e)}
 				onkeyup={wob.onkeyup}
 			>
-				<span class="ui-tab-label">{item.label}</span>
+				<span class="ui-tab-label">
+					{#if item.icon}
+						<Icon name={item.icon} size={14} />
+					{/if}
+					<span>{item.label}</span>
+				</span>
 			</button>
 		{/each}
 	</div>
@@ -302,10 +352,24 @@
 
 	.ui-tab-list.is-vertical {
 		flex-direction: column;
+		align-items: stretch;
 	}
 
 	.ui-tab-list.is-full .ui-tab-btn {
 		flex: 1;
+	}
+
+	.ui-tab-list.is-vertical .ui-tab-btn {
+		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: flex-start;
+		width: 100%;
+		height: auto;
+		min-height: 36px;
+		padding-block: 7px;
+		text-align: left;
+		line-height: 1.25;
 	}
 
 	.ui-tab-indicator {
@@ -352,6 +416,12 @@
 		cursor: pointer;
 		touch-action: none;
 		transition: color 0.14s ease;
+	}
+
+	.ui-tab-label {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 	}
 
 	.ui-tabs-sm .ui-tab-btn {

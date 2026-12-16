@@ -8,7 +8,8 @@ export const GET: RequestHandler = async ({ url }) => {
 		const names = namesParam
 			.split(',')
 			.map((n) => n.trim())
-			.filter(Boolean);
+			.filter(Boolean)
+			.slice(0, 100);
 		const emojis = await lookupSlackEmojis(names);
 		const ready = isEmojiCatalogReady();
 		const cacheControl =

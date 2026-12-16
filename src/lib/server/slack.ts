@@ -1,7 +1,7 @@
 // adds someone to #unenshittify by email. needs a slack app with the scopes
 // users:read, users:read.email, channels:join and channels:write.invites
 // (see deploy/slack-app-manifest.yml).
-import { SLACK_BOT_TOKEN, SLACK_CHANNEL_ID } from '$app/env/private';
+import { SLACK_BOT_TOKEN, SLACK_CHANNEL_ID, SLACK_STAFF_CHANNEL_ID } from '$app/env/private';
 
 export type Added =
 	| { result: 'added'; userId: string }
@@ -51,5 +51,29 @@ export async function addToChannel(email: string): Promise<Added> {
 		return { result: 'failed', error: invited.error ?? 'unknown' };
 	} catch (err) {
 		return { result: 'failed', error: err instanceof Error ? err.message : String(err) };
+	}
+}
+
+export async function notifyStaffBigAction(params: {
+	actorSlackId: string | null;
+	actorName: string;
+	action: string;
+	summary: string;
+	pingChannel?: boolean;
+}): Promise<void> {
+	const channel = (SLACK_STAFF_CHANNEL_ID ?? process.env.SLACK_STAFF_CHANNEL_ID)?.trim();
+	if (!SLACK_BOT_TOKEN || !channel) return;
+
+	const who = params.actorSlackId ? `<@${params.actorSlackId}>` : params.actorName;
+	const ping = params.pingChannel === false ? '' : '<!channel> ';
+	const text = `${ping}*admin action:* \`/${params.action.replace(/_/g, '-')}\` by ${who}\n${params.summary}`;
+
+	try {
+		await slack('chat.postMessage', {
+			channel,
+			text
+		});
+	} catch {
+		// non-fatal: never block admin action if Slack is unreachable
 	}
 }

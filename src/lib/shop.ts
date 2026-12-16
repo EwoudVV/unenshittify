@@ -171,11 +171,15 @@ export function itemKind(kind: string | null | undefined): ItemKind {
 /** the most of one grant in a single order. people can always order again */
 export const MAX_GRANT_QUANTITY = 100;
 
-/** physical items are one at a time, grants 1 to 100, parts money is checked against the bom */
-export function quantityOk(kind: ItemKind, quantity: number): boolean {
-	if (!Number.isInteger(quantity) || quantity < 1) return false;
-	if (kind === 'physical') return quantity === 1;
-	if (kind === 'grant') return quantity <= MAX_GRANT_QUANTITY;
+/** whole numbers >= minItemQty (default 1), up to maxItemQty when set (null/undefined = unlimited) */
+export function quantityOk(
+	quantity: number,
+	maxItemQty?: number | null,
+	minItemQty?: number | null
+): boolean {
+	const min = Math.max(1, minItemQty ?? 1);
+	if (!Number.isInteger(quantity) || quantity < min) return false;
+	if (maxItemQty != null && quantity > maxItemQty) return false;
 	return true;
 }
 
@@ -201,8 +205,9 @@ export type ShippingAddress = {
 };
 
 export const ORDER_STATUS_LABELS: Record<ShopOrderStatus, string> = {
-	pending: 'waiting',
-	fulfilled: 'sent',
+	pending: 'pending',
+	approved: 'approved',
+	fulfilled: 'fulfilled',
 	cancelled: 'cancelled',
 	rejected: 'rejected'
 };
@@ -212,7 +217,7 @@ export function orderStatusBadge(
 	status: ShopOrderStatus
 ): 'accent' | 'success' | 'danger' | 'neutral' {
 	if (status === 'pending') return 'accent';
-	if (status === 'fulfilled') return 'success';
+	if (status === 'approved' || status === 'fulfilled') return 'success';
 	if (status === 'rejected') return 'danger';
 	return 'neutral';
 }
@@ -373,7 +378,9 @@ export type ShopProblemReason =
 	| 'no_project'
 	| 'over_bom'
 	| 'not_pending'
-	| 'own';
+	| 'own'
+	| 'shop_locked'
+	| 'has_orders';
 
 /** what the pages say for each problem */
 export const SHOP_PROBLEMS: Record<ShopProblemReason, string> = {
@@ -388,5 +395,8 @@ export const SHOP_PROBLEMS: Record<ShopProblemReason, string> = {
 	no_project: 'pick one of your hardware projects with an approved design review',
 	over_bom: 'thats more than whats left of that projects approved bom',
 	not_pending: 'that order isnt waiting anymore',
-	own: 'someone else on the team has to handle your own order'
+	own: 'someone else on the team has to handle your own order',
+	shop_locked:
+		'ask in #unenshittify-help to unlock the shop after completing a build review along with your project url',
+	has_orders: 'this item already has orders, so it cant be deleted. turn it off instead'
 };

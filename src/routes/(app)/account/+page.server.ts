@@ -1,4 +1,5 @@
-import { getHcaConfig } from '#lib/server/auth/config.ts';
+import { redirect } from '@sveltejs/kit';
+import { getHackatimeConfig, getHcaConfig } from '#lib/server/auth/config.ts';
 import type { PageServerLoad } from './$types';
 
 const LOGIN_ERRORS = ['cancelled', 'expired', 'failed'] as const;
@@ -12,18 +13,13 @@ function isLoginError(value: string | null): value is LoginError {
 export const load: PageServerLoad = ({ locals, url }) => {
 	const error = url.searchParams.get('error');
 	const user = locals.user;
+	if (user) {
+		redirect(303, '/settings');
+	}
 	return {
-		user: user
-			? {
-					firstName: user.firstName,
-					lastName: user.lastName,
-					email: user.email,
-					slackLinked: Boolean(user.slackId),
-					verificationStatus: user.verificationStatus,
-					yswsEligible: user.yswsEligible
-				}
-			: null,
+		user: null,
 		error: isLoginError(error) ? error : null,
-		loginOpen: getHcaConfig() !== null
+		loginOpen: getHcaConfig() !== null,
+		hackatimeLinkOpen: getHackatimeConfig() !== null
 	};
 };

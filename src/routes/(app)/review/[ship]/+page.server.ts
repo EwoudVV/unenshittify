@@ -40,7 +40,15 @@ function loadShip(id: number) {
 			quickCheckedBy: { select: { firstName: true } },
 			project: {
 				include: {
-					user: { select: { id: true, firstName: true, lastName: true, slackId: true } },
+					user: {
+						select: {
+							id: true,
+							firstName: true,
+							lastName: true,
+							slackId: true,
+							hackatimeId: true
+						}
+					},
 					ships: {
 						orderBy: { createdAt: 'desc' },
 						include: {
@@ -69,9 +77,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const claim = canAct ? await claimShip(ship.id, user.id) : null;
 
 	const hours =
-		ship.project.kind === 'software'
-			? await hackatimeHoursForShip(ship, ship.project.user.slackId)
-			: null;
+		ship.project.kind === 'software' ? await hackatimeHoursForShip(ship, ship.project.user) : null;
 
 	const number = ship.project.ships.length - ship.project.ships.findIndex((s) => s.id === ship.id);
 	return {
@@ -243,7 +249,12 @@ export const actions: Actions = {
 				createdAt: true,
 				hackatimeProjects: true,
 				hoursSource: true,
-				project: { select: { kind: true, user: { select: { slackId: true } } } }
+				project: {
+					select: {
+						kind: true,
+						user: { select: { slackId: true, hackatimeId: true } }
+					}
+				}
 			}
 		});
 		if (!ship) error(404, 'Not found');
@@ -253,14 +264,22 @@ export const actions: Actions = {
 		let hackatimeHours: number | null = null;
 		let hoursSource: HoursSource | null = null;
 		if (ship.project.kind === 'software') {
-			const hours = await hackatimeHoursForShip(ship, ship.project.user.slackId);
+			const hours = await hackatimeHoursForShip(ship, ship.project.user);
 			hoursSource = hours.source;
 			if (hours.state === 'ok') hackatimeHours = hours.total;
 		}
 
-		const parsed = parseReviewForm(await request.formData(), { hackatimeHours, hoursSource });
+		const formData = await request.formData();
+		const parsed = parseReviewForm(formData, { hackatimeHours, hoursSource });
 		if (!parsed.ok)
 			return fail(400, { form: 'review', values: parsed.values, errors: parsed.errors });
+		if (ship.project.kind === 'software' && parsed.data.decision === 'approve' && hackatimeHours === null) {
+			return fail(400, {
+				form: 'review',
+				values: parsed.values,
+				problem: 'cannot approve software hours while tracker hours are unavailable.'
+			});
+		}
 
 		let outcome: ReviewOutcome;
 		try {

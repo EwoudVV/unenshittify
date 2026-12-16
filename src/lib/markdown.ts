@@ -708,3 +708,15 @@ export async function renderMarkdownAsync(
 	await ensureMarkdownCodeLangs(source);
 	return renderMarkdown(source, opts);
 }
+
+/**
+ * Escapes plain text and replaces `:emoji_name:` tokens with Slack custom emoji `<img>` tags.
+ */
+export function renderInlineEmojis(
+	text: string,
+	emojis: Readonly<Record<string, string>> = {}
+): string {
+	const escaped = escapeHtml(text);
+	if (!text.includes(':')) return escaped;
+	return injectSlackEmojis(escaped, emojis);
+}

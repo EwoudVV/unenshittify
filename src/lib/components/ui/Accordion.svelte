@@ -78,7 +78,7 @@
 		{@const panelId = `${baseId}-panel-${i}`}
 		<div class="ui-acc-item" class:is-open={open} class:has-wobble={open && wob.active}>
 			{#if open && wob.active}
-				<Wobble radius={10} jitter={wobble === 'interact' ? 0.9 : 0.65} />
+				<Wobble radius={10} jitter={wobble === 'interact' ? 1.6 : 1.45} />
 			{/if}
 			<button
 				bind:this={triggerEls[i]}
@@ -103,7 +103,6 @@
 				id={panelId}
 				role="region"
 				aria-labelledby={triggerId}
-				hidden={!open}
 				inert={!open}
 				class="ui-acc-collapse"
 				class:is-open={open}
@@ -166,6 +165,8 @@
 
 	.ui-acc-title {
 		font-family: var(--ui-font-heading, inherit);
+		font-size: 1.12rem;
+		line-height: 1.35;
 		font-weight: var(--ui-heading-weight, 600);
 	}
 
@@ -204,7 +205,28 @@
 	}
 
 	.ui-acc-body {
+		min-height: 0;
 		overflow: hidden;
+		opacity: 0;
+		transition: opacity 0.18s ease;
+	}
+
+	.ui-acc-collapse.is-open .ui-acc-body {
+		opacity: 1;
+	}
+
+	:global([data-ui-motion='reduced']) .ui-acc-chev,
+	:global([data-ui-motion='reduced']) .ui-acc-collapse,
+	:global([data-ui-motion='reduced']) .ui-acc-body {
+		transition: none;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.ui-acc-chev,
+		.ui-acc-collapse,
+		.ui-acc-body {
+			transition: none;
+		}
 	}
 
 	.ui-acc-body p {

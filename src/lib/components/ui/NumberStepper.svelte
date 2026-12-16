@@ -44,6 +44,11 @@
 		joinIds(error ? `${inputId}-error` : hint ? `${inputId}-hint` : undefined)
 	);
 
+	$effect(() => {
+		const clamped = clamp(value);
+		if (clamped !== value) value = clamped;
+	});
+
 	function clamp(n: number): number {
 		if (!Number.isFinite(n)) return min;
 		return Math.min(max, Math.max(min, n));
@@ -121,7 +126,11 @@
 				onkeydown={onKeyDown}
 				oninput={(e) => {
 					const next = e.currentTarget.valueAsNumber;
-					if (!Number.isNaN(next)) value = clamp(next);
+					if (!Number.isNaN(next)) {
+						const clamped = clamp(next);
+						value = clamped;
+						if (clamped !== next) e.currentTarget.value = String(clamped);
+					}
 				}}
 				onblur={(e) => {
 					value = clamp(value);
@@ -222,6 +231,14 @@
 		background: color-mix(in srgb, var(--ui-surface-muted, #f1e6dc) 75%, transparent);
 		color: var(--ui-ink, #2b0f54);
 		cursor: pointer;
+	}
+
+	.ui-step-btn:first-of-type {
+		border-radius: calc(var(--ui-radius, 10px) - 2px) 0 0 calc(var(--ui-radius, 10px) - 2px);
+	}
+
+	.ui-step-btn:last-of-type {
+		border-radius: 0 calc(var(--ui-radius, 10px) - 2px) calc(var(--ui-radius, 10px) - 2px) 0;
 	}
 
 	.ui-step-btn:hover:not(:disabled) {

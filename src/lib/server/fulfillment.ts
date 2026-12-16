@@ -3,6 +3,7 @@ import { error } from '@sveltejs/kit';
 import { OPTION_KINDS, optionField, SHOP_REGIONS } from '../shop.ts';
 import { requireStaff } from './access.ts';
 import { uploadScreenshot } from './cdn.ts';
+import { parsePgIntId } from './randomId.ts';
 import { type ItemFields, parseItemForm, type Staff } from './shop.ts';
 
 /**
@@ -20,8 +21,8 @@ export async function shopkeeper(locals: App.Locals): Promise<Staff> {
 
 /** an order or item id from the url or a form. anything else is a 404 */
 export function idFrom(raw: FormDataEntryValue | string | null): number {
-	const id = typeof raw === 'string' && /^\d{1,9}$/.test(raw) ? Number(raw) : 0;
-	if (id <= 0) error(404, 'Not found');
+	const id = parsePgIntId(raw);
+	if (id === null) error(404, 'Not found');
 	return id;
 }
 
@@ -40,6 +41,8 @@ export function itemValues(item: ItemFields): Record<string, string> {
 		kind: item.kind,
 		isActive: item.isActive ? 'on' : ''
 	};
+	if (item.minItemQty != null && item.minItemQty !== 1) values.minItemQty = String(item.minItemQty);
+	if (item.maxItemQty != null) values.maxItemQty = String(item.maxItemQty);
 	for (const region of SHOP_REGIONS) {
 		const price = item.prices[region];
 		values[`price_${region}`] = price === null ? '' : String(price);

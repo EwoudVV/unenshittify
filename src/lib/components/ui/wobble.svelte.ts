@@ -34,20 +34,27 @@ export function createWobbleState(getMode: () => WobbleMode) {
 		};
 	});
 
+	function pulse(ms: number) {
+		typing = true;
+		if (keyTimer) clearTimeout(keyTimer);
+		keyTimer = setTimeout(() => {
+			typing = false;
+		}, ms);
+	}
+
 	function onpointerdown() {
-		if (getMode() === 'interact') pressing = true;
+		if (getMode() !== 'interact') return;
+		pressing = true;
+		pulse(480);
 	}
 
 	function onkeydown(holdKey = false) {
 		if (getMode() !== 'interact') return;
 		if (holdKey) {
 			pressing = true;
+			pulse(480);
 		} else {
-			typing = true;
-			if (keyTimer) clearTimeout(keyTimer);
-			keyTimer = setTimeout(() => {
-				typing = false;
-			}, 260);
+			pulse(360);
 		}
 	}
 

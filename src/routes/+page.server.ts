@@ -1,7 +1,51 @@
 import { fail } from '@sveltejs/kit';
+import { getHcaConfig, hasDatabase } from '#lib/server/auth/config.ts';
 import { invite } from '#lib/server/invite.ts';
-import { saveRsvp } from '#lib/server/rsvps.ts';
-import type { Actions } from './$types';
+import { getPrisma } from '#lib/server/prisma.ts';
+import { emptyRsvpStats, getRsvpStats, saveRsvp } from '#lib/server/rsvps.ts';
+import type { Actions, PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async ({ locals, setHeaders }) => {
+	if (locals.user) {
+		setHeaders({ 'cache-control': 'private, no-store' });
+	}
+	const user = locals.user
+		? {
+				name: locals.user.slackUsername || locals.user.firstName || locals.user.email,
+				email: locals.user.email
+			}
+		: null;
+
+	let alreadyRsvped = false;
+	let rsvpStats = emptyRsvpStats();
+	if (hasDatabase()) {
+		try {
+			const [existing, stats] = await Promise.all([
+				user
+					? getPrisma().rsvp.findUnique({
+							where: { email: user.email },
+							select: { id: true }
+						})
+					: Promise.resolve(null),
+				getRsvpStats()
+			]);
+			alreadyRsvped = Boolean(existing);
+			rsvpStats = stats;
+		} catch {
+			// database unavailable: fall back to showing the RSVP button and zeroed stats
+		}
+	}
+
+	const hcaConfig = getHcaConfig();
+	return {
+		signedIn: Boolean(user),
+		hcaEnabled: Boolean(hcaConfig),
+		hcaUrl: hcaConfig?.baseUrl ?? 'https://auth.hackclub.com',
+		user,
+		alreadyRsvped,
+		rsvpStats
+	};
+};
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

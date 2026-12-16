@@ -98,6 +98,10 @@ function uiBarrelTreeshake(): Plugin {
 }
 
 export default defineConfig({
+	server: {
+		// the preview deployment is served through this hostname, so the dev server must accept it
+		allowedHosts: ['unenshittify.preview.httperry.hackclub.app']
+	},
 	plugins: [
 		uiBarrelTreeshake(),
 		tailwindcss(),

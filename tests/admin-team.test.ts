@@ -377,7 +377,13 @@ describe('/admin/team', () => {
 				}
 			]
 		});
-		expect(Object.keys(db.userSelects[0]).sort()).toEqual(['firstName', 'lastName', 'slackId']);
+		expect(Object.keys(db.userSelects[0]).sort()).toEqual([
+			'firstName',
+			'lastName',
+			'slackAvatarUrl',
+			'slackId',
+			'slackUsername'
+		]);
 	});
 
 	it('uses slack names and pictures when slack has them, also for people who never logged in', async () => {
@@ -477,11 +483,10 @@ describe('/admin/team', () => {
 		expect(db.team.has(ADMIN)).toBe(true);
 		expect(db.events).toEqual([]);
 	});
-	it('needs someone to keep at least one role', async () => {
-		const result = (await actions.roles(post('roles', { slackId: SAM }))) as Failure;
-		expect(result.status).toBe(400);
-		expect(result.data.errors.roles).toBe('tick at least one role, or remove them instead');
-		expect(db.team.get(SAM)).toEqual(['support']);
+	it('allows clearing all roles on a member', async () => {
+		const result = await actions.roles(post('roles', { slackId: SAM }));
+		expect(result).toEqual({ action: 'roles', slackId: SAM });
+		expect(db.team.get(SAM)).toEqual([]);
 	});
 });
 

@@ -8,7 +8,7 @@ import {
 	type HackatimeGap,
 	secondsToHours
 } from './hackatime.ts';
-import { type HoursSource, shipHoursSource, trackerFor } from './hours.ts';
+import { type HoursSource, shipHoursSource, trackerFor, trackerIdFor } from './hours.ts';
 import { getPrisma } from './prisma.ts';
 
 /** a claim lapses this many minutes after the page stops pinging it */
@@ -143,7 +143,7 @@ async function lockShip(tx: Tx, shipId: number, staff: Staff): Promise<LockedShi
 		SELECT s.status::text AS status, s.quick_checked_at, s.created_at,
 			p.user_id AS owner_id, p.id AS project_id
 		FROM ships s JOIN projects p ON p.id = s.project_id
-		WHERE s.id = ${shipId}
+		WHERE s.id = ${shipId} AND p.deleted_at IS NULL
 		FOR UPDATE OF s`;
 	const ship = rows[0];
 	if (!ship || ship.status !== 'pending') throw new ReviewProblem('gone');
@@ -513,18 +513,19 @@ export async function hackatimeHoursForShip(
 		hackatimeProjects: string[];
 		hoursSource: string | null;
 	},
-	makerSlackId: string | null
+	maker: { slackId: string | null; hackatimeId: string | null }
 ): Promise<ShipHours> {
 	const source = shipHoursSource(ship.hoursSource);
 	if (ship.hackatimeProjects.length === 0) return { state: 'none', source };
-	if (!makerSlackId) return { state: 'no_slack', source };
+	const makerId = trackerIdFor(source, maker);
+	if (!makerId) return { state: 'no_slack', source };
 	const tracker = trackerFor(source);
 	if (!tracker) return { state: 'no_key', source };
 	const since = await countFrom(ship.projectId, ship.createdAt);
 	// with nothing to count from (before the season start is set), the year before the ship. both
 	// lookups below get the same window, so the ai part is out of the same hours
 	const from = since ?? yearBefore(ship.createdAt);
-	const result = await fetchHackatimeProjects(makerSlackId, {
+	const result = await fetchHackatimeProjects(makerId, {
 		since: from,
 		until: ship.createdAt,
 		projects: ship.hackatimeProjects,
@@ -538,7 +539,7 @@ export async function hackatimeHoursForShip(
 	// kairos already leaves out time an ai agent runs on its own, so only hackatime gets this
 	let aiSeconds = 0;
 	if (source === 'hackatime') {
-		const ai = await fetchAiSeconds(makerSlackId, {
+		const ai = await fetchAiSeconds(makerId, {
 			projects: ship.hackatimeProjects,
 			since: from,
 			until: ship.createdAt,

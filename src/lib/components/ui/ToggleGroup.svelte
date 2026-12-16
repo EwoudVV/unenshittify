@@ -2,11 +2,14 @@
 	import Wobble from '#lib/components/Wobble.svelte';
 	import { firstEnabledIndex, lastEnabledIndex, nextEnabledIndex } from './a11y.ts';
 	import { hitTestNearestInGroup, projectSlidingPill, trackPointerDrag } from './drag.ts';
+	import Icon, { type PixelIconName } from './Icon.svelte';
 	import { createWobbleState, type WobbleMode } from './wobble.svelte.ts';
 
 	export interface ToggleOption {
 		value: string;
 		label: string;
+		icon?: PixelIconName;
+		iconOnly?: boolean;
 		disabled?: boolean;
 	}
 
@@ -281,6 +284,8 @@
 				role={type === 'single' ? 'radio' : undefined}
 				aria-checked={type === 'single' ? pressed : undefined}
 				aria-pressed={type === 'multiple' ? pressed : undefined}
+				aria-label={opt.iconOnly ? opt.label : undefined}
+				title={opt.iconOnly ? opt.label : undefined}
 				tabindex={type === 'single' ? (i === singleTabIndexTarget ? 0 : -1) : undefined}
 				disabled={disabled || opt.disabled}
 				onpointerdown={(e) => onItemPointerDown(i, opt, e)}
@@ -297,7 +302,14 @@
 				{#if showBtnWobble}
 					<Wobble radius={7} jitter={wobble === 'interact' ? 0.95 : 0.7} />
 				{/if}
-				<span class="ui-tg-label">{opt.label}</span>
+				<span class="ui-tg-label">
+					{#if opt.icon}
+						<Icon name={opt.icon} size={size === 'sm' ? 16 : size === 'lg' ? 20 : 18} />
+					{/if}
+					{#if !opt.iconOnly}
+						{opt.label}
+					{/if}
+				</span>
 			</button>
 		{/each}
 	</div>
@@ -368,6 +380,10 @@
 		position: relative;
 		z-index: 1;
 		isolation: isolate;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		line-height: 1;
 		--fill: transparent;
 		--wobble-stroke: transparent;
 		--line: 1.5px;
@@ -393,6 +409,11 @@
 	.ui-tg-label {
 		position: relative;
 		z-index: 1;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		line-height: 1;
+		gap: 6px;
 	}
 
 	.ui-tg-sm .ui-tg-btn {

@@ -90,7 +90,8 @@ export function projectSlidingPill(
 	elements: readonly (HTMLElement | undefined)[],
 	clientX: number,
 	clientY: number,
-	grabCenterOffsetX: number
+	grabCenterOffset: number,
+	orientation: 'horizontal' | 'vertical' = 'horizontal'
 ): SlidingPillProjection | null {
 	interface Metric {
 		idx: number;
@@ -119,6 +120,32 @@ export function projectSlidingPill(
 	const localX = clientX - (rect.left + groupEl.clientLeft);
 	const localY = clientY - (rect.top + groupEl.clientTop);
 
+	if (orientation === 'vertical') {
+		// a stacked column: interpolate along y between neighbouring entries
+		const column = [...metrics].sort((a, b) => a.cy - b.cy);
+		const first = column[0];
+		const last = column[column.length - 1];
+		const targetCy = Math.max(first.cy, Math.min(last.cy, localY - grabCenterOffset));
+
+		let upper = first;
+		let lower = last;
+		for (let i = 0; i < column.length - 1; i++) {
+			if (targetCy >= column[i].cy && targetCy <= column[i + 1].cy) {
+				upper = column[i];
+				lower = column[i + 1];
+				break;
+			}
+		}
+		if (column.length === 1) lower = first;
+
+		const span = lower.cy - upper.cy;
+		const t = span > 0 ? Math.max(0, Math.min(1, (targetCy - upper.cy) / span)) : 0;
+		const h = upper.h + (lower.h - upper.h) * t;
+		const w = upper.w + (lower.w - upper.w) * t;
+		const nearest = t < 0.5 ? upper : lower;
+		return { x: upper.left, y: targetCy - h / 2, w, h, nearestIdx: nearest.idx };
+	}
+
 	const rows: Metric[][] = [];
 	for (const m of metrics) {
 		const row = rows.find((r) => Math.abs(r[0].top - m.top) < 8);
@@ -138,7 +165,7 @@ export function projectSlidingPill(
 
 	const first = activeRow[0];
 	const last = activeRow[activeRow.length - 1];
-	const targetCx = Math.max(first.cx, Math.min(last.cx, localX - grabCenterOffsetX));
+	const targetCx = Math.max(first.cx, Math.min(last.cx, localX - grabCenterOffset));
 
 	let leftBtn = first;
 	let rightBtn = last;

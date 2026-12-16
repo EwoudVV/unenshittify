@@ -1,19 +1,19 @@
 <script lang="ts">
-	import { enhance, type SubmitFunction } from '$app/forms';
+	import { deserialize, enhance, type SubmitFunction } from '$app/forms';
+	import { goto, invalidateAll } from '$app/navigation';
 	import type { Attachment } from 'svelte/attachments';
-	import Field from '#lib/components/Field.svelte';
 	import Alert from '#ui/Alert.svelte';
 	import Avatar from '#ui/Avatar.svelte';
 	import Badge from '#ui/Badge.svelte';
 	import Button from '#ui/Button.svelte';
 	import Card from '#ui/Card.svelte';
 	import Checkbox from '#ui/Checkbox.svelte';
+	import Icon from '#ui/Icon.svelte';
 	import '#ui/tokens.css';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
-	// what each role can do (docs/submissions.md, who can do what)
 	const ROLES = [
 		{ value: 'support', hint: 'helps in #unenshittify-help and does the quick check' },
 		{ value: 'reviewer', hint: 'quick check and real reviews' },
@@ -24,29 +24,38 @@
 		{ value: 'admin', hint: 'everything, and the only ones who can hand out admin' }
 	] as const;
 
-	// the boxes this person can tick. admins get all of them
+	interface Candidate {
+		id: number;
+		name: string;
+		slackId: string;
+		slackUsername: string | null;
+		avatar: string | null;
+	}
+
 	const canGrant = (role: string) => (data.grantable as readonly string[]).includes(role);
-	const addRoles = $derived(ROLES.filter((role) => canGrant(role.value)));
 
-	// the kit checkbox has no name, so it cant send itself. every ticked box that isnt greyed out
-	// sends a hidden roles field instead, the same fields plain checkboxes sent.
-	// a box shows what the server has until someone ticks it. like a plain checkbox, the tick stays
-	// until the server says something new about that box. by slack id for a row, 'add' for the add form
+	// Optimistic checkbox state per member slackId -> role
 	let ticks = $state<Record<string, Record<string, { on: boolean; saved: boolean }>>>({});
+	let rowStatus = $state<Record<string, { state: 'saving' | 'saved' | 'error'; msg?: string }>>({});
+	const savedTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-	function ticked(key: string, role: string, roles: readonly string[]): boolean {
+	function tickedRaw(key: string, role: string, roles: readonly string[]): boolean {
 		const mine = ticks[key]?.[role];
 		const saved = roles.includes(role);
 		return mine && mine.saved === saved ? mine.on : saved;
 	}
 
-	function tick(key: string, role: string, roles: readonly string[], on: boolean) {
-		ticks[key] = { ...ticks[key], [role]: { on, saved: roles.includes(role) } };
+	function isAdminChecked(key: string, roles: readonly string[]): boolean {
+		return tickedRaw(key, 'admin', roles);
 	}
 
-	// after each answer, drop the ticks the server made old, and the rows of people who left
+	function displayChecked(key: string, role: string, roles: readonly string[]): boolean {
+		if (role !== 'admin' && isAdminChecked(key, roles)) return true;
+		return tickedRaw(key, role, roles);
+	}
+
 	function forgetOldTicks() {
-		const now = new Map<string, readonly string[]>([['add', addValues.roles]]);
+		const now = new Map<string, readonly string[]>();
 		for (const member of data.members) now.set(member.slackId, member.roles);
 		for (const [key, mine] of Object.entries(ticks)) {
 			const roles = now.get(key);
@@ -60,32 +69,90 @@
 		}
 	}
 
-	// the kit checkbox cant take aria-describedby yet, so this points a row box at its line in the
-	// key, the same way the kit tooltip points at what it wraps
-	const describedBy =
-		(id: string): Attachment<HTMLElement> =>
-		(node) => {
-			node.querySelector('input[type="checkbox"]')?.setAttribute('aria-describedby', id);
+	async function toggleRole(
+		slackId: string,
+		role: string,
+		roles: readonly string[],
+		checked: boolean
+	) {
+		ticks[slackId] = {
+			...ticks[slackId],
+			[role]: { on: checked, saved: roles.includes(role) }
 		};
 
-	// which form is sending, like 'roles U0123ABCDE', so only its button waits
+		const fd = new FormData();
+		fd.append('slackId', slackId);
+		for (const r of ROLES) {
+			if (!canGrant(r.value)) continue;
+			const on = r.value === role ? checked : tickedRaw(slackId, r.value, roles);
+			if (on) fd.append('roles', r.value);
+		}
+
+		const prevTimer = savedTimers.get(slackId);
+		if (prevTimer) {
+			clearTimeout(prevTimer);
+			savedTimers.delete(slackId);
+		}
+		rowStatus[slackId] = { state: 'saving' };
+		try {
+			const res = await fetch('?/roles', { method: 'POST', body: fd });
+			const parsed = deserialize(await res.text());
+			if (parsed.type === 'failure') {
+				const errs = (parsed.data as { errors?: { roles?: string; slackId?: string } } | undefined)
+					?.errors;
+				rowStatus[slackId] = {
+					state: 'error',
+					msg: errs?.roles ?? errs?.slackId ?? 'could not save'
+				};
+				// revert optimistic tick on failure
+				delete ticks[slackId]?.[role];
+				return;
+			}
+			await invalidateAll();
+			forgetOldTicks();
+			rowStatus[slackId] = { state: 'saved' };
+			savedTimers.set(
+				slackId,
+				setTimeout(() => {
+					if (rowStatus[slackId]?.state === 'saved') {
+						delete rowStatus[slackId];
+					}
+					savedTimers.delete(slackId);
+				}, 2000)
+			);
+		} catch {
+			rowStatus[slackId] = { state: 'error', msg: 'network error' };
+			delete ticks[slackId]?.[role];
+		}
+	}
+
+	const cellA11y =
+		(descId: string, ariaLabel: string): Attachment<HTMLElement> =>
+		(node) => {
+			const input = node.querySelector('input[type="checkbox"]');
+			input?.setAttribute('aria-describedby', descId);
+			input?.setAttribute('aria-label', ariaLabel);
+		};
+
 	let sending = $state('');
 
 	function sendAs(key: string, reset = false): SubmitFunction {
 		return () => {
 			sending = key;
 			return async ({ update }) => {
-				// rows keep their ticks if something needs fixing. the add form empties once it worked
 				await update({ reset });
 				forgetOldTicks();
+				if (key === 'addMember') {
+					candidateQuery = '';
+					selectedCandidates = [];
+					candidates = [];
+					dropdownOpen = false;
+				}
 				sending = '';
 			};
 		};
 	}
 
-	const added = $derived(form?.action === 'add' && !form.errors ? form.slackId : null);
-	const removed = $derived(form?.action === 'remove' && !form.errors ? form.slackId : null);
-	// their name, kept from before they left the list, so the note doesnt show a slack id
 	let removedName = $state('');
 	function removeAs(key: string, name: string): SubmitFunction {
 		const send = sendAs(key);
@@ -94,10 +161,161 @@
 			return send(input);
 		};
 	}
-	const addValues = $derived(
-		form?.action === 'add' && form.values ? form.values : { slackId: '', roles: [] as string[] }
+
+	// Autocomplete multi-user search for adding team members
+	let candidateQuery = $state('');
+	let selectedCandidates = $state<Candidate[]>([]);
+	let candidates = $state<Candidate[]>([]);
+	let dropdownOpen = $state(false);
+	let activeCandidateIdx = $state(0);
+	let searchInputEl = $state<HTMLInputElement | undefined>(undefined);
+	let chipBoxEl = $state<HTMLDivElement | undefined>(undefined);
+	let menuRect = $state<{ top: number; left: number; width: number } | null>(null);
+	let lookupSeq = 0;
+
+	const portalToBody: Attachment<HTMLElement> = (node) => {
+		const themeHost = chipBoxEl?.closest('.ui-theme');
+		const mode = themeHost?.getAttribute('data-ui-mode');
+		if (mode) node.setAttribute('data-ui-mode', mode);
+		document.body.appendChild(node);
+		return () => node.remove();
+	};
+
+	function syncMenuRect() {
+		if (!chipBoxEl) {
+			menuRect = null;
+			return;
+		}
+		const r = chipBoxEl.getBoundingClientRect();
+		menuRect = { top: r.bottom + 6, left: r.left, width: r.width };
+	}
+
+	$effect(() => {
+		if (!dropdownOpen || filteredCandidates.length === 0) {
+			menuRect = null;
+			return;
+		}
+		syncMenuRect();
+		const onMove = () => syncMenuRect();
+		const onPointerDown = (e: PointerEvent) => {
+			if (chipBoxEl && !chipBoxEl.contains(e.target as Node)) {
+				const target = e.target as HTMLElement | null;
+				if (!target?.closest('.suggestions')) dropdownOpen = false;
+			}
+		};
+		window.addEventListener('scroll', onMove, true);
+		window.addEventListener('resize', onMove);
+		window.addEventListener('pointerdown', onPointerDown);
+		return () => {
+			window.removeEventListener('scroll', onMove, true);
+			window.removeEventListener('resize', onMove);
+			window.removeEventListener('pointerdown', onPointerDown);
+		};
+	});
+
+	const rawTypedSlackId = $derived(
+		/^U[A-Z0-9]{6,15}$/i.test(candidateQuery.trim()) ? candidateQuery.trim().toUpperCase() : ''
 	);
-	const addErrors = $derived(form?.action === 'add' ? (form.errors ?? {}) : {});
+
+	const effectiveSlackIds = $derived([
+		...selectedCandidates.map((c) => c.slackId),
+		...(rawTypedSlackId && !selectedCandidates.some((c) => c.slackId === rawTypedSlackId)
+			? [rawTypedSlackId]
+			: [])
+	]);
+
+	const filteredCandidates = $derived(
+		candidates.filter((c) => !selectedCandidates.some((s) => s.slackId === c.slackId))
+	);
+
+	$effect(() => {
+		const q = candidateQuery.trim();
+		if (!q || /^U[A-Z0-9]{6,15}$/i.test(q)) {
+			candidates = [];
+			dropdownOpen = false;
+			return;
+		}
+
+		const seq = ++lookupSeq;
+		const controller = new AbortController();
+		const timer = setTimeout(async () => {
+			try {
+				const res = await fetch(`/api/admin/team/candidates?q=${encodeURIComponent(q)}`, {
+					signal: controller.signal
+				});
+				if (!res.ok || seq !== lookupSeq) return;
+				const body = (await res.json()) as { candidates?: Candidate[] };
+				if (seq !== lookupSeq) return;
+				candidates = body.candidates ?? [];
+				activeCandidateIdx = 0;
+				dropdownOpen = candidates.some(
+					(c) => !selectedCandidates.some((s) => s.slackId === c.slackId)
+				);
+			} catch {
+				// aborted
+			}
+		}, 140);
+
+		return () => {
+			clearTimeout(timer);
+			controller.abort();
+		};
+	});
+
+	function pickCandidate(c: Candidate) {
+		if (!selectedCandidates.some((s) => s.slackId === c.slackId)) {
+			selectedCandidates = [...selectedCandidates, c];
+		}
+		candidateQuery = '';
+		dropdownOpen = false;
+		candidates = [];
+		searchInputEl?.focus();
+	}
+
+	function removeCandidate(slackId: string) {
+		selectedCandidates = selectedCandidates.filter((c) => c.slackId !== slackId);
+		searchInputEl?.focus();
+	}
+
+	function onCandidateKeyDown(e: KeyboardEvent) {
+		if (e.key === 'Backspace' && candidateQuery === '' && selectedCandidates.length > 0) {
+			selectedCandidates = selectedCandidates.slice(0, -1);
+			return;
+		}
+		if (e.key === 'Enter' && rawTypedSlackId && (!dropdownOpen || filteredCandidates.length === 0)) {
+			e.preventDefault();
+			pickCandidate({
+				id: 0,
+				name: rawTypedSlackId,
+				slackId: rawTypedSlackId,
+				slackUsername: null,
+				avatar: null
+			});
+			return;
+		}
+		if (!dropdownOpen || filteredCandidates.length === 0) return;
+		if (e.key === 'ArrowDown') {
+			e.preventDefault();
+			activeCandidateIdx = (activeCandidateIdx + 1) % filteredCandidates.length;
+		} else if (e.key === 'ArrowUp') {
+			e.preventDefault();
+			activeCandidateIdx =
+				(activeCandidateIdx - 1 + filteredCandidates.length) % filteredCandidates.length;
+		} else if (e.key === 'Enter' && filteredCandidates[activeCandidateIdx]) {
+			e.preventDefault();
+			pickCandidate(filteredCandidates[activeCandidateIdx]);
+		} else if (e.key === 'Escape') {
+			dropdownOpen = false;
+		}
+	}
+
+	const added = $derived(
+		(form?.action === 'add' || form?.action === 'addMember') && !form.errors ? form.slackId : null
+	);
+	const removed = $derived(form?.action === 'remove' && !form.errors ? form.slackId : null);
+	const addErrors = $derived(
+		form?.action === 'add' || form?.action === 'addMember' ? (form.errors ?? {}) : {}
+	);
 </script>
 
 <svelte:head>
@@ -107,10 +325,17 @@
 
 <div class="ui-theme">
 	<div class="part">
-		<p class="back"><a href="/admin">admin</a></p>
+		<div class="top-nav">
+			<Button variant="outline" size="sm" onclick={() => void goto('/admin')}>
+				<span class="btn-with-icon">
+					<Icon name="arrow-left" size={14} />
+					<span>back to admin</span>
+				</span>
+			</Button>
+		</div>
 		<h1>team</h1>
 		<p class="lede">who has which role. a change counts from their next page load.</p>
-		<!-- what each role can do, once up here, so the rows below stay small -->
+
 		<div class="key">
 			<Card paper seed={523} padding="md" wobble="always">
 				<dl>
@@ -124,337 +349,550 @@
 	</div>
 
 	<hr class="perf" />
+
+	<!-- Roles Table directly on the sheet -->
 	<section class="part">
-		<h2>the team <Badge>{data.members.length}</Badge></h2>
+		<div class="section-head">
+			<h2>roles <Badge>{data.members.length}</Badge></h2>
+		</div>
+
 		{#if removed}
-			<div class="note">
-				<Alert variant="success">removed {removedName || removed} from the team</Alert>
+			<div class="notice">
+				<Alert variant="accent">{removedName || removed} left the team.</Alert>
 			</div>
 		{/if}
-		<ul class="members">
-			{#each data.members as member (member.slackId)}
-				{@const you = member.slackId === data.me}
-				{@const label = member.name ?? member.slackId}
-				{@const rolesKey = `roles ${member.slackId}`}
-				{@const removeKey = `remove ${member.slackId}`}
-				{@const mine = form?.action !== 'add' && form?.slackId === member.slackId ? form : null}
-				{@const problem = mine?.errors?.roles ?? mine?.errors?.slackId}
-				<li>
-					<Card padding="md">
-						<div class="member">
-							<div class="who">
-								<!-- their slack picture, or their initials. the name right next to it says who -->
-								<span class="face" aria-hidden="true">
+
+		<div class="table-scroll">
+			<table class="roles-table">
+				<thead>
+					<tr>
+						<th class="col-member">member</th>
+						{#each ROLES as role (role.value)}
+							<th class="col-role" title={role.hint}>{role.value}</th>
+						{/each}
+						<th class="col-remove"><span class="sr-only">remove</span></th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each data.members as member (member.slackId)}
+						{@const adminOn = isAdminChecked(member.slackId, member.roles)}
+						{@const status = rowStatus[member.slackId]}
+						<tr>
+							<td class="col-member">
+								<div class="member-cell">
 									<Avatar
-										src={member.avatar ?? undefined}
-										name={label}
-										icon={member.name ? undefined : 'user'}
+										src={member.avatar ?? ''}
+										name={member.name ?? member.slackId}
 										size="sm"
+										shape="circle"
 									/>
-								</span>
-								<p>
-									<span class="name">{label}</span>
-									{#if member.name}<span class="id">{member.slackId}</span>{/if}
-									{#if you}<Badge size="sm" variant="accent">you</Badge>{/if}
-								</p>
+									<div class="member-info">
+										<div class="member-name-row">
+											<strong>{member.name ?? 'unknown'}</strong>
+											{#if member.slackId === data.me}
+												<Badge size="sm" variant="accent">you</Badge>
+											{/if}
+										</div>
+										<div class="member-sub">
+											{#if member.slackUsername}
+												<span class="handle">@{member.slackUsername}</span>
+											{/if}
+											<code>{member.slackId}</code>
+											{#if status?.state === 'saving'}
+												<span class="st saving">saving...</span>
+											{:else if status?.state === 'saved'}
+												<span class="st saved">saved</span>
+											{:else if status?.state === 'error'}
+												<span class="st err">{status.msg}</span>
+											{:else if member.locked}
+												<span class="st">{member.locked}</span>
+											{/if}
+										</div>
+									</div>
+								</div>
+							</td>
+
+							{#each ROLES as role (role.value)}
+								{@const on = displayChecked(member.slackId, role.value, member.roles)}
+								{@const disabled =
+									Boolean(member.locked) ||
+									!canGrant(role.value) ||
+									(role.value !== 'admin' && adminOn) ||
+									(member.slackId === data.me &&
+										role.value === 'admin' &&
+										member.roles.includes('admin'))}
+								<td class="col-role">
+									<div
+										class="cb-cell"
+										{@attach cellA11y(
+											`role-${role.value}`,
+											`${role.value} for ${member.name ?? member.slackId}`
+										)}
+									>
+										<Checkbox
+											bind:checked={
+												() => on,
+												(v) => void toggleRole(member.slackId, role.value, member.roles, v)
+											}
+											{disabled}
+										/>
+									</div>
+								</td>
+							{/each}
+
+							<td class="col-remove">
 								{#if member.removable}
-									<!-- two steps, like deleting a project: open it, then say yes -->
-									<details class="remove">
-										<summary>remove <span class="sr-only">{label}</span></summary>
-										<form method="POST" action="?/remove" use:enhance={removeAs(removeKey, label)}>
-											<input type="hidden" name="slackId" value={member.slackId} />
-											<Button
-												type="submit"
-												variant="danger"
-												size="sm"
-												wobble="interact"
-												disabled={sending === removeKey}
-											>
-												{sending === removeKey ? 'removing...' : `yes, remove ${label}`}
-											</Button>
-										</form>
-									</details>
+									<form
+										method="POST"
+										action="?/remove"
+										use:enhance={removeAs(
+											`remove ${member.slackId}`,
+											member.name ?? member.slackId
+										)}
+									>
+										<input type="hidden" name="slackId" value={member.slackId} />
+										<Button
+											type="submit"
+											size="sm"
+											variant="ghost"
+											disabled={sending === `remove ${member.slackId}`}
+										>
+											{sending === `remove ${member.slackId}` ? '...' : 'remove'}
+										</Button>
+									</form>
 								{/if}
-							</div>
-							<form class="roles" method="POST" action="?/roles" use:enhance={sendAs(rolesKey)}>
-								<input type="hidden" name="slackId" value={member.slackId} />
-								<fieldset aria-label="roles for {label}">
-									{#each ROLES as role (role.value)}
-										{@const off = Boolean(member.locked) || !canGrant(role.value)}
-										{@const on = ticked(member.slackId, role.value, member.roles)}
-										<div class="box" {@attach describedBy(`role-${role.value}`)}>
-											<Checkbox
-												label={role.value}
-												disabled={off}
-												bind:checked={
-													() => on, (now) => tick(member.slackId, role.value, member.roles, now)
-												}
-											/>
-											<!-- a greyed out box never sends, like a disabled checkbox. the server keeps those roles -->
-											{#if on && !off}<input type="hidden" name="roles" value={role.value} />{/if}
-										</div>
-									{/each}
-									{#if !member.locked}
-										<!-- the last cell of the grid, so save stays on a line with the boxes -->
-										<div class="save">
-											<Button
-												type="submit"
-												variant="primary"
-												wobble="interact"
-												disabled={sending === rolesKey}
-											>
-												{sending === rolesKey ? 'saving...' : 'save'}
-												<span class="sr-only">roles for {label}</span>
-											</Button>
-										</div>
-									{/if}
-								</fieldset>
-							</form>
-							{#if member.locked}
-								<!-- why someone cant change this row, instead of a save button -->
-								<p class="locked">{member.locked}</p>
-							{/if}
-							{#if problem}
-								<div class="note"><Alert variant="danger">{problem}</Alert></div>
-							{:else if mine?.action === 'roles'}
-								<div class="note"><Alert variant="success">saved</Alert></div>
-							{/if}
-						</div>
-					</Card>
-				</li>
-			{/each}
-		</ul>
+							</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
 	</section>
 
 	<hr class="perf" />
-	<form class="part add" method="POST" action="?/add" use:enhance={sendAs('add', true)}>
+
+	<!-- Add someone with username autocomplete -->
+	<section class="part add-part">
 		<h2>add someone</h2>
-		<Field
-			name="slackId"
-			label="their slack id"
-			hint="on their slack profile: the three dots, then copy member id"
-			placeholder="U0123ABCDE"
-			value={addValues.slackId}
-			error={addErrors.slackId}
-			required
-			maxlength={40}
-			autocomplete="off"
-		/>
-		<fieldset aria-describedby={addErrors.roles ? 'add-roles-error' : undefined}>
-			<legend>their roles</legend>
-			{#each addRoles as role (role.value)}
-				{@const on = ticked('add', role.value, addValues.roles)}
-				<Checkbox
-					label={role.value}
-					description={role.hint}
-					bind:checked={() => on, (now) => tick('add', role.value, addValues.roles, now)}
-				/>
-				{#if on}<input type="hidden" name="roles" value={role.value} />{/if}
+		<p class="sub">search by username or name, then tick their roles in the table above.</p>
+
+		{#if added}
+			<div class="notice">
+				<Alert variant="success">added {added} to the team — tick their roles above.</Alert>
+			</div>
+		{/if}
+
+		<form
+			method="POST"
+			action="?/addMember"
+			class="add-form"
+			use:enhance={sendAs('addMember', true)}
+		>
+			{#each effectiveSlackIds as sid (sid)}
+				<input type="hidden" name="slackId" value={sid} />
 			{/each}
-			{#if addErrors.roles}
-				<div class="note" id="add-roles-error">
-					<Alert variant="danger">{addErrors.roles}</Alert>
+
+			<div class="add-row">
+				<div class="combo-wrap">
+					<!-- svelte-ignore a11y_click_events_have_key_events -->
+					<!-- svelte-ignore a11y_no_static_element_interactions -->
+					<div
+						bind:this={chipBoxEl}
+						class="chip-box"
+						class:has-error={Boolean(addErrors.slackId)}
+						onclick={() => searchInputEl?.focus()}
+					>
+						{#each selectedCandidates as c (c.slackId)}
+							<span class="chip">
+								{#if c.avatar}
+									<img class="chip-avatar" src={c.avatar} alt="" />
+								{/if}
+								<span class="chip-label">
+									{c.slackUsername ? `@${c.slackUsername}` : c.name}
+								</span>
+								<button
+									type="button"
+									class="chip-x"
+									onclick={(e) => {
+										e.stopPropagation();
+										removeCandidate(c.slackId);
+									}}
+									aria-label="remove {c.name}"
+								>
+									×
+								</button>
+							</span>
+						{/each}
+						<input
+							bind:this={searchInputEl}
+							type="search"
+							class="chip-input"
+							placeholder={selectedCandidates.length === 0
+								? 'search @username, name, or paste U0123ABCDE...'
+								: 'add another...'}
+							bind:value={candidateQuery}
+							onkeydown={onCandidateKeyDown}
+							autocomplete="off"
+							aria-label="username, name, or slack id"
+						/>
+					</div>
+
+					{#if dropdownOpen && filteredCandidates.length > 0 && menuRect}
+						<ul
+							{@attach portalToBody}
+							class="suggestions ui-theme"
+							role="listbox"
+							aria-label="matching users"
+							style="top: {menuRect.top}px; left: {menuRect.left}px; width: {menuRect.width}px;"
+						>
+							{#each filteredCandidates as c, i (c.slackId)}
+								<li role="option" aria-selected={i === activeCandidateIdx}>
+									<button
+										type="button"
+										class="sug-btn"
+										class:active={i === activeCandidateIdx}
+										onmouseenter={() => (activeCandidateIdx = i)}
+										onclick={() => pickCandidate(c)}
+									>
+										<Avatar src={c.avatar ?? ''} name={c.name} size="sm" shape="circle" />
+										<span class="sug-main">
+											<strong>{c.name}</strong>
+											{#if c.slackUsername}
+												<span class="sug-sub">@{c.slackUsername}</span>
+											{/if}
+										</span>
+										<code class="sug-id">{c.slackId}</code>
+									</button>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+
+					{#if addErrors.slackId}
+						<p class="field-err">{addErrors.slackId}</p>
+					{/if}
 				</div>
-			{/if}
-		</fieldset>
-		<div class="actions">
-			<Button type="submit" variant="primary" wobble="interact" disabled={sending === 'add'}>
-				{sending === 'add' ? 'adding...' : 'add'}
-			</Button>
-			{#if added}
-				<div class="note"><Alert variant="success">added {added}</Alert></div>
-			{/if}
-		</div>
-	</form>
+
+				<Button
+					type="submit"
+					variant="primary"
+					size="sm"
+					wobble="interact"
+					disabled={effectiveSlackIds.length === 0 || sending === 'addMember'}
+				>
+					{#if sending === 'addMember'}
+						adding...
+					{:else if effectiveSlackIds.length > 1}
+						add {effectiveSlackIds.length} to team
+					{:else}
+						add to team
+					{/if}
+				</Button>
+			</div>
+		</form>
+	</section>
 </div>
 
 <style>
-	.back {
-		margin-bottom: 8px;
+	.top-nav {
+		margin-bottom: 12px;
+	}
+
+	.btn-with-icon {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.lede {
+		color: var(--ui-muted);
 	}
 
 	.key {
-		margin-top: 32px;
+		margin-top: 20px;
 	}
 
 	.key dl {
+		margin: 0;
 		display: grid;
-		gap: 4px;
+		grid-template-columns: auto 1fr;
+		gap: 8px 14px;
+		align-items: baseline;
 	}
 
 	.key dd {
+		margin: 0;
+		font-size: 0.9rem;
 		color: var(--ui-muted);
-		margin-bottom: 10px;
 	}
 
-	h2 {
+	.section-head {
+		margin-bottom: 14px;
+	}
+
+	.section-head h2,
+	.add-part h2 {
+		margin: 0;
+		font-size: 1.55rem;
 		display: flex;
 		align-items: center;
-		gap: 12px;
-		font-size: 2rem;
+		gap: 10px;
 	}
 
-	/* a short notice, as wide as what it says */
-	.note {
-		width: fit-content;
-		max-width: 100%;
+	.sub {
+		margin: 4px 0 14px;
+		font-size: 0.9rem;
+		color: var(--ui-muted);
 	}
 
-	h2 + .note {
-		margin-top: 16px;
+	.notice {
+		margin-bottom: 12px;
 	}
 
-	.members {
+	.table-scroll {
+		overflow-x: auto;
+	}
+
+	.roles-table {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: 0.88rem;
+	}
+
+	.roles-table th,
+	.roles-table td {
+		padding: 12px 8px;
+		border-bottom: 1px dashed var(--ui-border-soft);
+		vertical-align: middle;
+	}
+
+	.roles-table thead th {
+		padding-top: 4px;
+		padding-bottom: 10px;
+		font-size: 0.78rem;
+		font-weight: 700;
+		color: var(--ui-muted);
+		text-align: left;
+		border-bottom: 2px solid var(--ui-border);
+		white-space: nowrap;
+	}
+
+	.roles-table th.col-role,
+	.roles-table td.col-role {
+		text-align: center;
+		width: 1%;
+		padding-left: 10px;
+		padding-right: 10px;
+	}
+
+	.roles-table tbody tr:last-child td {
+		border-bottom: none;
+	}
+
+	.member-cell {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-width: 185px;
+	}
+
+	.member-info {
 		display: grid;
-		gap: 16px;
-		margin-top: 16px;
-		padding: 0;
-		list-style: none;
+		gap: 2px;
 	}
 
-	/* each row lays itself out by its own width, so it fits the narrow sheet and the wide one */
-	.members li {
-		container-type: inline-size;
+	.member-name-row {
+		display: flex;
+		align-items: center;
+		gap: 6px;
 	}
 
-	.member {
-		display: grid;
-		gap: 14px;
-	}
-
-	.who {
+	.member-sub {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		justify-content: space-between;
-		gap: 8px 16px;
+		gap: 6px;
+		font-size: 0.76rem;
+		color: var(--ui-muted);
 	}
 
-	.who p {
+	.st.saving {
+		color: var(--ui-muted);
+	}
+
+	.st.saved {
+		color: var(--ui-success);
+		font-weight: 600;
+	}
+
+	.st.err {
+		color: var(--ui-danger);
+		font-weight: 600;
+	}
+
+	.cb-cell {
+		display: inline-flex;
+		justify-content: center;
+	}
+
+	.col-remove {
+		text-align: right;
+		white-space: nowrap;
+	}
+
+	.add-part {
+		overflow: visible;
+	}
+
+	.add-form {
+		display: grid;
+		gap: 12px;
+		max-width: 720px;
+	}
+
+	.add-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.combo-wrap {
+		position: relative;
+		flex: 1;
+		min-width: 0;
+	}
+
+	.suggestions {
+		position: fixed;
+		z-index: 9999;
+		list-style: none;
+		margin: 0;
+		padding: 6px;
+		font-family: var(--ui-font, 'Pixellari', ui-sans-serif, system-ui, sans-serif);
+		background: var(--ui-surface);
+		border: 2px solid var(--ui-border);
+		border-radius: var(--ui-radius, 10px);
+		box-shadow: 0 8px 20px rgba(43, 15, 84, 0.14);
+		max-height: 240px;
+		overflow-y: auto;
+		display: grid;
+		gap: 2px;
+	}
+
+	.chip-box {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px;
+		min-height: 44px;
+		padding: 6px 10px;
+		background: var(--ui-surface);
+		border: 2px solid var(--ui-border);
+		border-radius: var(--ui-radius, 10px);
+		cursor: text;
+	}
+
+	.chip-box:focus-within {
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent, #ffbfea) 40%, transparent);
+	}
+
+	.chip-box.has-error {
+		border-color: var(--ui-danger);
+	}
+
+	.chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 3px 8px 3px 5px;
+		border-radius: 999px;
+		border: 1.5px solid var(--ui-border);
+		background: var(--ui-accent, #ffbfea);
+		color: var(--ui-accent-ink, #2b0f54);
+		font-size: 0.84rem;
+		font-weight: 600;
+		line-height: 1.2;
+	}
+
+	.chip-avatar {
+		width: 18px;
+		height: 18px;
+		border-radius: 999px;
+		object-fit: cover;
+		border: 1px solid var(--ui-border);
+		flex-shrink: 0;
+	}
+
+	.chip-x {
+		border: 0;
+		background: transparent;
+		color: inherit;
+		font-size: 1rem;
+		line-height: 1;
+		cursor: pointer;
+		padding: 0 2px;
+	}
+
+	.chip-input {
+		flex: 1 1 180px;
+		min-width: 180px;
+		height: 28px;
+		border: 0;
+		outline: none;
+		background: transparent;
+		color: var(--ui-ink);
+		font: inherit;
+		font-size: 0.94rem;
+		padding: 2px;
+	}
+
+	.field-err {
+		margin: 6px 0 0;
+		font-size: 0.84rem;
+		color: var(--ui-danger);
+	}
+
+	.sug-btn {
+		width: 100%;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 7px 10px;
+		border: 0;
+		border-radius: 7px;
+		background: transparent;
+		color: var(--ui-ink);
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.sug-btn.active,
+	.sug-btn:hover {
+		background: var(--ui-surface-hover);
+	}
+
+	.sug-main {
+		flex: 1;
+		min-width: 0;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: baseline;
-		gap: 4px 12px;
-		/* takes the room next to remove, so a long slack name wraps there instead of pushing it down */
-		flex: 1 1 12rem;
-		min-width: 0;
+		gap: 6px;
 	}
 
-	/* its own column, so a long name wraps next to the picture instead of under it */
-	.face {
-		display: flex;
-		flex: none;
-	}
-
-	.name {
-		font-family: var(--ui-font-heading);
-		font-size: 1.25rem;
-		overflow-wrap: anywhere;
-	}
-
-	.id {
+	.sug-sub,
+	.sug-id {
+		font-size: 0.8rem;
 		color: var(--ui-muted);
 	}
 
-	/* on the right, also when a long name pushes it onto its own line */
-	.remove {
-		display: grid;
-		justify-items: end;
-		margin-left: auto;
-	}
 
-	.remove summary {
-		cursor: pointer;
-		list-style: none;
-		font-family: var(--ui-font-heading);
-		color: var(--ui-muted);
-		text-decoration: underline 2px;
-		text-underline-offset: 3px;
-	}
 
-	.remove summary::-webkit-details-marker {
-		display: none;
-	}
-
-	.remove[open] summary {
-		margin-bottom: 8px;
-	}
-
-	fieldset {
-		border: 0;
-		padding: 0;
-		margin: 0;
-		min-width: 0;
-	}
-
-	/* the boxes in a grid, so every role sits in the same spot on every row. save takes the last
-	   cell, so it stays on a line with the boxes instead of dropping under them */
-	.roles fieldset {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		align-items: center;
-		gap: 10px 12px;
-	}
-
-	.save {
-		grid-column: -2 / -1;
-		justify-self: end;
-	}
-
-	/* why someone cant change this row, instead of a save button */
-	.locked {
-		color: var(--ui-muted);
-	}
-
-	.add {
-		display: grid;
-		gap: 28px;
-	}
-
-	.add fieldset {
-		display: grid;
-		gap: 12px;
-	}
-
-	legend {
-		font-family: var(--ui-font-heading);
-		margin-bottom: 8px;
-	}
-
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 16px;
-	}
-
-	@container (min-width: 17rem) {
-		.roles fieldset {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-	}
-
-	@container (min-width: 26rem) {
-		.roles fieldset {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-		}
-	}
-
-	@container (min-width: 33rem) {
-		.roles fieldset {
-			grid-template-columns: repeat(4, minmax(0, 1fr));
-		}
-	}
-
-	@media (min-width: 640px) {
-		.key dl {
-			grid-template-columns: max-content 1fr;
-			align-items: baseline;
-			gap: 6px 24px;
-		}
-
-		.key dd {
-			margin-bottom: 0;
+	@media (max-width: 560px) {
+		.add-row {
+			flex-direction: column;
+			align-items: stretch;
 		}
 	}
 </style>

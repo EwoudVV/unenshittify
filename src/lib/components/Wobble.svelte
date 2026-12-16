@@ -18,8 +18,11 @@
 		tearEdges?: readonly TornEdge[];
 		/** deterministic seed for outline & tear teeth */
 		seed?: number;
+		/** draw only the border stroke above content (no fill) */
+		strokeOnly?: boolean;
 	}
-	let { radius = 10, jitter = 1.5, tear = 0, tearEdges, seed }: Props = $props();
+	let { radius = 10, jitter = 1.5, tear = 0, tearEdges, seed, strokeOnly = false }: Props =
+		$props();
 
 	// so two outlines never wobble the same way
 	const fallbackSeed = Math.floor(Math.random() * 2 ** 31);
@@ -36,18 +39,47 @@
 				)
 			: []
 	);
+
+	const hasBottomTearFallback = $derived(
+		tear > 0 &&
+			(!tearEdges ||
+				tearEdges.length === 0 ||
+				(tearEdges.length === 1 && tearEdges[0] === 'bottom'))
+	);
+
+	// Deterministic jagged bottom path for immediate SSR/pre-hydration paint (960x28 viewBox)
+	const SSR_TEAR_STROKE =
+		'M960 0L960 12L936 4L911 22L883 7L858 24L831 5L804 20L779 8L750 25L724 6L696 22L669 4L642 23L616 7L588 21L561 5L535 24L508 6L481 20L454 5L427 23L401 7L374 22L347 4L320 24L293 6L267 21L239 5L212 23L186 7L158 20L132 6L104 24L77 5L51 22L24 8L0 15L0 0';
+	const SSR_TEAR_FILL = `${SSR_TEAR_STROKE}Z`;
 </script>
 
 <span
 	class="wobble"
 	class:drawn={frames.length > 0}
+	class:stroke-only={strokeOnly}
+	class:torn-bottom-fallback={frames.length === 0 && hasBottomTearFallback}
 	style:--tear="{tear}px"
+	style:--fallback-radius="{radius}px"
 	bind:clientWidth={width}
 	bind:clientHeight={height}
+	{@attach (el) => {
+		const sync = () => {
+			if (el.clientWidth && el.clientHeight) {
+				width = el.clientWidth;
+				height = el.clientHeight;
+			}
+		};
+		sync();
+		const ro = new ResizeObserver(sync);
+		ro.observe(el);
+		if (el.parentElement) ro.observe(el.parentElement);
+		return () => ro.disconnect();
+	}}
 	aria-hidden="true"
 >
 	{#if frames.length}
 		<svg
+			class="boil-svg"
 			width={width + pad * 2}
 			height={height + pad * 2}
 			viewBox="{-pad} {-pad} {width + pad * 2} {height + pad * 2}"
@@ -55,6 +87,12 @@
 			{#each frames as d, i (i)}
 				<path {d} style:animation-delay="calc(var(--frame) * {i})" />
 			{/each}
+		</svg>
+	{:else if hasBottomTearFallback}
+		<span class="fallback-body"></span>
+		<svg class="fallback-tear" viewBox="0 0 960 28" preserveAspectRatio="none">
+			<path class="fallback-tear-fill" d={SSR_TEAR_FILL} />
+			<path class="fallback-tear-stroke" d={SSR_TEAR_STROKE} />
 		</svg>
 	{/if}
 </span>
@@ -75,19 +113,69 @@
 			var(--wobble-stroke, var(--ui-border, var(--color-ink)));
 	}
 
+	.wobble.stroke-only {
+		z-index: 10;
+		--fill: transparent;
+		background: none;
+	}
+
+	.wobble.stroke-only .fallback-body {
+		background: transparent;
+	}
+
+	.wobble.torn-bottom-fallback {
+		border-radius: 0;
+		background: none;
+		box-shadow: none;
+	}
+
+	.fallback-body {
+		position: absolute;
+		inset: 0 0 var(--tear) 0;
+		background: var(--fill);
+		border-top: var(--line, 3px) solid var(--wobble-stroke, var(--ui-border, var(--color-ink)));
+		border-left: var(--line, 3px) solid var(--wobble-stroke, var(--ui-border, var(--color-ink)));
+		border-right: var(--line, 3px) solid var(--wobble-stroke, var(--ui-border, var(--color-ink)));
+		border-top-left-radius: var(--fallback-radius, 10px);
+		border-top-right-radius: var(--fallback-radius, 10px);
+	}
+
+	.fallback-tear {
+		position: absolute;
+		left: calc(var(--line, 3px) / 2);
+		right: calc(var(--line, 3px) / 2);
+		bottom: 0;
+		width: calc(100% - var(--line, 3px));
+		height: var(--tear);
+		overflow: visible;
+	}
+
+	.fallback-tear-fill {
+		fill: var(--fill, none);
+		stroke: none;
+	}
+
+	.fallback-tear-stroke {
+		fill: none;
+		stroke: var(--wobble-stroke, var(--ui-border, var(--color-ink)));
+		stroke-width: var(--line, 3px);
+		stroke-linejoin: round;
+		vector-effect: non-scaling-stroke;
+	}
+
 	.drawn {
 		background: none;
 		box-shadow: none;
 	}
 
-	svg {
+	.boil-svg {
 		position: absolute;
 		left: -8px;
 		top: -8px;
 		overflow: visible;
 	}
 
-	path {
+	.boil-svg path {
 		fill: var(--fill, none);
 		stroke: var(--wobble-stroke, var(--ui-border, var(--color-ink)));
 		stroke-width: var(--line, 3px);
@@ -108,19 +196,21 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		path {
+		.boil-svg path {
 			animation: none;
 		}
-		path:first-child {
+		.boil-svg path:first-child {
 			visibility: visible;
 		}
 	}
 
-	:global([data-ui-motion='reduced']) path {
+	:global([data-ui-motion='reduced']) .boil-svg path,
+	:global([data-ui-wobble='off']) .boil-svg path {
 		animation: none;
 	}
 
-	:global([data-ui-motion='reduced']) path:first-child {
+	:global([data-ui-motion='reduced']) .boil-svg path:first-child,
+	:global([data-ui-wobble='off']) .boil-svg path:first-child {
 		visibility: visible;
 	}
 </style>

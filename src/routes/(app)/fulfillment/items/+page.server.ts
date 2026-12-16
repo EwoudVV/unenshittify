@@ -1,7 +1,7 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { requireStaff } from '#lib/server/access.ts';
 import { idFrom, shopkeeper } from '#lib/server/fulfillment.ts';
-import { loadItemsForStaff, setItemActive, ShopProblem } from '#lib/server/shop.ts';
+import { deleteItem, loadItemsForStaff, setItemActive, ShopProblem } from '#lib/server/shop.ts';
 import { SHOP_PROBLEMS } from '#lib/shop.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -30,5 +30,17 @@ export const actions: Actions = {
 			throw err;
 		}
 		return { id, turned: turn };
+	},
+	delete: async ({ locals, request }) => {
+		const staff = await shopkeeper(locals);
+		const form = await request.formData();
+		const id = idFrom(form.get('id'));
+		try {
+			await deleteItem(staff, id);
+		} catch (err) {
+			if (err instanceof ShopProblem) return fail(409, { id, problem: SHOP_PROBLEMS[err.reason] });
+			throw err;
+		}
+		redirect(303, '/fulfillment/items?done=deleted');
 	}
 };

@@ -1,0 +1,103 @@
+import { GITHUB_TOKEN } from '$app/env/private';
+import { parseGithubRepo } from './github.ts';
+
+const BOM_CACHE_TTL_MS = 10 * 60 * 1000;
+const bomRowsCache = ((
+	globalThis as { __hwBomRowsCache?: Map<string, { rows: string[][]; expiresAt: number }> }
+).__hwBomRowsCache ??= new Map());
+
+/** Parses up to 40 non-empty rows of a CSV string into a 2D array of trimmed cells. */
+export function parseCsvRows(csv: string, maxRows = 40): string[][] {
+	const rows: string[][] = [];
+	let row: string[] = [];
+	let cell = '';
+	let inQuotes = false;
+	for (let i = 0; i < csv.length; i++) {
+		const ch = csv[i];
+		if (ch === '"') {
+			if (inQuotes && csv[i + 1] === '"') {
+				cell += '"';
+				i++;
+			} else {
+				inQuotes = !inQuotes;
+			}
+		} else if (ch === ',' && !inQuotes) {
+			row.push(cell.trim());
+			cell = '';
+		} else if ((ch === '\n' || ch === '\r') && !inQuotes) {
+			if (ch === '\r' && csv[i + 1] === '\n') i++;
+			row.push(cell.trim());
+			if (row.some((c) => c.length > 0)) rows.push(row);
+			row = [];
+			cell = '';
+			if (rows.length >= maxRows) break;
+		} else {
+			cell += ch;
+		}
+	}
+	if (rows.length < maxRows && (cell.length > 0 || row.length > 0)) {
+		row.push(cell.trim());
+		if (row.some((c) => c.length > 0)) rows.push(row);
+	}
+	return rows;
+}
+
+/** Fetches and parses BOM.csv from a public GitHub repo (optionally at a point in time), with a 10-minute in-memory cache. */
+export async function fetchRepoBomRows(
+	repoUrl: string | null | undefined,
+	opts: { bypassCache?: boolean; at?: Date } = {}
+): Promise<string[][]> {
+	const parsed = parseGithubRepo(repoUrl ?? '');
+	if (!parsed) return [];
+	const atKey = opts.at ? `@${opts.at.getTime()}` : '@HEAD';
+	const cacheKey = `${parsed.owner.toLowerCase()}/${parsed.repo.toLowerCase()}${atKey}`;
+	const cached = bomRowsCache.get(cacheKey);
+	if (!opts.bypassCache && cached && cached.expiresAt > Date.now()) {
+		return cached.rows;
+	}
+
+	const token = (GITHUB_TOKEN ?? process.env.GITHUB_TOKEN ?? '').trim();
+	const headers: Record<string, string> = {
+		Accept: 'application/vnd.github+json',
+		'User-Agent': 'unenshittify-bom'
+	};
+	if (token) headers.Authorization = `Bearer ${token}`;
+
+	try {
+		let ref = 'HEAD';
+		if (opts.at) {
+			const commitsRes = await fetch(
+				`https://api.github.com/repos/${parsed.owner}/${parsed.repo}/commits?until=${encodeURIComponent(opts.at.toISOString())}&per_page=1`,
+				{ headers, signal: AbortSignal.timeout(4000) }
+			);
+			if (commitsRes.ok) {
+				const commits = (await commitsRes.json().catch(() => null)) as Array<{ sha?: string }> | null;
+				if (commits?.[0]?.sha) ref = commits[0].sha;
+			}
+		}
+
+		const res = await fetch(
+			`https://api.github.com/repos/${parsed.owner}/${parsed.repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`,
+			{ headers, signal: AbortSignal.timeout(4000) }
+		);
+		if (!res.ok) return cached?.rows ?? [];
+		const tree = (await res.json()) as { tree?: Array<{ path?: string; type?: string }> };
+		const bomPath = tree.tree?.find(
+			(e) => e.type === 'blob' && typeof e.path === 'string' && /(^|\/)bom[^/]*\.csv$/i.test(e.path)
+		)?.path;
+		if (!bomPath) {
+			bomRowsCache.set(cacheKey, { rows: [], expiresAt: Date.now() + BOM_CACHE_TTL_MS });
+			return [];
+		}
+		const rawRes = await fetch(
+			`https://raw.githubusercontent.com/${parsed.owner}/${parsed.repo}/${encodeURIComponent(ref)}/${bomPath}`,
+			{ signal: AbortSignal.timeout(4000) }
+		);
+		if (!rawRes.ok) return cached?.rows ?? [];
+		const rows = parseCsvRows(await rawRes.text());
+		bomRowsCache.set(cacheKey, { rows, expiresAt: Date.now() + BOM_CACHE_TTL_MS });
+		return rows;
+	} catch {
+		return cached?.rows ?? [];
+	}
+}

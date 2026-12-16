@@ -71,7 +71,8 @@ export async function fetchHackatimeProjects(
 		apiKey?: string;
 	} = {}
 ): Promise<HackatimeResult> {
-	const { since, until, projects, fetchFn = fetch, baseUrl = BASE_URL, apiKey } = opts;
+	const { since, until, projects, fetchFn = fetch, apiKey } = opts;
+	const baseUrl = (opts.baseUrl || BASE_URL).trim();
 	const id = identifier.trim();
 	if (!id) return { ok: false, reason: 'not_found' };
 	const names = projects?.map((name) => name.trim()).filter(Boolean);
@@ -123,6 +124,32 @@ export async function fetchHackatimeProjects(
 		console.warn('hackatime lookup failed:', err instanceof Error ? err.message : err);
 		return { ok: false, reason: 'unavailable' };
 	}
+}
+
+export type HackatimeProjectsState = 'ok' | 'not_linked' | 'not_found' | 'private' | 'unavailable';
+
+export interface HackatimeProjectOption {
+	name: string;
+	seconds: number;
+}
+
+/**
+ * the projects and their tracked time, for the picker on the project form. never throws.
+ * identifier is the linked hackatime id, or the slack id for older accounts
+ */
+export async function hackatimeProjectOptions(
+	identifier: string | null,
+	opts: { fetchFn?: typeof fetch; baseUrl?: string } = {}
+): Promise<{ state: HackatimeProjectsState; projects: HackatimeProjectOption[] }> {
+	if (!identifier) return { state: 'not_linked', projects: [] };
+	const result = await fetchHackatimeProjects(identifier, opts);
+	if (!result.ok) return { state: result.reason, projects: [] };
+	const projects = result.projects
+		.filter((project) => project.seconds > 0)
+		.map((project) => ({ name: project.name, seconds: project.seconds }))
+		// the ones with the most time first: thats usually the project they mean
+		.sort((a, b) => b.seconds - a.seconds || a.name.localeCompare(b.name));
+	return { state: 'ok', projects };
 }
 
 export type AiTimeResult =
@@ -200,4 +227,110 @@ export function secondsToHours(seconds: number): number {
 	if (!Number.isFinite(seconds) || seconds <= 0) return 0;
 	// count whole 6 minute blocks first, so float maths can't push it up
 	return Math.floor(seconds / 360) / 10;
+}
+
+/**
+ * linking someone's hackatime account. it speaks normal oauth 2.0 (authorization code), and
+ * the token is only used once, right after, to read their id. no hackatime tokens are stored.
+ */
+
+export interface HackatimeOAuthConfig {
+	/** https://hackatime.hackclub.com, without a trailing slash */
+	baseUrl: string;
+	clientId: string;
+	clientSecret: string;
+}
+
+export class HackatimeOAuthError extends Error {
+	override name = 'HackatimeOAuthError';
+}
+
+/** only the profile scope: it has the user id, and asking for less is better */
+export const HACKATIME_OAUTH_SCOPES = 'profile';
+
+/** where to send someone to link their hackatime. state comes back on the callback */
+export function buildHackatimeAuthorizeUrl(
+	config: HackatimeOAuthConfig,
+	redirectUri: string,
+	state: string
+): string {
+	const url = new URL(`${config.baseUrl}/oauth/authorize`);
+	url.searchParams.set('response_type', 'code');
+	url.searchParams.set('client_id', config.clientId);
+	url.searchParams.set('redirect_uri', redirectUri);
+	url.searchParams.set('scope', HACKATIME_OAUTH_SCOPES);
+	url.searchParams.set('state', state);
+	return url.toString();
+}
+
+const oauthTokenSchema = z.object({ access_token: z.string().min(1) });
+
+/** trades the code from the callback for an access token. the token is only used once */
+export async function exchangeHackatimeCode(
+	config: HackatimeOAuthConfig,
+	code: string,
+	redirectUri: string,
+	fetchFn: typeof fetch = fetch
+): Promise<string> {
+	const res = await fetchFn(`${config.baseUrl}/oauth/token`, {
+		method: 'POST',
+		headers: {
+			'content-type': 'application/x-www-form-urlencoded',
+			accept: 'application/json'
+		},
+		body: new URLSearchParams({
+			grant_type: 'authorization_code',
+			code,
+			redirect_uri: redirectUri,
+			client_id: config.clientId,
+			client_secret: config.clientSecret
+		}),
+		signal: AbortSignal.timeout(TIMEOUT_MS)
+	});
+	if (!res.ok) {
+		throw new HackatimeOAuthError(`token exchange failed with ${res.status}`);
+	}
+	const parsed = oauthTokenSchema.safeParse(await res.json().catch(() => null));
+	if (!parsed.success) {
+		throw new HackatimeOAuthError('token response had no access_token');
+	}
+	return parsed.data.access_token;
+}
+
+const profileSchema = z.object({
+	// hackatime sends a number today, but a string id would mean the same person
+	id: z.union([z.number(), z.string()]).transform(String),
+	slack_id: z.string().nullish(),
+	github_username: z.string().nullish()
+});
+
+export interface HackatimeProfile {
+	/** hackatime's user id, as a string (the users row stores it) */
+	id: string;
+	slackId: string | null;
+	githubUsername: string | null;
+}
+
+/** who the access token belongs to. only the id is kept, the rest is there if we need it */
+export async function fetchHackatimeProfile(
+	config: Pick<HackatimeOAuthConfig, 'baseUrl'>,
+	accessToken: string,
+	fetchFn: typeof fetch = fetch
+): Promise<HackatimeProfile> {
+	const res = await fetchFn(`${config.baseUrl}/api/v1/authenticated/me`, {
+		headers: { authorization: `Bearer ${accessToken}`, accept: 'application/json' },
+		signal: AbortSignal.timeout(TIMEOUT_MS)
+	});
+	if (!res.ok) {
+		throw new HackatimeOAuthError(`profile fetch failed with ${res.status}`);
+	}
+	const parsed = profileSchema.safeParse(await res.json().catch(() => null));
+	if (!parsed.success) {
+		throw new HackatimeOAuthError('profile had no id');
+	}
+	return {
+		id: parsed.data.id,
+		slackId: parsed.data.slack_id ?? null,
+		githubUsername: parsed.data.github_username ?? null
+	};
 }

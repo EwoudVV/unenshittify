@@ -4,6 +4,48 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="text-scale" content="scale" />
+		<script>
+			try {
+				var raw = localStorage.getItem('ue_a11y_prefs_v1');
+				var prefs = raw ? JSON.parse(raw) : {};
+				var theme = prefs.theme === 'dark' || prefs.theme === 'light' ? prefs.theme : 'system';
+				var dark =
+					theme === 'dark' ||
+					(theme === 'system' &&
+						window.matchMedia &&
+						window.matchMedia('(prefers-color-scheme: dark)').matches);
+				var root = document.documentElement;
+				if (dark) {
+					root.setAttribute('data-ui-mode', 'dark');
+					root.style.color = '#f5ecff';
+				}
+				if (prefs.reduceAnimations) root.setAttribute('data-ui-motion', 'reduced');
+				if (prefs.disableWiggle) root.setAttribute('data-ui-wobble', 'off');
+				if (prefs.dyslexicFont) {
+					root.setAttribute('data-ui-dyslexic', 'true');
+					root.setAttribute('data-ui-font', 'dyslexic');
+				}
+				var bg = prefs.bgPreset || 'pink-tile';
+				if (bg === 'mint-tile') {
+					root.style.backgroundColor = '#cdebd6';
+					root.style.backgroundImage =
+						'linear-gradient(90deg, rgba(255,245,237,0.55) 0 1px, transparent 1px 63px, rgba(255,245,237,0.55) 63px), linear-gradient(rgba(255,245,237,0.55) 0 1px, transparent 1px 63px, rgba(255,245,237,0.55) 63px)';
+				} else if (bg === 'plum-grid' || (dark && bg === 'pink-tile')) {
+					root.style.backgroundColor = '#1e0a3c';
+					root.style.backgroundImage =
+						'linear-gradient(90deg, rgba(255,191,234,0.12) 0 1px, transparent 1px 63px, rgba(255,191,234,0.12) 63px), linear-gradient(rgba(255,191,234,0.12) 0 1px, transparent 1px 63px, rgba(255,191,234,0.12) 63px)';
+				} else if (bg === 'custom' && typeof prefs.customBgUrl === 'string' && prefs.customBgUrl.trim()) {
+					var url = prefs.customBgUrl.trim();
+					if (/^(https?:\/\/|\/|data:image\/)/i.test(url)) {
+						root.style.backgroundColor = '#1e0a3c';
+						root.style.backgroundImage = 'url("' + url.replace(/"/g, '%22') + '")';
+						root.style.backgroundSize = 'cover';
+						root.style.backgroundPosition = 'center';
+						root.style.backgroundAttachment = 'fixed';
+					}
+				}
+			} catch (e) {}
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">
