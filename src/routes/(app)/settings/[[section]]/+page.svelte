@@ -236,9 +236,15 @@
 			}
 		};
 		window.addEventListener('popstate', onPopState);
+		// the corner light/dark button changed the theme, so the picker follows it
+		const onThemeToggle = () => {
+			a11y.theme = loadA11yPrefs().theme;
+		};
+		window.addEventListener('ue-theme-change', onThemeToggle);
 		return () => {
 			mq.removeEventListener('change', onChange);
 			window.removeEventListener('popstate', onPopState);
+			window.removeEventListener('ue-theme-change', onThemeToggle);
 		};
 	});
 
@@ -559,16 +565,13 @@
 										wobble="interact"
 										bind:value={() => a11y.theme, (v) => (a11y.theme = v as SiteTheme)}
 										items={[
-											{ value: 'system', label: 'system (auto)', icon: 'laptop' },
 											{ value: 'light', label: 'light', icon: 'sun' },
 											{ value: 'dark', label: 'dark', icon: 'moon' }
 										]}
 										label="site theme"
 									/>
 									<p class="hint">
-										{#if a11y.theme === 'system'}
-											follows your device light or dark mode automatically.
-										{:else if a11y.theme === 'dark'}
+										{#if a11y.theme === 'dark'}
 											deep charcoal paper with violet accents.
 										{:else}
 											warm cream toilet paper sheet.

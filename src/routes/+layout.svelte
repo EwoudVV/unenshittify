@@ -7,6 +7,7 @@
 	import { applyA11yPrefs, loadA11yPrefs } from '#lib/accessibility.ts';
 	import { initCrashTracker, trackNavigation } from '#lib/crashTracker.ts';
 	import AdminCommandPalette from '#lib/components/AdminCommandPalette.svelte';
+	import ThemeToggle from '#lib/components/ThemeToggle.svelte';
 	import WorkspaceSidebar from '#lib/components/WorkspaceSidebar.svelte';
 	import type { WorkspaceShellData } from '#lib/server/workspaceShell.ts';
 	import type { LayoutProps } from './$types';
@@ -16,14 +17,7 @@
 	onMount(() => {
 		applyA11yPrefs(loadA11yPrefs());
 		const stopCrashTracker = initCrashTracker();
-		const mq = window.matchMedia('(prefers-color-scheme: dark)');
-		const onSystemThemeChange = () => {
-			const prefs = loadA11yPrefs();
-			if (prefs.theme === 'system') applyA11yPrefs(prefs);
-		};
-		mq.addEventListener('change', onSystemThemeChange);
 		return () => {
-			mq.removeEventListener('change', onSystemThemeChange);
 			stopCrashTracker();
 		};
 	});
@@ -129,6 +123,10 @@
 
 {#if showAdminCommandPalette}
 	<AdminCommandPalette />
+{/if}
+
+{#if !page.url.pathname.startsWith('/ui')}
+	<ThemeToggle raised={Boolean(workspaceShell)} />
 {/if}
 
 {@render children()}

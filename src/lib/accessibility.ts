@@ -1,4 +1,5 @@
-export type SiteTheme = 'system' | 'light' | 'dark';
+/** light unless someone picks dark. the device's own setting is ignored on purpose */
+export type SiteTheme = 'light' | 'dark';
 export type BgPreset = 'pink-tile' | 'mint-tile' | 'plum-grid' | 'custom';
 
 export interface A11yPrefs {
@@ -18,18 +19,13 @@ export const DEFAULT_A11Y_PREFS: A11yPrefs = {
 	disableWiggle: false,
 	dyslexicFont: false,
 	compactSidebar: false,
-	theme: 'system',
+	theme: 'light',
 	bgPreset: 'pink-tile',
 	customBgUrl: ''
 };
 
 export function resolveEffectiveTheme(theme: SiteTheme): 'light' | 'dark' {
-	if (theme === 'dark') return 'dark';
-	if (theme === 'light') return 'light';
-	if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-		return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-	}
-	return 'light';
+	return theme === 'dark' ? 'dark' : 'light';
 }
 
 export function loadA11yPrefs(): A11yPrefs {
@@ -43,10 +39,8 @@ export function loadA11yPrefs(): A11yPrefs {
 			disableWiggle: Boolean(parsed.disableWiggle),
 			dyslexicFont: Boolean(parsed.dyslexicFont),
 			compactSidebar: Boolean(parsed.compactSidebar),
-			theme:
-				parsed.theme === 'dark' || parsed.theme === 'light' || parsed.theme === 'system'
-					? parsed.theme
-					: 'system',
+			// older saves can say 'system', which now means light
+			theme: parsed.theme === 'dark' ? 'dark' : 'light',
 			bgPreset:
 				parsed.bgPreset === 'mint-tile' ||
 				parsed.bgPreset === 'plum-grid' ||

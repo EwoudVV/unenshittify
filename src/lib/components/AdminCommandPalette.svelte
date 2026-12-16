@@ -310,13 +310,6 @@
 			keywords: '/ /theme light mode'
 		},
 		{
-			id: 'cmd:theme-system',
-			label: '/theme system',
-			group: 'utility',
-			icon: 'laptop',
-			keywords: '/ /theme system auto'
-		},
-		{
 			id: 'cmd:sidebar-compact',
 			label: '/sidebar compact',
 			group: 'utility',
@@ -577,7 +570,6 @@
 			const prefs = loadA11yPrefs();
 			if (cmd === 'theme-dark') saveA11yPrefs({ ...prefs, theme: 'dark' });
 			else if (cmd === 'theme-light') saveA11yPrefs({ ...prefs, theme: 'light' });
-			else if (cmd === 'theme-system') saveA11yPrefs({ ...prefs, theme: 'system' });
 			else if (cmd === 'sidebar-compact') saveA11yPrefs({ ...prefs, compactSidebar: true });
 			else if (cmd === 'sidebar-full') saveA11yPrefs({ ...prefs, compactSidebar: false });
 			return;
