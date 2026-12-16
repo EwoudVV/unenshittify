@@ -25,10 +25,8 @@ export function permuteId30(seq: number): number {
  * into a non-sequential 9–10 digit integer ID with zero collision risk.
  */
 export async function nextRandomId(db: DbClient, table: string): Promise<number> {
-	const rows = await db.$queryRawUnsafe<{ seq: number }[]>(
-		`SELECT nextval(pg_get_serial_sequence($1, 'id'))::int AS seq`,
-		table
-	);
+	const rows = await db.$queryRaw<{ seq: number }[]>`
+		SELECT nextval(pg_get_serial_sequence(${table}, 'id'))::int AS seq`;
 	const seq = rows[0]?.seq ?? 1;
 	return permuteId30(seq);
 }

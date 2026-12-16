@@ -757,7 +757,6 @@ export async function placeOrder(
 	input: OrderInput
 ): Promise<{ orderId: number; totalRolls: number }> {
 	return getPrisma().$transaction(async (tx) => {
-		const orderId = await nextRandomId(tx, 'shop_orders');
 		// their balance row stays locked until this commits, so a second order at the same
 		// moment waits here and then sees what this one left
 		const locked = await tx.$queryRaw<{ balance: Prisma.Decimal }[]>`
@@ -829,6 +828,7 @@ export async function placeOrder(
 		});
 		if (!snapshot) throw new ShopProblem('gone');
 
+		const orderId = await nextRandomId(tx, 'shop_orders');
 		const order = await tx.shopOrder.create({
 			data: {
 				id: orderId,

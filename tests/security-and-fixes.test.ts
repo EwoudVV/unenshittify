@@ -257,7 +257,7 @@ describe('ship action and journals', () => {
 		fd.set('content', 'short');
 		fd.set('timeLogged', '0');
 
-		const res = (await projectActions.logJournal({
+		const res = (await projectActions.addJournalEntry({
 			locals: { user: { id: 5 } },
 			params: { id: '10' },
 			request: new Request('https://example.com/projects/10', { method: 'POST', body: fd })
