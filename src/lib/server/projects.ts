@@ -4,6 +4,7 @@ import { logEvent } from './audit.ts';
 import { checkRepo } from './github.ts';
 import { fetchHackatimeProjects } from './hackatime.ts';
 import { getPrisma } from './prisma.ts';
+import { nextRandomId } from './randomId.ts';
 
 function isHttpUrl(value: string): boolean {
 	if (!/^https?:\/\//i.test(value)) return false;
@@ -205,7 +206,8 @@ export async function getOwnedProject(userId: number, projectId: number) {
 
 export async function createProject(userId: number, input: ProjectInput) {
 	return getPrisma().$transaction(async (tx) => {
-		const project = await tx.project.create({ data: { userId, ...input } });
+		const id = await nextRandomId(tx, 'projects');
+		const project = await tx.project.create({ data: { id, userId, ...input } });
 		await logEvent(
 			{
 				actorType: 'user',

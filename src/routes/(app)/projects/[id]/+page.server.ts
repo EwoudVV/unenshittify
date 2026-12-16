@@ -8,6 +8,7 @@ import { resolveMarkdownEmojis } from '#lib/server/emojis.ts';
 import { fetchHackatimeProjects } from '#lib/server/hackatime.ts';
 import { getPrecomputedPalette } from '#lib/server/imagePalette.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
+import { CLAIM_MINUTES } from '#lib/server/review.ts';
 import { logEvent } from '#lib/server/audit.ts';
 import {
 	JOURNAL_MAX_HOURS,
@@ -553,18 +554,26 @@ export const actions: Actions = {
 		}
 
 		const prisma = getPrisma();
+		const claimCutoff = new Date(Date.now() - CLAIM_MINUTES * 60_000);
 		const existingClaim = await prisma.reviewClaim.findUnique({
 			where: { shipId: pendingShip.id },
-			select: { shipId: true }
+			select: { shipId: true, lastSeenAt: true }
 		});
-		if (existingClaim) {
+		if (existingClaim && existingClaim.lastSeenAt >= claimCutoff) {
 			return fail(409, {
 				queueError: 'a reviewer has already claimed this ship, so it cannot be withdrawn.'
 			});
 		}
 
-		const deleted = await prisma.ship.deleteMany({
-			where: { id: pendingShip.id, projectId, status: 'pending', claim: null }
+		const deleted = await prisma.$transaction(async (tx) => {
+			if (existingClaim) {
+				await tx.reviewClaim.deleteMany({
+					where: { shipId: pendingShip.id, lastSeenAt: { lt: claimCutoff } }
+				});
+			}
+			return tx.ship.deleteMany({
+				where: { id: pendingShip.id, projectId, status: 'pending', claim: null }
+			});
 		});
 		if (deleted.count === 0) {
 			return fail(409, { queueError: 'that ship was already claimed or reviewed.' });

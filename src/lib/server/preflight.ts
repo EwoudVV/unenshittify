@@ -1,6 +1,7 @@
 import { GITHUB_TOKEN } from '$app/env/private';
 import { createHash } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
+import https from 'node:https';
 import { isIP } from 'node:net';
 import { checkRepo, parseGithubRepo } from './github.ts';
 
@@ -155,10 +156,25 @@ async function fetchRepoInspection(repoUrl: string): Promise<RepoInspection> {
 	};
 }
 
-function isPrivateOrReservedIp(ip: string): boolean {
+function parseV4MappedIpv6(normalized: string): string | null {
+	if (!normalized.startsWith('::ffff:')) return null;
+	const rest = normalized.slice(7);
+	if (isIP(rest) === 4) return rest;
+	const hexParts = rest.split(':');
+	if (hexParts.length === 2 && hexParts.every((p) => /^[0-9a-f]{1,4}$/i.test(p))) {
+		const hi = parseInt(hexParts[0], 16);
+		const lo = parseInt(hexParts[1], 16);
+		return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+	}
+	return null;
+}
+
+export function isPrivateOrReservedIp(ip: string): boolean {
 	const normalized = ip.trim().toLowerCase().replace(/^\[|\]$/g, '');
-	const v4Mapped = normalized.startsWith('::ffff:') ? normalized.slice(7) : null;
-	if (v4Mapped && isIP(v4Mapped) === 4) return isPrivateOrReservedIp(v4Mapped);
+	if (normalized.startsWith('::ffff:')) {
+		const v4Mapped = parseV4MappedIpv6(normalized);
+		return v4Mapped ? isPrivateOrReservedIp(v4Mapped) : true;
+	}
 
 	const kind = isIP(normalized);
 	if (kind === 4) {
@@ -179,12 +195,19 @@ function isPrivateOrReservedIp(ip: string): boolean {
 		if (normalized === '::' || normalized === '::1') return true;
 		if (/^(fc|fd)[0-9a-f]{2}:/i.test(normalized)) return true;
 		if (/^fe[89ab][0-9a-f]:/i.test(normalized)) return true;
+		if (/^(64:ff9b|100:|2001:db8)/i.test(normalized)) return true;
 		return false;
 	}
 	return true;
 }
 
-async function isSafePublicHttpsUrl(rawUrl: string): Promise<URL | null> {
+interface ResolvedHttpsTarget {
+	url: URL;
+	ip: string;
+	family: 4 | 6;
+}
+
+async function resolveSafeHttpsTarget(rawUrl: string): Promise<ResolvedHttpsTarget | null> {
 	try {
 		const parsed = new URL(rawUrl.trim());
 		if (parsed.protocol !== 'https:') return null;
@@ -199,37 +222,93 @@ async function isSafePublicHttpsUrl(rawUrl: string): Promise<URL | null> {
 			return null;
 		}
 		const stripped = host.replace(/^\[|\]$/g, '');
-		if (isIP(stripped) !== 0) {
-			return isPrivateOrReservedIp(stripped) ? null : parsed;
+		const literalKind = isIP(stripped);
+		if (literalKind !== 0) {
+			if (isPrivateOrReservedIp(stripped)) return null;
+			return { url: parsed, ip: stripped, family: literalKind as 4 | 6 };
 		}
 		const records = await lookup(host, { all: true, verbatim: true }).catch(() => []);
 		if (records.length === 0) return null;
 		if (records.some((r) => isPrivateOrReservedIp(r.address))) return null;
-		return parsed;
+		const primary = records[0];
+		return {
+			url: parsed,
+			ip: primary.address,
+			family: primary.family === 6 ? 6 : 4
+		};
 	} catch {
 		return null;
 	}
 }
 
-async function checkUrlAccessible(rawUrl: string): Promise<boolean> {
-	const parsed = await isSafePublicHttpsUrl(rawUrl);
-	if (!parsed) return false;
-	try {
-		const headRes = await fetch(parsed.toString(), {
-			method: 'HEAD',
-			redirect: 'manual',
-			signal: AbortSignal.timeout(4000)
-		}).catch(() => null);
-		if (headRes && headRes.status >= 200 && headRes.status < 300) return true;
-		const getRes = await fetch(parsed.toString(), {
-			method: 'GET',
-			redirect: 'manual',
-			signal: AbortSignal.timeout(4500)
-		}).catch(() => null);
-		return Boolean(getRes && getRes.status >= 200 && getRes.status < 300);
-	} catch {
+function requestPinnedHttps(
+	target: ResolvedHttpsTarget,
+	method: 'HEAD' | 'GET',
+	timeoutMs: number
+): Promise<{ status: number; location?: string } | null> {
+	return new Promise((resolve) => {
+		const port = target.url.port ? Number(target.url.port) : 443;
+		const req = https.request(
+			{
+				host: target.ip,
+				port,
+				family: target.family,
+				method,
+				path: `${target.url.pathname}${target.url.search}`,
+				servername: target.url.hostname,
+				headers: {
+					host: target.url.host,
+					'user-agent': 'unenshittify'
+				},
+				timeout: timeoutMs
+			},
+			(res) => {
+				const status = res.statusCode ?? 0;
+				const rawLoc = res.headers.location;
+				const location = Array.isArray(rawLoc) ? rawLoc[0] : rawLoc;
+				res.destroy();
+				resolve({ status, location });
+			}
+		);
+		req.on('timeout', () => {
+			req.destroy();
+			resolve(null);
+		});
+		req.on('error', () => {
+			resolve(null);
+		});
+		req.end();
+	});
+}
+
+const MAX_REDIRECT_HOPS = 3;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+export async function checkUrlAccessible(rawUrl: string): Promise<boolean> {
+	let currentUrl = rawUrl;
+	for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
+		const target = await resolveSafeHttpsTarget(currentUrl);
+		if (!target) return false;
+
+		let res = await requestPinnedHttps(target, 'HEAD', 4000);
+		if (!res || (res.status >= 400 && !REDIRECT_STATUSES.has(res.status))) {
+			res = await requestPinnedHttps(target, 'GET', 4500);
+		}
+		if (!res) return false;
+		if (res.status >= 200 && res.status < 300) return true;
+
+		if (REDIRECT_STATUSES.has(res.status) && res.location) {
+			if (hop === MAX_REDIRECT_HOPS) return false;
+			try {
+				currentUrl = new URL(res.location, target.url).toString();
+				continue;
+			} catch {
+				return false;
+			}
+		}
 		return false;
 	}
+	return false;
 }
 
 function parseCsvLine(line: string): string[] {
@@ -356,12 +435,46 @@ function summarizeReport(
 	};
 }
 
+function preflightCacheKey(project: PreflightProjectInput, journals: PreflightJournalInput[]): string {
+	return createHash('sha256')
+		.update(
+			JSON.stringify({
+				id: project.id,
+				kind: project.kind,
+				name: project.name,
+				repo: project.repoUrl,
+				demo: project.demoUrl,
+				cover: project.coverImageUrl,
+				journals: journals.map((j) => `${j.id}:${j.title.length}:${j.content.length}`)
+			})
+		)
+		.digest('hex')
+		.slice(0, 20);
+}
+
+export function hasValidPreflightCache(
+	project: PreflightProjectInput,
+	journals: PreflightJournalInput[]
+): boolean {
+	const key = preflightCacheKey(project, journals);
+	const cached = reportCache.get(key);
+	return Boolean(cached && cached.expiresAt > Date.now());
+}
+
 export async function runPreflightChecks(
 	project: PreflightProjectInput,
 	journals: PreflightJournalInput[],
 	options: { bypassCache?: boolean } = {}
 ): Promise<PreflightReport> {
 	const startedAt = Date.now();
+	const contentDigest = preflightCacheKey(project, journals);
+
+	if (!options.bypassCache) {
+		const cached = reportCache.get(contentDigest);
+		if (cached && cached.expiresAt > Date.now()) {
+			return { ...cached.report, cached: true, elapsedMs: Date.now() - startedAt };
+		}
+	}
 
 	const repoPromise = project.repoUrl
 		? fetchRepoInspection(project.repoUrl)
@@ -390,27 +503,6 @@ export async function runPreflightChecks(
 		demoUrlPromise,
 		coverCheckPromise
 	]);
-
-	const contentDigest = createHash('sha256')
-		.update(
-			JSON.stringify({
-				id: project.id,
-				name: project.name,
-				demo: project.demoUrl,
-				cover: project.coverImageUrl,
-				sha: repo.headSha,
-				journals: journals.map((j) => `${j.id}:${j.title.length}:${j.content.length}`)
-			})
-		)
-		.digest('hex')
-		.slice(0, 20);
-
-	if (!options.bypassCache) {
-		const cached = reportCache.get(contentDigest);
-		if (cached && cached.expiresAt > Date.now()) {
-			return { ...cached.report, cached: true, elapsedMs: Date.now() - startedAt };
-		}
-	}
 
 	const checks: PreflightCheck[] = [];
 

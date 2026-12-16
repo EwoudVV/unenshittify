@@ -343,7 +343,7 @@
 				<NumberStepper
 					label="how much, in $"
 					min={Math.max(1, item.minItemQty ?? 1)}
-					max={project?.left ?? 1}
+					max={item.maxItemQty != null ? Math.min(project?.left ?? 1, item.maxItemQty) : (project?.left ?? 1)}
 					bind:value={quantity}
 					wobble="interact"
 				/>

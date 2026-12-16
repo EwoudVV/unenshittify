@@ -1,4 +1,4 @@
-import { randomBytes, randomInt } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { type ActorType, Prisma, type ShipStatus, type ShopRegion } from '@prisma/client';
 import {
 	type ChosenOption,
@@ -27,6 +27,7 @@ import {
 } from '../shop.ts';
 import { logEvent } from './audit.ts';
 import { getPrisma } from './prisma.ts';
+import { nextRandomId } from './randomId.ts';
 
 /**
  * the shop (docs/submissions.md, the shop section). makers spend rolls on items, the
@@ -554,6 +555,7 @@ export async function createGrantRequest(input: {
 	noteToFulfiller?: string | null;
 }) {
 	return getPrisma().$transaction(async (tx) => {
+		const orderId = await nextRandomId(tx, 'shop_orders');
 		const locked = await tx.$queryRaw<{ balance: Prisma.Decimal }[]>`
 			SELECT balance FROM roll_balances WHERE user_id = ${input.userId} FOR UPDATE`;
 		const balance = locked[0]?.balance ?? new Prisma.Decimal(0);
@@ -605,7 +607,7 @@ export async function createGrantRequest(input: {
 
 		const order = await tx.shopOrder.create({
 			data: {
-				id: randomInt(10_000_000, 100_000_000),
+				id: orderId,
 				userId: input.userId,
 				orderKind: 'hw_grant',
 				shopItemId: null,
@@ -684,9 +686,11 @@ export async function createShopGrantRequest(input: {
 	grantLinks: string[];
 	noteToFulfiller?: string | null;
 }) {
-	return getPrisma().shopGrantRequest.create({
+	const prisma = getPrisma();
+	const id = await nextRandomId(prisma, 'shop_grant_requests');
+	return prisma.shopGrantRequest.create({
 		data: {
-			id: randomInt(10_000_000, 100_000_000),
+			id,
 			userId: input.userId,
 			type: input.type,
 			grantLinks: input.grantLinks,
@@ -753,6 +757,7 @@ export async function placeOrder(
 	input: OrderInput
 ): Promise<{ orderId: number; totalRolls: number }> {
 	return getPrisma().$transaction(async (tx) => {
+		const orderId = await nextRandomId(tx, 'shop_orders');
 		// their balance row stays locked until this commits, so a second order at the same
 		// moment waits here and then sees what this one left
 		const locked = await tx.$queryRaw<{ balance: Prisma.Decimal }[]>`
@@ -826,7 +831,7 @@ export async function placeOrder(
 
 		const order = await tx.shopOrder.create({
 			data: {
-				id: randomInt(10_000_000, 100_000_000),
+				id: orderId,
 				userId: input.userId,
 				shopItemId: item.id,
 				shopSnapshotId: snapshot.id,

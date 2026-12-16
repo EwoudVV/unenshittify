@@ -3,7 +3,7 @@ import { dev } from '$app/env';
 import { requireStaff } from '#lib/server/access.ts';
 import { logEvent } from '#lib/server/audit.ts';
 import { SESSION_COOKIE } from '#lib/server/auth/session.ts';
-import type { AssertionPayload } from '#lib/server/passkeys.ts';
+import { verifyPasskeyAssertion, type AssertionPayload } from '#lib/server/passkeys.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
 import {
 	executeBigAdminAction,
@@ -56,6 +56,13 @@ export const POST: RequestHandler = async ({ locals, request, url, cookies }) =>
 	}
 
 	if (body.action === 'ban_user' || body.action === 'unban_user') {
+		if (!body.assertion) {
+			return json({ ok: false, error: 'passkey confirmation required.' }, { status: 403 });
+		}
+		const verified = await verifyPasskeyAssertion(user, url, body.assertion);
+		if (!verified.ok) {
+			return json({ ok: false, error: verified.error }, { status: 403 });
+		}
 		const targetUserId = Number(body.payload?.targetUserId);
 		if (!Number.isSafeInteger(targetUserId) || targetUserId <= 0) {
 			return json({ ok: false, error: 'invalid targetUserId.' }, { status: 400 });
@@ -64,14 +71,27 @@ export const POST: RequestHandler = async ({ locals, request, url, cookies }) =>
 			return json({ ok: false, error: 'cannot ban yourself.' }, { status: 400 });
 		}
 		const prisma = getPrisma();
+		const targetUser = await prisma.user.findUnique({
+			where: { id: targetUserId },
+			select: { id: true, slackId: true }
+		});
+		if (!targetUser) {
+			return json({ ok: false, error: 'user not found.' }, { status: 404 });
+		}
 		const isBan = body.action === 'ban_user';
-		const updated = await prisma.user.updateMany({
+		if (isBan && targetUser.slackId) {
+			const member = await prisma.teamMember.findUnique({
+				where: { slackUserId: targetUser.slackId },
+				select: { roles: true }
+			});
+			if (member && member.roles.length > 0) {
+				return json({ ok: false, error: 'cannot ban staff members.' }, { status: 403 });
+			}
+		}
+		await prisma.user.update({
 			where: { id: targetUserId },
 			data: { bannedAt: isBan ? new Date() : null }
 		});
-		if (updated.count === 0) {
-			return json({ ok: false, error: 'user not found.' }, { status: 404 });
-		}
 		if (isBan) {
 			await prisma.session.deleteMany({ where: { userId: targetUserId } });
 		}

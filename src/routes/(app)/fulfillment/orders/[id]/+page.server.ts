@@ -71,10 +71,21 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	} | null = null;
 
 	if (order.orderKind === 'hw_grant' && order.project) {
-		const [partsList, bomRows] = await Promise.all([
+		const [partsList, approvedDesignShip] = await Promise.all([
 			partsProjects(getPrisma(), order.user.id, order.project.id).catch(() => []),
-			fetchRepoBomRows(order.project.repoUrl)
+			getPrisma().ship.findFirst({
+				where: {
+					projectId: order.project.id,
+					bomTotal: { not: null },
+					status: { in: ['approved', 'approved_with_hours_cut'] }
+				},
+				orderBy: { createdAt: 'desc' },
+				select: { createdAt: true }
+			})
 		]);
+		const bomRows = await fetchRepoBomRows(order.project.repoUrl, {
+			at: approvedDesignShip?.createdAt
+		});
 		const pInfo = partsList[0];
 		const bomTotal = pInfo?.bomTotal ?? 0;
 		const countsInGiven = order.status === 'pending' || order.status === 'fulfilled';

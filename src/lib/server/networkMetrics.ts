@@ -223,6 +223,7 @@ export function recordNetworkRequest(input: {
 	if (shouldSkipPath(input.path)) return;
 
 	const ua = input.headers.get('user-agent') ?? '';
+	const salt = (process.env.SESSION_SECRET ?? 'unenshittify-visitor').trim();
 	const sample: NetworkSample = {
 		ts: Date.now(),
 		path: normalizePath(input.path),
@@ -231,7 +232,7 @@ export function recordNetworkRequest(input: {
 		durationMs: Math.max(0, Math.round(input.durationMs)),
 		source: parseSource(input.referer, input.siteOrigin),
 		country: parseCountry(input.headers, input.clientIp),
-		visitorHash: fnv1a(`${input.clientIp}|${ua}`)
+		visitorHash: fnv1a(`${salt}|${input.clientIp}|${ua}`)
 	};
 
 	const samples = getSamples();

@@ -1,12 +1,17 @@
 import { GITHUB_TOKEN } from '$app/env/private';
 import { error, fail, redirect } from '@sveltejs/kit';
+import { computeBomColumnTotal, getNumericBomColumns } from '#lib/bom.ts';
 import { fetchRepoBomRows } from '#lib/server/bom.ts';
 import { checkRepo } from '#lib/server/github.ts';
 import { currentTracker } from '#lib/server/hours.ts';
 import { runPreflightChecks } from '#lib/server/preflight.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
 import { getOwnedProject, missingForShip } from '#lib/server/projects.ts';
-import { AlreadyWaitingError, createShip, parseShipForm } from '#lib/server/ships.ts';
+import {
+	AlreadyWaitingError,
+	createShip,
+	parseShipForm
+} from '#lib/server/ships.ts';
 import { inferDemoType } from '#lib/ships.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -94,6 +99,23 @@ export const actions: Actions = {
 		} else {
 			if (!formData.get('journalLink')) {
 				formData.set('journalLink', `${url.origin}/projects/${project.id}/journals`);
+			}
+			if (formData.get('stage') === 'design') {
+				const rawCol = formData.get('bomCol');
+				const colIdx = typeof rawCol === 'string' && rawCol.trim() !== '' ? Number(rawCol) : NaN;
+				const bomRows = await fetchRepoBomRows(project.repoUrl, { bypassCache: true });
+				const numericCols = getNumericBomColumns(bomRows);
+				const computed =
+					Number.isInteger(colIdx) && colIdx >= 0 && numericCols[colIdx]
+						? computeBomColumnTotal(bomRows, colIdx, numericCols)
+						: null;
+				if (!computed || !(computed.rounded > 0)) {
+					return fail(400, {
+						problem: 'select the price/total column in your BOM.csv before shipping.',
+						fieldErrors: { bomTotal: 'select the price/total column in your BOM.csv' }
+					});
+				}
+				formData.set('bomTotal', String(computed.rounded));
 			}
 		}
 

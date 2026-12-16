@@ -4,7 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { computeBomColumnTotal, getNumericBomColumns } from '#lib/bom.ts';
 	import EmojiText from '#lib/components/EmojiText.svelte';
-	import { DEMO_TYPES } from '#lib/ships.ts';
+	import { DEMO_TYPES, type DemoType } from '#lib/ships.ts';
 	import { formatDuration } from '#lib/time.ts';
 	import type { PreflightReport, PreflightStatus } from '#lib/server/preflight.ts';
 	import Alert from '#ui/Alert.svelte';
@@ -13,7 +13,7 @@
 	import Checkbox from '#ui/Checkbox.svelte';
 	import DitherEdge from '#ui/DitherEdge.svelte';
 	import Icon from '#ui/Icon.svelte';
-	import Input from '#ui/Input.svelte';
+	import Select from '#ui/Select.svelte';
 	import Tabs, { type TabItem } from '#ui/Tabs.svelte';
 	import Textarea from '#ui/Textarea.svelte';
 	import '#ui/tokens.css';
@@ -37,10 +37,11 @@
 	const bomSelectedTotal = $derived(
 		bomSelectedCol === null ? null : computeBomColumnTotal(bomRows, bomSelectedCol, bomNumericCols)
 	);
-	let bomTotalManual = $state('');
-	const bomTotalValue = $derived(
-		bomSelectedTotal ? String(bomSelectedTotal.rounded) : bomTotalManual
-	);
+	let demoType = $state<DemoType>(data.inferredDemoType ?? 'web');
+	const DEMO_TYPE_OPTIONS = Object.entries(DEMO_TYPES).map(([value, info]) => ({
+		value,
+		label: info.label
+	}));
 
 	function selectBomCol(ci: number) {
 		if (!bomNumericCols[ci]) return;
@@ -325,12 +326,14 @@
 			<Alert variant="danger">
 				you need to verify your eligibility on{' '}
 				<a href="https://auth.hackclub.com" target="_blank" rel="noreferrer">Hack Club Auth (auth.hackclub.com)</a>{' '}
-				before shipping, then log back in to refresh your status.
+				and sync your details in <a href="/settings/shipping">settings</a> before shipping.
 			</Alert>
 		{/if}
 		{#if !data.hasShippingDetails}
 			<Alert variant="danger">
-				add your shipping details in <a href="/settings/shipping">shop &amp; shipping settings</a> before shipping.
+				update your shipping details on{' '}
+				<a href="https://auth.hackclub.com" target="_blank" rel="noreferrer">Hack Club Auth</a>{' '}
+				and sync them in <a href="/settings/shipping">settings</a> before shipping.
 			</Alert>
 		{/if}
 		{#if form?.problem}
@@ -342,12 +345,17 @@
 			</Alert>
 		{/if}
 
-		{#if data.project.kind === 'software' && data.inferredDemoType}
-			<div class="demo-type-note">
-				<span class="stage-label">detected demo type</span>
-				<span class="demo-type-pill">
-					{DEMO_TYPES[data.inferredDemoType].label}
-				</span>
+		{#if data.project.kind === 'software'}
+			<div class="ship-subsection">
+				<input type="hidden" name="demoType" value={demoType} />
+				<Select
+					label="what kind of software is it?"
+					options={DEMO_TYPE_OPTIONS}
+					bind:value={demoType}
+					hint={DEMO_TYPES[demoType].rule}
+					error={fieldErrors.demoType}
+					wobble="interact"
+				/>
 			</div>
 		{/if}
 
@@ -438,31 +446,14 @@
 						</div>
 					{:else}
 						<p class="sub-hint">
-							could not load <code>BOM.csv</code> from your repo — enter your BOM total (with shipping &amp; tax) below.
+							could not load <code>BOM.csv</code> from your repo — make sure it is committed on the default branch and re-run pre-flight checks.
 						</p>
 					{/if}
 
-					<div class="bom-input-row">
-						{#if bomSelectedTotal}
-							<input type="hidden" name="bomTotal" value={bomTotalValue} />
-							<Input
-								label="bom total (usd)"
-								value={bomTotalValue}
-								readonly
-								error={fieldErrors.bomTotal}
-								hint="calculated from the selected BOM.csv column"
-							/>
-						{:else}
-							<Input
-								name="bomTotal"
-								label="bom total (usd)"
-								placeholder="e.g. 64.50"
-								bind:value={bomTotalManual}
-								error={fieldErrors.bomTotal}
-								hint={bomRows.length > 0 ? 'or click a numeric column above' : 'include shipping and tax'}
-							/>
-						{/if}
-					</div>
+					<input type="hidden" name="bomCol" value={bomSelectedCol ?? ''} />
+					{#if fieldErrors.bomTotal}
+						<Alert variant="danger">{fieldErrors.bomTotal}</Alert>
+					{/if}
 				</div>
 			{/if}
 		{/if}
@@ -499,7 +490,7 @@
 				variant="primary"
 				wobble="interact"
 				loading={sending}
-				disabled={!data.yswsEligible || !data.hasShippingDetails || preflightLoading || !canShip || (data.project.kind === 'hardware' && !hardwareStage)}
+				disabled={!data.yswsEligible || !data.hasShippingDetails || preflightLoading || !canShip || (data.project.kind === 'hardware' && (!hardwareStage || (hardwareStage === 'design' && bomSelectedCol === null)))}
 			>
 				<Icon name="ship" size={15} />
 				<span>{sending ? 'shipping...' : 'ship it'}</span>

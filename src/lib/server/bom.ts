@@ -42,14 +42,15 @@ export function parseCsvRows(csv: string, maxRows = 40): string[][] {
 	return rows;
 }
 
-/** Fetches and parses BOM.csv from a public GitHub repo, with a 10-minute in-memory cache. */
+/** Fetches and parses BOM.csv from a public GitHub repo (optionally at a point in time), with a 10-minute in-memory cache. */
 export async function fetchRepoBomRows(
 	repoUrl: string | null | undefined,
-	opts: { bypassCache?: boolean } = {}
+	opts: { bypassCache?: boolean; at?: Date } = {}
 ): Promise<string[][]> {
 	const parsed = parseGithubRepo(repoUrl ?? '');
 	if (!parsed) return [];
-	const cacheKey = `${parsed.owner.toLowerCase()}/${parsed.repo.toLowerCase()}`;
+	const atKey = opts.at ? `@${opts.at.getTime()}` : '@HEAD';
+	const cacheKey = `${parsed.owner.toLowerCase()}/${parsed.repo.toLowerCase()}${atKey}`;
 	const cached = bomRowsCache.get(cacheKey);
 	if (!opts.bypassCache && cached && cached.expiresAt > Date.now()) {
 		return cached.rows;
@@ -63,8 +64,20 @@ export async function fetchRepoBomRows(
 	if (token) headers.Authorization = `Bearer ${token}`;
 
 	try {
+		let ref = 'HEAD';
+		if (opts.at) {
+			const commitsRes = await fetch(
+				`https://api.github.com/repos/${parsed.owner}/${parsed.repo}/commits?until=${encodeURIComponent(opts.at.toISOString())}&per_page=1`,
+				{ headers, signal: AbortSignal.timeout(4000) }
+			);
+			if (commitsRes.ok) {
+				const commits = (await commitsRes.json().catch(() => null)) as Array<{ sha?: string }> | null;
+				if (commits?.[0]?.sha) ref = commits[0].sha;
+			}
+		}
+
 		const res = await fetch(
-			`https://api.github.com/repos/${parsed.owner}/${parsed.repo}/git/trees/HEAD?recursive=1`,
+			`https://api.github.com/repos/${parsed.owner}/${parsed.repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`,
 			{ headers, signal: AbortSignal.timeout(4000) }
 		);
 		if (!res.ok) return cached?.rows ?? [];
@@ -77,7 +90,7 @@ export async function fetchRepoBomRows(
 			return [];
 		}
 		const rawRes = await fetch(
-			`https://raw.githubusercontent.com/${parsed.owner}/${parsed.repo}/HEAD/${bomPath}`,
+			`https://raw.githubusercontent.com/${parsed.owner}/${parsed.repo}/${encodeURIComponent(ref)}/${bomPath}`,
 			{ signal: AbortSignal.timeout(4000) }
 		);
 		if (!rawRes.ok) return cached?.rows ?? [];

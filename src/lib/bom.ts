@@ -33,7 +33,14 @@ export interface BomColumnTotal {
 	count: number;
 }
 
-/** Sums a numeric column in a parsed BOM.csv table and formats the result. */
+const BOM_SUMMARY_CELL_RE = /^(?:sub\s*total|grand\s*total|total|sum)\b/i;
+
+/** Returns true if a BOM row appears to be a summary/total row rather than a component. */
+export function isBomSummaryRow(row: string[]): boolean {
+	return row.some((cell) => BOM_SUMMARY_CELL_RE.test(cell.trim()));
+}
+
+/** Sums a numeric column in a parsed BOM.csv table (excluding summary rows) and formats the result. */
 export function computeBomColumnTotal(
 	rows: string[][],
 	colIndex: number,
@@ -46,6 +53,7 @@ export function computeBomColumnTotal(
 	let hasCurrency = false;
 	let hasDecimal = false;
 	for (const r of rows.slice(1)) {
+		if (isBomSummaryRow(r)) continue;
 		const raw = (r[colIndex] ?? '').trim();
 		const val = parseBomNumber(raw);
 		if (val === null) continue;

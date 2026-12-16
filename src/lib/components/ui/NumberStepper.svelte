@@ -44,6 +44,11 @@
 		joinIds(error ? `${inputId}-error` : hint ? `${inputId}-hint` : undefined)
 	);
 
+	$effect(() => {
+		const clamped = clamp(value);
+		if (clamped !== value) value = clamped;
+	});
+
 	function clamp(n: number): number {
 		if (!Number.isFinite(n)) return min;
 		return Math.min(max, Math.max(min, n));
@@ -121,7 +126,11 @@
 				onkeydown={onKeyDown}
 				oninput={(e) => {
 					const next = e.currentTarget.valueAsNumber;
-					if (!Number.isNaN(next)) value = clamp(next);
+					if (!Number.isNaN(next)) {
+						const clamped = clamp(next);
+						value = clamped;
+						if (clamped !== next) e.currentTarget.value = String(clamped);
+					}
 				}}
 				onblur={(e) => {
 					value = clamp(value);
