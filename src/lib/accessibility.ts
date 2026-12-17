@@ -1,5 +1,8 @@
-/** light unless someone picks dark. the device's own setting is ignored on purpose */
-export type SiteTheme = 'light' | 'dark';
+/**
+ * light unless someone picks dark or auto. auto follows the device. it's a new name on purpose:
+ * the old 'system' got saved for everyone who opened settings, so 'system' now reads as light
+ */
+export type SiteTheme = 'light' | 'dark' | 'auto';
 export type BgPreset = 'pink-tile' | 'mint-tile' | 'plum-grid' | 'custom';
 
 export interface A11yPrefs {
@@ -25,7 +28,15 @@ export const DEFAULT_A11Y_PREFS: A11yPrefs = {
 };
 
 export function resolveEffectiveTheme(theme: SiteTheme): 'light' | 'dark' {
-	return theme === 'dark' ? 'dark' : 'light';
+	if (theme === 'dark') return 'dark';
+	if (
+		theme === 'auto' &&
+		typeof window !== 'undefined' &&
+		typeof window.matchMedia === 'function'
+	) {
+		return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+	}
+	return 'light';
 }
 
 export function loadA11yPrefs(): A11yPrefs {
@@ -40,7 +51,7 @@ export function loadA11yPrefs(): A11yPrefs {
 			dyslexicFont: Boolean(parsed.dyslexicFont),
 			compactSidebar: Boolean(parsed.compactSidebar),
 			// older saves can say 'system', which now means light
-			theme: parsed.theme === 'dark' ? 'dark' : 'light',
+			theme: parsed.theme === 'dark' || parsed.theme === 'auto' ? parsed.theme : 'light',
 			bgPreset:
 				parsed.bgPreset === 'mint-tile' ||
 				parsed.bgPreset === 'plum-grid' ||

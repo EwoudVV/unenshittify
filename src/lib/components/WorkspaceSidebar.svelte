@@ -43,6 +43,7 @@
 		if (path === '/admin/search' || path.startsWith('/admin/search/')) return 'admin-search';
 		if (path === '/admin/team') return 'admin-team';
 		if (path === '/admin/log') return 'admin-log';
+		if (path === '/admin/logs') return 'admin-logs';
 		if (path === '/admin' || path.startsWith('/admin/')) return 'admin';
 		return 'projects';
 	});
@@ -157,7 +158,8 @@
 							{ id: 'admin', label: 'Admin', href: '/admin', icon: 'shield' as const },
 							{ id: 'admin-search', label: 'Search', href: '/admin/search', icon: 'search' as const },
 							{ id: 'admin-team', label: 'Team', href: '/admin/team', icon: 'users' as const },
-							{ id: 'admin-log', label: 'Audit Log', href: '/admin/log', icon: 'list-box' as const }
+							{ id: 'admin-log', label: 'Audit Log', href: '/admin/log', icon: 'list-box' as const },
+							{ id: 'admin-logs', label: 'Server Logs', href: '/admin/logs', icon: 'terminal' as const }
 						]
 					}
 				]

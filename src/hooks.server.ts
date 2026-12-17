@@ -2,6 +2,7 @@ import { building, dev } from '$app/env';
 import { DATABASE_URL } from '$app/env/private';
 import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks';
 import { staffAccess } from '#lib/server/access.ts';
+import { installAppLog, record as recordAppLog } from '#lib/server/appLog.ts';
 import { hasDatabase } from '#lib/server/auth/config.ts';
 import {
 	clearSessionCookie,
@@ -40,6 +41,11 @@ function exitCleanlyOnShutdown() {
 		console.log(`shut down cleanly (${reason})`);
 		process.exit(0);
 	});
+}
+
+// copy everything the site logs into the admin log page (/admin/logs) from the very start
+if (!building) {
+	installAppLog();
 }
 
 // Eagerly begin Cachet emoji sync as soon as the server hooks module loads (idempotent).
@@ -176,7 +182,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 		event.request.method !== 'HEAD' &&
 		(controls.freezeShop || controls.freezeShips)
 	) {
-		const isShopMut = controls.freezeShop && (path.startsWith('/shop') || path.startsWith('/api/shop'));
+		const isShopMut =
+			controls.freezeShop && (path.startsWith('/shop') || path.startsWith('/api/shop'));
 		const isShipMut = controls.freezeShips && /^\/projects\/\d+\/ship/.test(path);
 		if (isShopMut || isShipMut) {
 			const isAdmin =
@@ -227,8 +234,16 @@ export const handleError: HandleServerError = async ({ error, event }) => {
 	const errObj = error instanceof Error ? error : null;
 	const status =
 		typeof (error as { status?: unknown })?.status === 'number'
-			? ((error as { status: number }).status)
+			? (error as { status: number }).status
 			: 500;
+	// handleError doesn't print anything itself, so keep server errors in the admin log
+	if (status >= 500) {
+		recordAppLog(
+			'error',
+			`${status} ${event.request.method} ${event.url.pathname}`,
+			errObj?.stack ?? errObj?.message ?? String(error)
+		);
+	}
 	await recordCrashReport({
 		status,
 		message: errObj?.message || 'Internal server error',

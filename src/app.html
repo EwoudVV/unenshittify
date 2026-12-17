@@ -8,8 +8,12 @@
 			try {
 				var raw = localStorage.getItem('ue_a11y_prefs_v1');
 				var prefs = raw ? JSON.parse(raw) : {};
-				// light unless dark was picked. the device's own setting is ignored on purpose
-				var dark = prefs.theme === 'dark';
+				// light unless dark was picked, or auto and the device is dark. the old 'system' means light
+				var dark =
+					prefs.theme === 'dark' ||
+					(prefs.theme === 'auto' &&
+						window.matchMedia &&
+						window.matchMedia('(prefers-color-scheme: dark)').matches);
 				var root = document.documentElement;
 				if (dark) {
 					root.setAttribute('data-ui-mode', 'dark');

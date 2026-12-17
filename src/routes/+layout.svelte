@@ -17,7 +17,15 @@
 	onMount(() => {
 		applyA11yPrefs(loadA11yPrefs());
 		const stopCrashTracker = initCrashTracker();
+		// only matters for people who picked auto
+		const mq = window.matchMedia('(prefers-color-scheme: dark)');
+		const onDeviceThemeChange = () => {
+			const prefs = loadA11yPrefs();
+			if (prefs.theme === 'auto') applyA11yPrefs(prefs);
+		};
+		mq.addEventListener('change', onDeviceThemeChange);
 		return () => {
+			mq.removeEventListener('change', onDeviceThemeChange);
 			stopCrashTracker();
 		};
 	});

@@ -39,9 +39,12 @@
 		const onStorage = (event: StorageEvent) => {
 			if (event.key === null || event.key === 'ue_a11y_prefs_v1') sync();
 		};
+		const mq = window.matchMedia('(prefers-color-scheme: dark)');
+		mq.addEventListener('change', sync);
 		window.addEventListener('ue-theme-change', sync);
 		window.addEventListener('storage', onStorage);
 		return () => {
+			mq.removeEventListener('change', sync);
 			window.removeEventListener('ue-theme-change', sync);
 			window.removeEventListener('storage', onStorage);
 		};

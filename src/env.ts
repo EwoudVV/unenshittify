@@ -60,6 +60,11 @@ export const variables = defineEnvVars({
 		description: 'docs url linked inside the help-channel confirmation message',
 		schema: (value) => optional(value) ?? 'https://unenshittify.duck.hackclub.app/docs'
 	},
+	APP_LOG_DIR: {
+		description:
+			'optional folder for the server log shown at /admin/logs (app-log.jsonl). without it the log only lives in memory until a restart',
+		schema: optional
+	},
 	RSVP_DATA_DIR: {
 		description: 'optional folder containing legacy rsvps.json to import into postgres',
 		schema: (value) => optional(value) ?? '.data'

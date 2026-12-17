@@ -566,12 +566,15 @@
 										bind:value={() => a11y.theme, (v) => (a11y.theme = v as SiteTheme)}
 										items={[
 											{ value: 'light', label: 'light', icon: 'sun' },
+											{ value: 'auto', label: 'auto', icon: 'laptop' },
 											{ value: 'dark', label: 'dark', icon: 'moon' }
 										]}
 										label="site theme"
 									/>
 									<p class="hint">
-										{#if a11y.theme === 'dark'}
+										{#if a11y.theme === 'auto'}
+											follows your device: dark when it's dark, light when it's light.
+										{:else if a11y.theme === 'dark'}
 											deep charcoal paper with violet accents.
 										{:else}
 											warm cream toilet paper sheet.
