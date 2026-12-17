@@ -82,17 +82,26 @@
 			isRolling = false;
 			return;
 		}
-		cancelPendingHeight = animateElementHeight(
-			rollMainEl,
-			el,
-			fromH,
-			() => {
-				isRolling = false;
-				cancelPendingHeight = undefined;
-			},
-			dur
-		);
+		// Wait for the outgoing page's 90ms fade-out before resizing from fromH so its
+		// bottom content isn't clipped mid-fade.
+		const outDelay = motionMs(90);
+		let disposed = false;
+		const startTimer = setTimeout(() => {
+			if (disposed || !rollMainEl) return;
+			cancelPendingHeight = animateElementHeight(
+				rollMainEl,
+				el,
+				fromH,
+				() => {
+					isRolling = false;
+					cancelPendingHeight = undefined;
+				},
+				dur
+			);
+		}, outDelay);
 		return () => {
+			disposed = true;
+			clearTimeout(startTimer);
 			cancelPendingHeight?.();
 			cancelPendingHeight = undefined;
 		};
@@ -146,7 +155,7 @@
 								<div
 									class="roll-page"
 									{@attach (el) => trackRollPage(el)}
-									in:fade={{ duration: motionMs(200), delay: motionMs(40), easing: cubicOut }}
+									in:fade={{ duration: motionMs(200), delay: motionMs(90), easing: cubicOut }}
 									out:fade={{ duration: motionMs(90) }}
 								>
 									{@render children()}
