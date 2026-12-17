@@ -1,4 +1,4 @@
-import type { Ticket, TicketStatus } from '@prisma/client';
+import { Prisma, type Ticket, type TicketStatus } from '@prisma/client';
 import { getPrisma } from '../prisma.ts';
 
 export interface CreateTicketInput {
@@ -146,28 +146,25 @@ export class PrismaTicketStore implements TicketStore {
 	}
 
 	async leaderboard(limit = 10): Promise<LeaderboardEntry[]> {
-		const grouped = await getPrisma().ticket.groupBy({
-			by: ['resolvedBySlackId', 'resolvedByName'],
-			where: { status: 'resolved', resolvedByName: { not: null } },
-			_count: { _all: true },
-			orderBy: { _count: { resolvedByName: 'desc' } },
-			take: Math.max(limit * 3, 50)
+		const prisma = getPrisma();
+		const supportMembers = await prisma.teamMember.findMany({
+			where: { roles: { hasSome: ['support', 'admin'] } },
+			select: { slackUserId: true }
 		});
+		const staffIds = supportMembers.map((m) => m.slackUserId).filter(Boolean);
+		if (staffIds.length === 0) return [];
 
-		const byHelper = new Map<string, LeaderboardEntry>();
-		for (const row of grouped) {
-			const slackUserId = row.resolvedBySlackId ?? `backend:${row.resolvedByName ?? 'Unknown'}`;
-			const name = row.resolvedByName ?? 'Unknown';
-			const prev = byHelper.get(slackUserId);
-			if (prev) {
-				prev.count += row._count._all;
-			} else {
-				byHelper.set(slackUserId, { slackUserId, name, count: row._count._all });
-			}
-		}
-
-		return Array.from(byHelper.values())
-			.sort((a, b) => b.count - a.count)
-			.slice(0, limit);
+		return prisma.$queryRaw<LeaderboardEntry[]>`
+			SELECT
+				resolved_by_slack_id AS "slackUserId",
+				COALESCE(MAX(resolved_by_name), 'Unknown') AS name,
+				COUNT(*)::int AS count
+			FROM tickets
+			WHERE status = 'resolved'
+				AND resolved_by_slack_id IN (${Prisma.join(staffIds)})
+				AND resolved_by_slack_id <> slack_user_id
+			GROUP BY resolved_by_slack_id
+			ORDER BY count DESC
+			LIMIT ${limit}`;
 	}
 }
