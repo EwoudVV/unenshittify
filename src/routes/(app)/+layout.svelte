@@ -19,6 +19,8 @@
 	let isRolling = $state(false);
 	let pendingFromHeight: number | null = null;
 	let cancelPendingHeight: (() => void) | undefined;
+	let awaitingOutro = false;
+	let pendingRollStart: (() => void) | null = null;
 
 	const isSettingsSubNav = (a?: string, b?: string) =>
 		Boolean(a?.startsWith('/settings') && b?.startsWith('/settings'));
@@ -74,6 +76,36 @@
 		);
 	}
 
+	function startHeightRoll(el: HTMLElement, fromH: number, dur: number) {
+		if (!rollMainEl) {
+			isRolling = false;
+			return;
+		}
+		cancelPendingHeight = animateElementHeight(
+			rollMainEl,
+			el,
+			fromH,
+			() => {
+				isRolling = false;
+				cancelPendingHeight = undefined;
+			},
+			dur
+		);
+	}
+
+	function handleRollOutroStart(e: CustomEvent) {
+		awaitingOutro = true;
+		const target = e.currentTarget as HTMLElement | null;
+		if (target) target.style.pointerEvents = 'none';
+	}
+
+	function handleRollOutroEnd() {
+		awaitingOutro = false;
+		const start = pendingRollStart;
+		pendingRollStart = null;
+		start?.();
+	}
+
 	function trackRollPage(el: HTMLElement) {
 		const fromH = pendingFromHeight;
 		pendingFromHeight = null;
@@ -82,26 +114,13 @@
 			isRolling = false;
 			return;
 		}
-		// Wait for the outgoing page's 90ms fade-out before resizing from fromH so its
-		// bottom content isn't clipped mid-fade.
-		const outDelay = motionMs(90);
-		let disposed = false;
-		const startTimer = setTimeout(() => {
-			if (disposed || !rollMainEl) return;
-			cancelPendingHeight = animateElementHeight(
-				rollMainEl,
-				el,
-				fromH,
-				() => {
-					isRolling = false;
-					cancelPendingHeight = undefined;
-				},
-				dur
-			);
-		}, outDelay);
+		if (awaitingOutro) {
+			pendingRollStart = () => startHeightRoll(el, fromH, dur);
+		} else {
+			startHeightRoll(el, fromH, dur);
+		}
 		return () => {
-			disposed = true;
-			clearTimeout(startTimer);
+			pendingRollStart = null;
 			cancelPendingHeight?.();
 			cancelPendingHeight = undefined;
 		};
@@ -157,6 +176,8 @@
 									{@attach (el) => trackRollPage(el)}
 									in:fade={{ duration: motionMs(200), delay: motionMs(90), easing: cubicOut }}
 									out:fade={{ duration: motionMs(90) }}
+									onoutrostart={handleRollOutroStart}
+									onoutroend={handleRollOutroEnd}
 								>
 									{@render children()}
 								</div>
