@@ -10,14 +10,12 @@ export const GET: RequestHandler = async ({ locals, url, cookies }) => {
 	const config = getHcaConfig();
 	if (!config) error(503, 'logging in isnt open yet');
 
-	redirect(
-		302,
-		startPasskeyReauth({
-			origin: url.origin,
-			userId: user.id,
-			cookies,
-			config,
-			secure: !dev
-		})
-	);
+	const location = startPasskeyReauth({
+		origin: url.origin,
+		userId: user.id,
+		cookies,
+		config,
+		secure: !dev
+	});
+	redirect(302, location, { external: [new URL(config.baseUrl).origin] });
 };

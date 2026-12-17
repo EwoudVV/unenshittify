@@ -236,8 +236,9 @@ export const handleError: HandleServerError = async ({ error, event }) => {
 		typeof (error as { status?: unknown })?.status === 'number'
 			? (error as { status: number }).status
 			: 500;
-	// handleError doesn't print anything itself, so keep server errors in the admin log
+	// handleError doesn't print anything itself, so keep server errors in the admin log and stderr
 	if (status >= 500) {
+		console.error(`${status} ${event.request.method} ${event.url.pathname}`, error);
 		recordAppLog(
 			'error',
 			`${status} ${event.request.method} ${event.url.pathname}`,

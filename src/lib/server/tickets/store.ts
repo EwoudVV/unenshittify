@@ -151,13 +151,23 @@ export class PrismaTicketStore implements TicketStore {
 			where: { status: 'resolved', resolvedByName: { not: null } },
 			_count: { _all: true },
 			orderBy: { _count: { resolvedByName: 'desc' } },
-			take: limit
+			take: Math.max(limit * 3, 50)
 		});
 
-		return grouped.map((row) => ({
-			slackUserId: row.resolvedBySlackId ?? 'backend',
-			name: row.resolvedByName ?? 'Unknown',
-			count: row._count._all
-		}));
+		const byHelper = new Map<string, LeaderboardEntry>();
+		for (const row of grouped) {
+			const slackUserId = row.resolvedBySlackId ?? `backend:${row.resolvedByName ?? 'Unknown'}`;
+			const name = row.resolvedByName ?? 'Unknown';
+			const prev = byHelper.get(slackUserId);
+			if (prev) {
+				prev.count += row._count._all;
+			} else {
+				byHelper.set(slackUserId, { slackUserId, name, count: row._count._all });
+			}
+		}
+
+		return Array.from(byHelper.values())
+			.sort((a, b) => b.count - a.count)
+			.slice(0, limit);
 	}
 }

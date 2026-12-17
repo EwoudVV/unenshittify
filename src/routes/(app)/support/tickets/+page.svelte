@@ -543,7 +543,7 @@
 							</span>
 						</div>
 						<ol class="lb-list">
-							{#each data.leaderboard as helper (helper.slackUserId)}
+							{#each data.leaderboard as helper (helper.rank)}
 								<li
 									class="lb-row"
 									class:is-me={helper.isMe}
