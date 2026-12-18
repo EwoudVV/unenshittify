@@ -15,6 +15,7 @@
 	import DitherEdge from '#ui/DitherEdge.svelte';
 	import Icon from '#ui/Icon.svelte';
 	import Select from '#ui/Select.svelte';
+	import Skeleton from '#ui/Skeleton.svelte';
 	import Tabs, { type TabItem } from '#ui/Tabs.svelte';
 	import Textarea from '#ui/Textarea.svelte';
 	import '#ui/tokens.css';
@@ -32,7 +33,27 @@
 		{ value: 'build', label: 'final build' }
 	];
 
-	const bomRows = $derived(data.bomRows ?? []);
+	let bomRows = $state<string[][]>([]);
+	let bomLoading = $state(true);
+	$effect(() => {
+		let cancelled = false;
+		const src = data.bomRows as string[][] | Promise<string[][]>;
+		if (Array.isArray(src)) {
+			bomRows = src;
+			bomLoading = false;
+			return;
+		}
+		bomLoading = true;
+		void Promise.resolve(src).then((rows) => {
+			if (!cancelled) {
+				bomRows = rows ?? [];
+				bomLoading = false;
+			}
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
 	const bomNumericCols = $derived(getNumericBomColumns(bomRows));
 	let bomSelectedCol = $state<number | null>(null);
 	const bomSelectedTotal = $derived(
@@ -419,7 +440,9 @@
 						{/if}
 					</div>
 
-					{#if bomRows.length > 0}
+					{#if bomLoading}
+						<Skeleton variant="card" loading={true} />
+					{:else if bomRows.length > 0}
 						<div class="hw-bom-table-wrap">
 							<table class="hw-bom-table">
 								<thead>

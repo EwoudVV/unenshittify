@@ -39,11 +39,16 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const backfilled = new Map<string, string | null>();
 	const toFetch = Array.from(slackIds).filter((id) => !dbUserBySlack.get(id)?.slackAvatarUrl);
 	if (toFetch.length > 0) {
-		await Promise.all(
+		void Promise.all(
 			toFetch.slice(0, 12).map(async (slackId) => {
 				try {
 					const profile = await fetchPublicSlackProfile(slackId);
-					if (profile?.avatar) backfilled.set(slackId, profile.avatar);
+					if (profile?.avatar) {
+						await prisma.user.updateMany({
+							where: { slackId, slackAvatarUrl: null },
+							data: { slackAvatarUrl: profile.avatar }
+						});
+					}
 				} catch {
 					// non-fatal
 				}

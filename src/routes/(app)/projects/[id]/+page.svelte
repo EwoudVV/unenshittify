@@ -105,6 +105,20 @@
 
 	// In-place journal entry editing
 	type JournalEntryItem = (typeof data.journalEntries)[number];
+	let olderEntries = $state<JournalEntryItem[]>([]);
+	$effect(() => {
+		let cancelled = false;
+		olderEntries = [];
+		const tail = data.olderJournalEntries;
+		if (!tail) return;
+		void Promise.resolve(tail).then((rows) => {
+			if (!cancelled) olderEntries = rows ?? [];
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
+	const allJournalEntries = $derived([...data.journalEntries, ...olderEntries]);
 	let editingEntryId = $state<number | null>(null);
 	let entryEditError = $state('');
 
@@ -555,7 +569,7 @@
 	const timelineEvents = $derived.by<TimelineEvent[]>(() => {
 		const events: TimelineEvent[] = [];
 
-		for (const entry of data.journalEntries) {
+		for (const entry of allJournalEntries) {
 			events.push({
 				key: `journal-${entry.id}`,
 				seed: entry.id,

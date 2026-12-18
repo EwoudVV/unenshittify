@@ -52,12 +52,15 @@ async function personalDetails(userId: number) {
 
 export const load: PageServerLoad = async ({ locals, params }) => {
 	const { user, project } = await shippable(locals, params.id);
-	const [journalsCount, personal, bomRows] = await Promise.all([
+	const bomRowsPromise =
+		project.kind === 'hardware'
+			? fetchRepoBomRows(project.repoUrl).catch(() => [])
+			: Promise.resolve([]);
+	const [journalsCount, personal] = await Promise.all([
 		getPrisma().journalEntry.count({
 			where: { projectId: project.id, userId: user.id }
 		}),
-		personalDetails(user.id),
-		project.kind === 'hardware' ? fetchRepoBomRows(project.repoUrl) : Promise.resolve([])
+		personalDetails(user.id)
 	]);
 	return {
 		project: {
@@ -78,7 +81,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		yswsEligible: user.yswsEligible,
 		hasShippingDetails: personal.hasAddress,
 		needsBirthday: personal.needsBirthday,
-		bomRows,
+		bomRows: bomRowsPromise,
 		inferredDemoType:
 			project.kind === 'software' ? inferDemoType(project.demoUrl, project.repoUrl) : null,
 		isUpdate: project.ships.length > 0
