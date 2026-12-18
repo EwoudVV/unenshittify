@@ -106,16 +106,62 @@
 	// In-place journal entry editing
 	type JournalEntryItem = (typeof data.journalEntries)[number];
 	let olderEntries = $state<JournalEntryItem[]>([]);
+	let streamedEmojis = $state<Record<string, string>>({});
+	const mergedEmojis = $derived({ ...data.emojis, ...streamedEmojis });
+
 	$effect(() => {
-		let cancelled = false;
+		const projectId = data.project.id;
+		const hasMore = data.hasMoreJournals;
+		const initial = data.journalEntries;
 		olderEntries = [];
-		const tail = data.olderJournalEntries;
-		if (!tail) return;
-		void Promise.resolve(tail).then((rows) => {
-			if (!cancelled) olderEntries = rows ?? [];
+		streamedEmojis = {};
+		if (!hasMore || initial.length === 0) return;
+
+		const last = initial[initial.length - 1];
+		const controller = new AbortController();
+		const params = new URLSearchParams({
+			before: last.loggedAt,
+			beforeId: String(last.id)
 		});
+
+		void (async () => {
+			try {
+				const res = await fetch(
+					`/api/projects/${projectId}/journals/stream?${params.toString()}`,
+					{ signal: controller.signal }
+				);
+				if (!res.ok || !res.body) return;
+				const reader = res.body.getReader();
+				const decoder = new TextDecoder();
+				let buffer = '';
+
+				while (!controller.signal.aborted) {
+					const { value, done } = await reader.read();
+					if (done) break;
+					buffer += decoder.decode(value, { stream: true });
+					const lines = buffer.split('\n');
+					buffer = lines.pop() ?? '';
+					for (const line of lines) {
+						if (!line.trim()) continue;
+						const chunk = JSON.parse(line) as {
+							entries?: JournalEntryItem[];
+							emojis?: Record<string, string>;
+						};
+						if (chunk.emojis && Object.keys(chunk.emojis).length > 0) {
+							streamedEmojis = { ...streamedEmojis, ...chunk.emojis };
+						}
+						if (chunk.entries && chunk.entries.length > 0) {
+							olderEntries = [...olderEntries, ...chunk.entries];
+						}
+					}
+				}
+			} catch {
+				// aborted on navigation or transient network drop
+			}
+		})();
+
 		return () => {
-			cancelled = true;
+			controller.abort();
 		};
 	});
 	const allJournalEntries = $derived([...data.journalEntries, ...olderEntries]);
@@ -825,7 +871,7 @@
 						tag="h1"
 						class="inline-editing"
 						value={project.name}
-						emojis={data.emojis}
+						emojis={mergedEmojis}
 						oncommit={(val) => void commitProjectEdit('name', val)}
 						oncancel={() => (editingField = null)}
 					/>
@@ -839,7 +885,7 @@
 							onclick={() => void startProjectEdit('name')}
 							title={isPendingReview ? 'Locked while waiting for review' : 'Click to edit title'}
 						>
-							<span><EmojiText text={project.name} emojis={data.emojis} /></span>
+							<span><EmojiText text={project.name} emojis={mergedEmojis} /></span>
 							{#if !isPendingReview}
 								<span class="hover-pencil" aria-hidden="true">
 									<Icon name="pencil" size={16} />
@@ -1123,7 +1169,7 @@
 				<EmojiInlineInput
 					class="project-desc inline-editing"
 					value={project.description}
-					emojis={data.emojis}
+					emojis={mergedEmojis}
 					multiline
 					oncommit={(val) => void commitProjectEdit('description', val)}
 					oncancel={() => (editingField = null)}
@@ -1141,7 +1187,7 @@
 					>
 						<span>
 							{#if project.description}
-								<EmojiText text={project.description} emojis={data.emojis} />
+								<EmojiText text={project.description} emojis={mergedEmojis} />
 							{:else}
 								add a description...
 							{/if}
@@ -1172,7 +1218,7 @@
 							<EmojiInlineInput
 								class="replaces-v inline-editing"
 								value={project.replacesWhat}
-								emojis={data.emojis}
+								emojis={mergedEmojis}
 								oncommit={(val) => void commitProjectEdit('replacesWhat', val)}
 								oncancel={() => (editingField = null)}
 							/>
@@ -1191,7 +1237,7 @@
 								>
 									<span>
 										{#if project.replacesWhat}
-											<EmojiText text={project.replacesWhat} emojis={data.emojis} />
+											<EmojiText text={project.replacesWhat} emojis={mergedEmojis} />
 										{:else}
 											add what it replaces...
 										{/if}
@@ -1312,7 +1358,7 @@
 							<EmojiInlineInput
 								class="replaces-v is-body inline-editing"
 								value={project.whatGotWorse}
-								emojis={data.emojis}
+								emojis={mergedEmojis}
 								multiline
 								oncommit={(val) => void commitProjectEdit('whatGotWorse', val)}
 								oncancel={() => (editingField = null)}
@@ -1332,7 +1378,7 @@
 								>
 									<span>
 										{#if project.whatGotWorse}
-											<EmojiText text={project.whatGotWorse} emojis={data.emojis} />
+											<EmojiText text={project.whatGotWorse} emojis={mergedEmojis} />
 										{:else}
 											add what got worse...
 										{/if}
@@ -1503,7 +1549,7 @@
 				>
 					<JournalComposer
 						projectId={project.id}
-						emojis={data.emojis}
+						emojis={mergedEmojis}
 						initialValues={form?.journalValues}
 						errorMessage={form?.journalError}
 						onSuccess={() => (journalFormOpen = false)}
@@ -1571,7 +1617,7 @@
 									<div class="entry-head">
 										<div class="entry-title-row">
 											<h3 class="entry-title">
-												<EmojiText text={entry.title} emojis={data.emojis} />
+												<EmojiText text={entry.title} emojis={mergedEmojis} />
 											</h3>
 											<div class="entry-meta">
 												<Badge variant="outline" size="sm">
@@ -1612,7 +1658,7 @@
 													action="?/updateJournalEntry"
 													entryId={entry.id}
 													submitLabel="save changes"
-													emojis={data.emojis}
+													emojis={mergedEmojis}
 													initialValues={{
 														title: entry.title,
 														content: entry.content,
@@ -1632,7 +1678,7 @@
 												padding="md"
 												seed={entry.id + 100}
 											>
-												<Markdown source={entry.content} emojis={data.emojis} />
+												<Markdown source={entry.content} emojis={mergedEmojis} />
 												{#if lapseUrls.length > 0}
 													<svg
 														class="card-dashed-sep"

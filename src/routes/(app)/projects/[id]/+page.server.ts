@@ -108,13 +108,13 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 					.catch(() => [])
 			: Promise.resolve([]);
 
-	const INITIAL_JOURNAL_BATCH = 8;
+	const INITIAL_JOURNAL_BATCH = 4;
 	const [rolls, dual, journalRows] = await Promise.all([
 		rollsForShips(project.ships.map((ship) => ship.id)),
 		getPrecomputedPalette(coverImage),
 		prisma.journalEntry.findMany({
 			where: { projectId: project.id, userId: locals.user.id },
-			orderBy: { loggedAt: 'desc' },
+			orderBy: [{ loggedAt: 'desc' }, { id: 'desc' }],
 			take: INITIAL_JOURNAL_BATCH,
 			select: {
 				id: true,
@@ -127,33 +127,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		})
 	]);
 
-	const olderJournalEntries =
-		journalRows.length === INITIAL_JOURNAL_BATCH
-			? prisma.journalEntry
-					.findMany({
-						where: { projectId: project.id, userId: locals.user.id },
-						orderBy: { loggedAt: 'desc' },
-						skip: INITIAL_JOURNAL_BATCH,
-						select: {
-							id: true,
-							title: true,
-							content: true,
-							timeLogged: true,
-							lapseUrl: true,
-							loggedAt: true
-						}
-					})
-					.then((rows) =>
-						rows.map((entry) => ({
-							id: entry.id,
-							title: entry.title,
-							content: entry.content,
-							timeLogged: Number(entry.timeLogged),
-							lapseUrl: entry.lapseUrl,
-							loggedAt: entry.loggedAt.toISOString()
-						}))
-					)
-			: Promise.resolve([]);
+	const hasMoreJournals = journalRows.length === INITIAL_JOURNAL_BATCH;
 
 	const emojiSource = [
 		project.name,
@@ -209,7 +183,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		},
 		ships,
 		journalEntries,
-		olderJournalEntries,
+		hasMoreJournals,
 		hackatimeOptions: hackatimeOptionsPromise,
 		emojis,
 		waiting: ships[0]?.status === 'pending',
