@@ -47,9 +47,12 @@
 		}
 
 		if (rollMainEl && !to.url.pathname.startsWith('/ui') && to.url.pathname !== '/') {
+			// measure first: mid-roll, this is where the sheet is right now, so a new roll
+			// carries on from here instead of jumping to the old roll's end height
+			const startH = Math.round(rollMainEl.getBoundingClientRect().height);
 			cancelPendingHeight?.();
 			cancelPendingHeight = undefined;
-			const startH = Math.round(rollMainEl.getBoundingClientRect().height);
+			pendingRollStart = null;
 			pendingFromHeight = startH;
 			rollMainEl.style.transition = 'none';
 			rollMainEl.style.height = `${startH}px`;
@@ -58,10 +61,13 @@
 	});
 
 	afterNavigate(() => {
-		// Let trackRollPage consume pendingFromHeight on cross-route transitions;
-		// only clean up on the next frame if no new roll-page mounted (e.g. same-path query nav).
+		// trackRollPage runs when a new page mounts and either starts the roll or queues it
+		// behind the old page's fade. if neither happened by the next frame, no new page took the
+		// pinned height (a same-path query change, or going back to a page that was still fading
+		// out, which svelte reuses), so let go of it instead of leaving the sheet stuck
 		requestAnimationFrame(() => {
-			if (rollMainEl && !cancelPendingHeight && pendingFromHeight === null) {
+			if (rollMainEl && !cancelPendingHeight && !pendingRollStart) {
+				pendingFromHeight = null;
 				rollMainEl.style.height = '';
 				rollMainEl.style.transition = '';
 				isRolling = false;
@@ -86,21 +92,29 @@
 		);
 	}
 
-	function startHeightRoll(el: HTMLElement, fromH: number, dur: number) {
+	function startHeightRoll(el: HTMLElement, fromH: number, dur: number): (() => void) | undefined {
 		if (!rollMainEl) {
 			isRolling = false;
-			return;
+			return undefined;
 		}
-		cancelPendingHeight = animateElementHeight(
+		// when both pages are the same height, animateElementHeight settles right away, before it
+		// returns, so the callback can't rely on `cancel` being set yet
+		let settled = false;
+		let cancel: (() => void) | undefined;
+		cancel = animateElementHeight(
 			rollMainEl,
 			el,
 			fromH,
 			() => {
+				settled = true;
 				isRolling = false;
-				cancelPendingHeight = undefined;
+				if (cancel && cancelPendingHeight === cancel) cancelPendingHeight = undefined;
 			},
 			dur
 		);
+		if (settled) return undefined;
+		cancelPendingHeight = cancel;
+		return cancel;
 	}
 
 	function handleRollOutroStart(e: CustomEvent) {
@@ -124,15 +138,24 @@
 			isRolling = false;
 			return;
 		}
+		// this page's own roll. the old page is torn down after the new one mounted, so its
+		// cleanup must only cancel its own roll: cancelling "the current" one used to stop the
+		// new page's roll halfway and snap the sheet to its final height
+		let myCancel: (() => void) | undefined;
+		const start = () => {
+			myCancel = startHeightRoll(el, fromH, dur);
+		};
 		if (awaitingOutro) {
-			pendingRollStart = () => startHeightRoll(el, fromH, dur);
+			pendingRollStart = start;
 		} else {
-			startHeightRoll(el, fromH, dur);
+			start();
 		}
 		return () => {
-			pendingRollStart = null;
-			cancelPendingHeight?.();
-			cancelPendingHeight = undefined;
+			if (pendingRollStart === start) pendingRollStart = null;
+			if (myCancel && cancelPendingHeight === myCancel) {
+				myCancel();
+				cancelPendingHeight = undefined;
+			}
 		};
 	}
 
@@ -342,5 +365,4 @@
 			font-size: 1.35rem;
 		}
 	}
-
 </style>
