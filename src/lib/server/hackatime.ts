@@ -83,13 +83,14 @@ export async function fetchHackatimeProjects(
 	if (names && names.length === 0) return { ok: true, projects: [] };
 
 	const canCache = fetchFn === fetch && !process.env.VITEST;
-	const cacheKey = `${baseUrl}|${id}|${since?.toISOString() ?? ''}|${until?.toISOString() ?? ''}|${names?.join(',') ?? '*'}`;
-	if (canCache) {
-		const hit = hackatimeCache.get(cacheKey);
-		if (hit && hit.expiresAt > Date.now()) return hit.result;
-	}
-
 	try {
+		const sinceIso = since ? since.toISOString() : '';
+		const untilIso = until ? until.toISOString() : '';
+		const cacheKey = `${baseUrl}|${id}|${sinceIso}|${untilIso}|${names?.join(',') ?? '*'}`;
+		if (canCache) {
+			const hit = hackatimeCache.get(cacheKey);
+			if (hit && hit.expiresAt > Date.now()) return hit.result;
+		}
 		const url = new URL(
 			`${baseUrl.replace(/\/+$/, '')}/api/v1/users/${encodeURIComponent(id)}/projects/details`
 		);
