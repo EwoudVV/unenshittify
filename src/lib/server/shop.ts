@@ -26,6 +26,7 @@ import {
 	type ShopProblemReason
 } from '../shop.ts';
 import { logEvent } from './audit.ts';
+import { emitUserEvent } from './events.ts';
 import { getPrisma } from './prisma.ts';
 import { nextRandomId, parsePgIntId } from './randomId.ts';
 
@@ -395,6 +396,7 @@ async function moveRolls(
 		where: { userId: entry.userId },
 		data: { lastTransactionId: ledger.id }
 	});
+	emitUserEvent(entry.userId, 'shell');
 }
 
 // what makers see

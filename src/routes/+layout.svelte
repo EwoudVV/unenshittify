@@ -31,7 +31,6 @@
 	});
 
 	afterNavigate((nav) => {
-		applyA11yPrefs(loadA11yPrefs());
 		trackNavigation(
 			nav.from?.url ? nav.from.url.pathname + nav.from.url.search : null,
 			nav.to?.url ? nav.to.url.pathname + nav.to.url.search : page.url.pathname + page.url.search

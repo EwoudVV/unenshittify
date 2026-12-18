@@ -97,27 +97,31 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 
 	const hackatimeId = locals.user.hackatimeId ?? locals.user.slackId;
 	const hackatimeBaseUrl = (HACKATIME_URL || process.env.HACKATIME_URL || '').trim() || undefined;
-	const hackatimeLookup =
+	const hackatimeOptionsPromise =
 		project.kind === 'software' && hackatimeId
-			? await fetchHackatimeProjects(hackatimeId, { baseUrl: hackatimeBaseUrl }).catch(() => ({
-					ok: false as const
-				}))
-			: null;
-
-	const hackatimeOptions =
-		hackatimeLookup && 'ok' in hackatimeLookup && hackatimeLookup.ok
-			? hackatimeLookup.projects.map((p) => ({
-					name: p.name,
-					seconds: p.seconds
-				}))
-			: [];
+			? fetchHackatimeProjects(hackatimeId, { baseUrl: hackatimeBaseUrl })
+					.then((res) =>
+						res.ok
+							? res.projects.map((p) => ({ name: p.name, seconds: p.seconds }))
+							: []
+					)
+					.catch(() => [])
+			: Promise.resolve([]);
 
 	const [rolls, dual, journalRows] = await Promise.all([
 		rollsForShips(project.ships.map((ship) => ship.id)),
 		getPrecomputedPalette(coverImage),
 		prisma.journalEntry.findMany({
 			where: { projectId: project.id, userId: locals.user.id },
-			orderBy: { loggedAt: 'desc' }
+			orderBy: { loggedAt: 'desc' },
+			select: {
+				id: true,
+				title: true,
+				content: true,
+				timeLogged: true,
+				lapseUrl: true,
+				loggedAt: true
+			}
 		})
 	]);
 
@@ -175,7 +179,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		},
 		ships,
 		journalEntries,
-		hackatimeOptions,
+		hackatimeOptions: hackatimeOptionsPromise,
 		emojis,
 		waiting: ships[0]?.status === 'pending',
 		// what it still needs before it can ship

@@ -252,10 +252,34 @@
 		}
 	}
 
+	let resolvedHackatimeOptions = $state<Array<{ name: string; seconds: number }>>([]);
+	let hackatimeLoading = $state(true);
+
+	$effect(() => {
+		let cancelled = false;
+		const src = data.hackatimeOptions as
+			| Array<{ name: string; seconds: number }>
+			| Promise<Array<{ name: string; seconds: number }>>;
+		if (Array.isArray(src)) {
+			resolvedHackatimeOptions = src;
+			hackatimeLoading = false;
+			return;
+		}
+		hackatimeLoading = true;
+		void Promise.resolve(src).then((list) => {
+			if (cancelled) return;
+			resolvedHackatimeOptions = list ?? [];
+			hackatimeLoading = false;
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
+
 	const filteredHackatime = $derived.by(() => {
 		const q = hackatimeFilter.trim().toLowerCase();
-		if (!q) return data.hackatimeOptions;
-		return data.hackatimeOptions.filter((p) => p.name.toLowerCase().includes(q));
+		if (!q) return resolvedHackatimeOptions;
+		return resolvedHackatimeOptions.filter((p) => p.name.toLowerCase().includes(q));
 	});
 
 	async function handleHackatimeOptionClick(
@@ -270,7 +294,7 @@
 				next.add(opt.name);
 			}
 			const names = Array.from(next);
-			const totalSeconds = data.hackatimeOptions
+			const totalSeconds = resolvedHackatimeOptions
 				.filter((p) => next.has(p.name))
 				.reduce((sum, p) => sum + p.seconds, 0);
 			await saveHackatimeSelection(names.join(', '), totalSeconds, false);

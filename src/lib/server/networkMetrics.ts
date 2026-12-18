@@ -210,6 +210,34 @@ export function countryName(code: string): string {
 	}
 }
 
+const NETWORK_BATCH_SIZE = 40;
+const NETWORK_FLUSH_MS = 5000;
+const pendingDbEvents: Array<{
+	createdAt: Date;
+	path: string;
+	method: string;
+	status: number;
+	durationMs: number;
+	source: string;
+	country: string;
+	visitorHash: string;
+}> = [];
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+function flushPendingDbEvents(): void {
+	if (flushTimer) {
+		clearTimeout(flushTimer);
+		flushTimer = null;
+	}
+	if (pendingDbEvents.length === 0 || !hasDatabase()) return;
+	const batch = pendingDbEvents.splice(0, pendingDbEvents.length);
+	void getPrisma()
+		.networkEvent.createMany({ data: batch })
+		.catch(() => {
+			// never break requests if telemetry insert fails
+		});
+}
+
 export function recordNetworkRequest(input: {
 	path: string;
 	method: string;
@@ -243,22 +271,22 @@ export function recordNetworkRequest(input: {
 
 	if (hasDatabase()) {
 		maybePruneOldTelemetry(sample.ts);
-		void getPrisma()
-			.networkEvent.create({
-				data: {
-					createdAt: new Date(sample.ts),
-					path: sample.path,
-					method: sample.method,
-					status: sample.status,
-					durationMs: sample.durationMs,
-					source: sample.source,
-					country: sample.country,
-					visitorHash: sample.visitorHash
-				}
-			})
-			.catch(() => {
-				// never break requests if telemetry insert fails
-			});
+		pendingDbEvents.push({
+			createdAt: new Date(sample.ts),
+			path: sample.path,
+			method: sample.method,
+			status: sample.status,
+			durationMs: sample.durationMs,
+			source: sample.source,
+			country: sample.country,
+			visitorHash: sample.visitorHash
+		});
+		if (pendingDbEvents.length >= NETWORK_BATCH_SIZE) {
+			flushPendingDbEvents();
+		} else if (!flushTimer) {
+			flushTimer = setTimeout(flushPendingDbEvents, NETWORK_FLUSH_MS);
+			flushTimer.unref?.();
+		}
 	}
 }
 

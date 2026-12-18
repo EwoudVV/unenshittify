@@ -48,14 +48,31 @@ export function accessFor(roles: readonly Role[]): StaffAccess {
 	};
 }
 
+const STAFF_CACHE_TTL_MS = 20_000;
+const staffCache = new Map<string, { access: StaffAccess; expiresAt: number }>();
+
+export function invalidateStaffAccessCache(slackUserId?: string): void {
+	if (slackUserId) staffCache.delete(slackUserId);
+	else staffCache.clear();
+}
+
 /** a logged in person's staff access, looked up by the slack id from hack club auth */
 export async function staffAccess(user: SessionUser | null): Promise<StaffAccess> {
 	if (!user?.slackId) return accessFor([]);
+	const now = Date.now();
+	if (!process.env.VITEST) {
+		const cached = staffCache.get(user.slackId);
+		if (cached && cached.expiresAt > now) return cached.access;
+	}
 	const member = await getPrisma().teamMember.findUnique({
 		where: { slackUserId: user.slackId },
 		select: { roles: true }
 	});
-	return accessFor(member?.roles ?? []);
+	const access = accessFor(member?.roles ?? []);
+	if (!process.env.VITEST) {
+		staffCache.set(user.slackId, { access, expiresAt: now + STAFF_CACHE_TTL_MS });
+	}
+	return access;
 }
 
 /**

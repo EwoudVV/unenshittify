@@ -65,16 +65,40 @@ export async function createSession(userId: number): Promise<{ token: string; ex
  * the logged in user for a cookie token, or null. sessions last 30 days, and using the site
  * with less than 15 left pushes them back to 30 (renewed = the cookie needs the new date too)
  */
+const SESSION_CACHE_TTL_MS = 15_000;
+const sessionCache = new Map<
+	string,
+	{ user: User; expiresAt: Date; cachedUntil: number }
+>();
+
+export function invalidateUserSessionCache(userId: number): void {
+	for (const [id, entry] of sessionCache.entries()) {
+		if (entry.user.id === userId) sessionCache.delete(id);
+	}
+}
+
+export function clearSessionCache(): void {
+	sessionCache.clear();
+}
+
 export async function validateSession(
 	token: string
 ): Promise<{ user: User; expiresAt: Date; renewed: boolean } | null> {
 	if (!TOKEN_SHAPE.test(token)) return null;
-	const prisma = getPrisma();
 	const id = hashSessionToken(token);
+	const now = Date.now();
+	if (!process.env.VITEST) {
+		const cached = sessionCache.get(id);
+		if (cached && cached.cachedUntil > now && cached.expiresAt.getTime() > now) {
+			return { user: cached.user, expiresAt: cached.expiresAt, renewed: false };
+		}
+		if (cached) sessionCache.delete(id);
+	}
+
+	const prisma = getPrisma();
 	const session = await prisma.session.findUnique({ where: { id }, include: { user: true } });
 	if (!session) return null;
 
-	const now = Date.now();
 	if (session.expiresAt.getTime() <= now) {
 		await prisma.session.deleteMany({ where: { id } });
 		return null;
@@ -82,14 +106,30 @@ export async function validateSession(
 	if (session.expiresAt.getTime() - now < (SESSION_DAYS / 2) * DAY_MS) {
 		const expiresAt = new Date(now + SESSION_DAYS * DAY_MS);
 		await prisma.session.update({ where: { id }, data: { expiresAt } });
+		if (!process.env.VITEST) {
+			sessionCache.set(id, {
+				user: session.user,
+				expiresAt,
+				cachedUntil: now + SESSION_CACHE_TTL_MS
+			});
+		}
 		return { user: session.user, expiresAt, renewed: true };
+	}
+	if (!process.env.VITEST) {
+		sessionCache.set(id, {
+			user: session.user,
+			expiresAt: session.expiresAt,
+			cachedUntil: now + SESSION_CACHE_TTL_MS
+		});
 	}
 	return { user: session.user, expiresAt: session.expiresAt, renewed: false };
 }
 
 export async function deleteSession(token: string): Promise<void> {
 	if (!TOKEN_SHAPE.test(token)) return;
-	await getPrisma().session.deleteMany({ where: { id: hashSessionToken(token) } });
+	const id = hashSessionToken(token);
+	sessionCache.delete(id);
+	await getPrisma().session.deleteMany({ where: { id } });
 }
 
 export function setSessionCookie(

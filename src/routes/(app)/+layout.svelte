@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { afterNavigate, beforeNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
+	import { onMount } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { fade } from 'svelte/transition';
 	import SiteFooter from '#lib/components/SiteFooter.svelte';
@@ -21,6 +22,15 @@
 	let cancelPendingHeight: (() => void) | undefined;
 	let awaitingOutro = false;
 	let pendingRollStart: (() => void) | null = null;
+
+	onMount(() => {
+		if (!data.signedIn || typeof EventSource === 'undefined') return;
+		const es = new EventSource('/api/events');
+		es.addEventListener('shell', () => {
+			void invalidate('app:shell');
+		});
+		return () => es.close();
+	});
 
 	const isSettingsSubNav = (a?: string, b?: string) =>
 		Boolean(a?.startsWith('/settings') && b?.startsWith('/settings'));

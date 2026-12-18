@@ -55,7 +55,7 @@ export async function loadWorkspaceShell(
 
 	const needsProfileBackfill = Boolean(user.slackId && (!slackUsername || !slackAvatarUrl));
 
-	const [dbStats, fetchedProfile] = await Promise.all([
+	const [dbStats] = await Promise.all([
 		hasDatabase()
 			? (async () => {
 					const prisma = getPrisma();
@@ -74,9 +74,6 @@ export async function loadWorkspaceShell(
 							: Promise.resolve(0)
 					]);
 				})()
-			: Promise.resolve(null),
-		needsProfileBackfill && user.slackId
-			? fetchPublicSlackProfile(user.slackId)
 			: Promise.resolve(null)
 	]);
 
@@ -87,24 +84,26 @@ export async function loadWorkspaceShell(
 		reviewCount = reviews;
 	}
 
-	if (fetchedProfile && hasDatabase()) {
-		const nextUsername = slackUsername || fetchedProfile.name || null;
-		const nextAvatar = slackAvatarUrl || fetchedProfile.avatar || null;
-		if (nextUsername !== slackUsername || nextAvatar !== slackAvatarUrl) {
-			slackUsername = nextUsername;
-			slackAvatarUrl = nextAvatar;
-			try {
-				await getPrisma().user.update({
-					where: { id: user.id },
-					data: {
-						...(nextUsername ? { slackUsername: nextUsername } : {}),
-						...(nextAvatar ? { slackAvatarUrl: nextAvatar } : {})
-					}
-				});
-			} catch {
-				// non-fatal if update fails concurrently
-			}
-		}
+	if (needsProfileBackfill && user.slackId && hasDatabase()) {
+		const targetSlackId = user.slackId;
+		void fetchPublicSlackProfile(targetSlackId)
+			.then(async (fetchedProfile) => {
+				if (!fetchedProfile) return;
+				const nextUsername = slackUsername || fetchedProfile.name || null;
+				const nextAvatar = slackAvatarUrl || fetchedProfile.avatar || null;
+				if (nextUsername !== slackUsername || nextAvatar !== slackAvatarUrl) {
+					await getPrisma().user.update({
+						where: { id: user.id },
+						data: {
+							...(nextUsername ? { slackUsername: nextUsername } : {}),
+							...(nextAvatar ? { slackAvatarUrl: nextAvatar } : {})
+						}
+					});
+				}
+			})
+			.catch(() => {
+				// non-fatal background backfill
+			});
 	}
 
 	const fullName = `${user.firstName} ${user.lastName}`.trim();

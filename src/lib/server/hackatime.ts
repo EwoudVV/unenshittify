@@ -59,6 +59,9 @@ function hackatimeGap(status: string | undefined): HackatimeGap | undefined {
  * time per project for one person. identifier can be a slack id (U...), a hack club auth id
  * (ident!...), a hackatime username or a numeric id. never throws
  */
+const HACKATIME_CACHE_TTL_MS = 2 * 60 * 1000;
+const hackatimeCache = new Map<string, { result: HackatimeResult; expiresAt: number }>();
+
 export async function fetchHackatimeProjects(
 	identifier: string,
 	opts: {
@@ -78,6 +81,13 @@ export async function fetchHackatimeProjects(
 	const names = projects?.map((name) => name.trim()).filter(Boolean);
 	// hackatime would read an empty list as every project
 	if (names && names.length === 0) return { ok: true, projects: [] };
+
+	const canCache = fetchFn === fetch && !process.env.VITEST;
+	const cacheKey = `${baseUrl}|${id}|${since?.toISOString() ?? ''}|${until?.toISOString() ?? ''}|${names?.join(',') ?? '*'}`;
+	if (canCache) {
+		const hit = hackatimeCache.get(cacheKey);
+		if (hit && hit.expiresAt > Date.now()) return hit.result;
+	}
 
 	try {
 		const url = new URL(
@@ -108,7 +118,7 @@ export async function fetchHackatimeProjects(
 			return { ok: false, reason: 'unavailable' };
 		}
 		const gap = hackatimeGap(parsed.data.kairos?.hackatime);
-		return {
+		const result: HackatimeResult = {
 			ok: true,
 			projects: parsed.data.projects.map((project) => ({
 				name: project.name,
@@ -119,6 +129,10 @@ export async function fetchHackatimeProjects(
 			})),
 			...(gap ? { hackatimeGap: gap } : {})
 		};
+		if (canCache) {
+			hackatimeCache.set(cacheKey, { result, expiresAt: Date.now() + HACKATIME_CACHE_TTL_MS });
+		}
+		return result;
 	} catch (err) {
 		// offline, timed out, or a bad date in since / until
 		console.warn('hackatime lookup failed:', err instanceof Error ? err.message : err);

@@ -1,6 +1,7 @@
 import { GITHUB_TOKEN } from '$app/env/private';
 import { z } from 'zod';
 import { logEvent } from './audit.ts';
+import { emitUserEvent } from './events.ts';
 import { checkRepo } from './github.ts';
 import { fetchHackatimeProjects } from './hackatime.ts';
 import { getPrisma } from './prisma.ts';
@@ -222,6 +223,7 @@ export async function createProject(userId: number, input: ProjectInput) {
 			},
 			tx
 		);
+		emitUserEvent(userId, 'shell');
 		return project;
 	});
 }
@@ -336,5 +338,6 @@ export async function deleteProject(userId: number, projectId: number): Promise<
 			},
 			tx
 		);
+		emitUserEvent(userId, 'shell');
 	});
 }

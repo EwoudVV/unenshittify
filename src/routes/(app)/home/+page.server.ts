@@ -35,15 +35,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		})
 	]);
 
-	let avatarUrl = dbUser?.slackAvatarUrl ?? user.slackAvatarUrl ?? null;
-	if (!avatarUrl && user.slackId) {
-		try {
-			const profile = await fetchPublicSlackProfile(user.slackId);
-			if (profile?.avatar) avatarUrl = profile.avatar;
-		} catch {
-			// non-fatal
-		}
-	}
+	const avatarUrl = dbUser?.slackAvatarUrl ?? user.slackAvatarUrl ?? null;
 
 	const rawUsername = dbUser?.slackUsername?.trim() || user.slackUsername?.trim() || '';
 	const greetingName = rawUsername ? `@${rawUsername}` : dbUser?.firstName || user.firstName || 'maker';
