@@ -1,3 +1,4 @@
+import { createHmac, randomBytes } from 'node:crypto';
 import { hasDatabase } from '#lib/server/auth/config.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
 
@@ -116,13 +117,33 @@ function getMemoryCrashes(): CrashReportRow[] {
 	return globalStore.__unenshittifyCrashReports;
 }
 
-function fnv1a(input: string): string {
-	let hash = 0x811c9dc5;
-	for (let i = 0; i < input.length; i++) {
-		hash ^= input.charCodeAt(i);
-		hash = Math.imul(hash, 0x01000193);
+let visitorKey: string | Buffer | null = null;
+
+/**
+ * the key for visitor hashes. TELEMETRY_SECRET when it's set (so the same visitor gets the same
+ * hash after a restart), else a random key for this run, so nobody can work an ip back out of a
+ * hash with a key that's in the repo
+ */
+function getVisitorKey(): string | Buffer {
+	if (visitorKey) return visitorKey;
+	const secret = process.env.TELEMETRY_SECRET?.trim();
+	if (secret && secret.length >= 32) {
+		visitorKey = secret;
+	} else {
+		visitorKey = randomBytes(32);
+		console.warn(
+			'TELEMETRY_SECRET is not set (32+ characters), so visitor counts start over on every restart'
+		);
 	}
-	return (hash >>> 0).toString(36);
+	return visitorKey;
+}
+
+/** a keyed hash of ip + browser, so unique visitors can be counted without keeping either */
+export function visitorHashFor(clientIp: string, userAgent: string): string {
+	return createHmac('sha256', getVisitorKey())
+		.update(`${clientIp}|${userAgent}`)
+		.digest('base64url')
+		.slice(0, 22);
 }
 
 function normalizePath(rawPath: string): string {
@@ -251,7 +272,6 @@ export function recordNetworkRequest(input: {
 	if (shouldSkipPath(input.path)) return;
 
 	const ua = input.headers.get('user-agent') ?? '';
-	const salt = (process.env.SESSION_SECRET ?? 'unenshittify-visitor').trim();
 	const sample: NetworkSample = {
 		ts: Date.now(),
 		path: normalizePath(input.path),
@@ -260,7 +280,7 @@ export function recordNetworkRequest(input: {
 		durationMs: Math.max(0, Math.round(input.durationMs)),
 		source: parseSource(input.referer, input.siteOrigin),
 		country: parseCountry(input.headers, input.clientIp),
-		visitorHash: fnv1a(`${salt}|${input.clientIp}|${ua}`)
+		visitorHash: visitorHashFor(input.clientIp, ua)
 	};
 
 	const samples = getSamples();

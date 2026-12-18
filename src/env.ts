@@ -60,6 +60,11 @@ export const variables = defineEnvVars({
 		description: 'docs url linked inside the help-channel confirmation message',
 		schema: (value) => optional(value) ?? 'https://unenshittify.duck.hackclub.app/docs'
 	},
+	TELEMETRY_SECRET: {
+		description:
+			'random secret (32+ characters) for hashing visitors in the admin traffic stats. without it, visitor counts start over on every restart',
+		schema: optional
+	},
 	APP_LOG_DIR: {
 		description:
 			'optional folder for the server log shown at /admin/logs (app-log.jsonl). without it the log only lives in memory until a restart',

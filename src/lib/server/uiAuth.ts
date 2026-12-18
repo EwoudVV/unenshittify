@@ -52,3 +52,22 @@ export function isUiSessionValid(token: string | undefined): boolean {
 	const expectedSig = sign(payload, secret);
 	return timingSafeMatch(parts[2], expectedSig);
 }
+
+const SAME_SITE = 'http://same-site.invalid';
+
+/**
+ * where to go after logging in to the kit: only a page under /ui on this site. the path is
+ * resolved first, so tricks like /ui/..//evil.com or /ui\\evil.com can't turn into another site
+ */
+export function sanitizeNext(next: string | null | undefined): string {
+	if (!next) return '/ui';
+	let url: URL;
+	try {
+		url = new URL(next, SAME_SITE);
+	} catch {
+		return '/ui';
+	}
+	if (url.origin !== SAME_SITE) return '/ui';
+	if (url.pathname !== '/ui' && !url.pathname.startsWith('/ui/')) return '/ui';
+	return `${url.pathname}${url.search}${url.hash}`;
+}

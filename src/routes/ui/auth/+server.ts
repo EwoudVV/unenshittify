@@ -5,23 +5,25 @@ import {
 	getUiPassword,
 	UI_COOKIE_NAME,
 	UI_SESSION_MAX_AGE_SECONDS,
+	sanitizeNext,
 	verifyUiPassword
 } from '#lib/server/uiAuth.ts';
 import type { RequestHandler } from './$types';
 
-function sanitizeNext(next: string | null | undefined): string {
-	if (!next || !next.startsWith('/ui') || next.startsWith('//')) {
-		return '/ui';
-	}
-	return next;
-}
-
 const UI_AUTH_WINDOW_MS = 60_000;
 const UI_AUTH_MAX_ATTEMPTS = 10;
 const uiAuthAttempts = new Map<string, number[]>();
+/** past this many addresses, old ones are dropped so the map can't grow forever */
+const UI_AUTH_MAX_TRACKED = 5000;
 
 function isUiAuthRateLimited(ip: string): boolean {
 	const now = Date.now();
+	if (uiAuthAttempts.size > UI_AUTH_MAX_TRACKED) {
+		for (const [key, times] of uiAuthAttempts) {
+			if (times.every((t) => now - t >= UI_AUTH_WINDOW_MS)) uiAuthAttempts.delete(key);
+		}
+		if (uiAuthAttempts.size > UI_AUTH_MAX_TRACKED) uiAuthAttempts.clear();
+	}
 	const recent = (uiAuthAttempts.get(ip) ?? []).filter((t) => now - t < UI_AUTH_WINDOW_MS);
 	if (recent.length >= UI_AUTH_MAX_ATTEMPTS) {
 		uiAuthAttempts.set(ip, recent);
