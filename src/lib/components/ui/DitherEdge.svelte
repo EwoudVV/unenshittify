@@ -52,7 +52,7 @@
 		};
 	}
 
-	const rects = $derived.by(() => {
+	const shades = $derived.by(() => {
 		const rng = mulberry32(Math.round(seed) || 1);
 		const p1 = rng() * Math.PI * 2;
 		const p2 = rng() * Math.PI * 2;
@@ -101,7 +101,22 @@
 									? 'var(--d-deep)'
 									: `color-mix(in srgb, var(--d-deep) ${u}%, var(--d-accent))`;
 							});
-		const out: { x: number; y: number; fill: string }[] = [];
+		// one path per shade instead of one <rect> per cell: a 160 x 14 edge used to be ~1,600
+		// rects (17k on the shop items page), which stalled page changes on phones. runs of
+		// same-shade cells in a row are merged into one rectangle in the path
+		const runs = new Map<string, string[]>();
+		let runFill = '';
+		let runStart = 0;
+		let runRow = 0;
+		const flush = (endCol: number) => {
+			if (!runFill) return;
+			const w = (endCol - runStart) * cell;
+			const d = `M${runStart * cell} ${runRow * cell + PAD}h${w}v${cell}h${-w}z`;
+			const list = runs.get(runFill);
+			if (list) list.push(d);
+			else runs.set(runFill, [d]);
+			runFill = '';
+		};
 
 		for (let r = 0; r < rowCount; r++) {
 			for (let c = 0; c < COLS; c++) {
@@ -119,7 +134,15 @@
 						}
 					}
 				}
-				if (lvl > 0) out.push({ x: c * cell, y: r * cell, fill: tones[lvl] });
+				const fill = lvl > 0 ? tones[lvl] : '';
+				if (fill !== runFill) {
+					flush(c);
+					if (fill) {
+						runFill = fill;
+						runStart = c;
+						runRow = r;
+					}
+				}
 				const err = old - levels[lvl];
 				grid[r][(c + 1) % COLS] += (err * 7) / 16;
 				if (r + 1 < rowCount) {
@@ -128,8 +151,9 @@
 					grid[r + 1][(c + 1) % COLS] += (err * 1) / 16;
 				}
 			}
+			flush(COLS);
 		}
-		return out;
+		return [...runs].map(([fill, parts]) => ({ fill, d: parts.join('') }));
 	});
 
 	const patTransform = $derived(
@@ -170,8 +194,8 @@
 				{#if bgColor !== 'transparent'}
 					<rect x="0" y="0" width={W} height={PAD} fill="var(--d-base)" />
 				{/if}
-				{#each rects as p (p.x + ':' + p.y)}
-					<rect x={p.x} y={p.y + PAD} width={cell} height={cell} fill={p.fill} />
+				{#each shades as shade (shade.fill)}
+					<path d={shade.d} fill={shade.fill} />
 				{/each}
 				<rect x="0" y={H + PAD} width={W} height={PAD} fill="var(--d-deep)" />
 			</pattern>
