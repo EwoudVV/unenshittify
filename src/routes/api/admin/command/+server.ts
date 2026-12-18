@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 import { dev } from '$app/env';
 import { requireStaff } from '#lib/server/access.ts';
 import { logEvent } from '#lib/server/audit.ts';
-import { SESSION_COOKIE } from '#lib/server/auth/session.ts';
+import { invalidateUserSessionCache, SESSION_COOKIE } from '#lib/server/auth/session.ts';
 import { verifyPasskeyAssertion, type AssertionPayload } from '#lib/server/passkeys.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
 import {
@@ -92,6 +92,8 @@ export const POST: RequestHandler = async ({ locals, request, url, cookies }) =>
 			where: { id: targetUserId },
 			data: { bannedAt: isBan ? new Date() : null }
 		});
+		// sessions are cached for a few seconds, so drop theirs too or a ban lags behind
+		invalidateUserSessionCache(targetUserId);
 		if (isBan) {
 			await prisma.session.deleteMany({ where: { userId: targetUserId } });
 		}

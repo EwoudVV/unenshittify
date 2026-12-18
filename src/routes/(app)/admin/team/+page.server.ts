@@ -1,6 +1,6 @@
 import { Prisma, type Role } from '@prisma/client';
 import { error, fail } from '@sveltejs/kit';
-import { requireStaff } from '#lib/server/access.ts';
+import { invalidateStaffAccessCache, requireStaff } from '#lib/server/access.ts';
 import { logEvent } from '#lib/server/audit.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
 import { PrismaRoleStore } from '#lib/server/roles.ts';
@@ -162,6 +162,8 @@ export const actions: Actions = {
 			return null;
 		});
 		if (outcome) return failed(outcome.status, 'roles', slackId, outcome.errors);
+		// staff access is cached for a few seconds, so drop it now that their roles changed
+		invalidateStaffAccessCache(slackId);
 		return done('roles', slackId);
 	},
 
@@ -205,6 +207,7 @@ export const actions: Actions = {
 			}
 			throw err;
 		}
+		invalidateStaffAccessCache(slackId);
 		return done('add', slackId);
 	},
 
@@ -271,6 +274,7 @@ export const actions: Actions = {
 				{ slackId: slackIds[0], roles: [] }
 			);
 		}
+		for (const id of addedIds) invalidateStaffAccessCache(id);
 		return done('addMember', addedIds.join(', '));
 	},
 
@@ -299,6 +303,7 @@ export const actions: Actions = {
 			return null;
 		});
 		if (outcome) return failed(outcome.status, 'remove', slackId, outcome.errors);
+		invalidateStaffAccessCache(slackId);
 		return done('remove', slackId);
 	}
 };

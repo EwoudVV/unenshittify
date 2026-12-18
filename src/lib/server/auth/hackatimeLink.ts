@@ -10,6 +10,7 @@ import {
 } from '../hackatime.ts';
 import { getPrisma } from '../prisma.ts';
 import { safeNext } from './next.ts';
+import { invalidateUserSessionCache } from './session.ts';
 
 /** both only live for the 10 minutes between starting a link and the callback */
 export const HACKATIME_STATE_COOKIE = 'hackatime_state';
@@ -108,6 +109,8 @@ export async function finishHackatimeLink(opts: {
 			where: { id: opts.userId },
 			data: { hackatimeId: profile.id }
 		});
+		// the cached session still has the old user, so the page wouldnt see the link yet
+		invalidateUserSessionCache(opts.userId);
 		return withNotice(next, 'linked');
 	} catch (err) {
 		if (isHackatimeTaken(err)) return withNotice(next, 'taken');

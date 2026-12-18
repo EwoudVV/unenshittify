@@ -1,4 +1,5 @@
 import type { Role, TeamMember } from '@prisma/client';
+import { invalidateStaffAccessCache } from './access.ts';
 import { getPrisma } from './prisma.ts';
 
 export const ALL_ROLES = [
@@ -50,7 +51,7 @@ export class PrismaRoleStore implements RoleStore {
 
 	async upsertMember(input: { slackUserId: string; roles: Role[] }): Promise<TeamMember> {
 		const uniqueRoles = normalizeRoles(input.roles);
-		return getPrisma().teamMember.upsert({
+		const member = await getPrisma().teamMember.upsert({
 			where: { slackUserId: input.slackUserId },
 			update: { roles: uniqueRoles },
 			create: {
@@ -58,10 +59,13 @@ export class PrismaRoleStore implements RoleStore {
 				roles: uniqueRoles
 			}
 		});
+		invalidateStaffAccessCache(input.slackUserId);
+		return member;
 	}
 
 	async removeMember(slackUserId: string): Promise<boolean> {
 		const res = await getPrisma().teamMember.deleteMany({ where: { slackUserId } });
+		invalidateStaffAccessCache(slackUserId);
 		return res.count > 0;
 	}
 }
