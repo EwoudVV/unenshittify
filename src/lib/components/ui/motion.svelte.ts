@@ -67,7 +67,7 @@ export function animateElementHeight(
 	container.style.transition = 'none';
 	container.style.height = `${fromHeight}px`;
 	void container.offsetHeight;
-	container.style.transition = `height ${durationMs}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+	container.style.transition = `height ${durationMs}ms cubic-bezier(0.45, 0, 0.55, 1)`;
 	container.style.height = `${initialTarget}px`;
 	timer = setTimeout(finish, durationMs + 100);
 

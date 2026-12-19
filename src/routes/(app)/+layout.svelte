@@ -42,14 +42,14 @@
 		if (dur <= 0) return;
 
 		if (to.url.pathname.startsWith('/docs') && sheetBodyEl) {
-			rollNavState.pendingSheetHeight = Math.round(sheetBodyEl.getBoundingClientRect().height);
+			rollNavState.pendingSheetHeight = Math.round(sheetBodyEl.offsetHeight);
 			return;
 		}
 
 		if (rollMainEl && !to.url.pathname.startsWith('/ui') && to.url.pathname !== '/') {
-			// measure first: mid-roll, this is where the sheet is right now, so a new roll
-			// carries on from here instead of jumping to the old roll's end height
-			const startH = Math.round(rollMainEl.getBoundingClientRect().height);
+			// measure first with offsetHeight (unscaled by html zoom: 0.9 for admins):
+			// getBoundingClientRect() returns zoomed pixels which shrinks style.height by 10%
+			const startH = Math.round(rollMainEl.offsetHeight);
 			cancelPendingHeight?.();
 			cancelPendingHeight = undefined;
 			pendingRollStart = null;

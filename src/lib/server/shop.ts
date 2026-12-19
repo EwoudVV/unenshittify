@@ -469,43 +469,89 @@ export async function partsProjects(db: Db, userId: number, projectId?: number):
 	});
 }
 
-/** everything /shop needs: the items on sale, their rolls, their address and parts budgets */
-export async function loadShop(userId: number) {
-	const db = getPrisma();
-	const [user, balance, items, parts] = await Promise.all([
-		db.user.findUnique({
-			where: { id: userId },
-			select: {
-				firstName: true,
-				lastName: true,
-				yswsEligible: true,
-				addressLine1: true,
-				addressLine2: true,
-				city: true,
-				stateProvince: true,
-				zipCode: true,
-				country: true,
-				shopRegion: true
-			}
-		}),
-		db.rollBalance.findUnique({ where: { userId }, select: { balance: true } }),
-		db.shopItem.findMany({
-			where: { isActive: true },
-			orderBy: { createdAt: 'asc' },
-			select: {
-				id: true,
-				name: true,
-				description: true,
-				imageUrl: true,
-				kind: true,
-				minItemQty: true,
-				maxItemQty: true,
-				options: true,
-				prices: { select: { region: true, priceRolls: true } }
-			}
-		}),
-		partsProjects(db, userId)
-	]);
+const CATALOG_CACHE_TTL_MS = 60_000;
+type ShopCatalogItem = {
+	id: number;
+	name: string;
+	description: string;
+	imageUrl: string;
+	kind: ReturnType<typeof itemKind>;
+	minItemQty: number;
+	maxItemQty: number | null;
+	prices: ReturnType<typeof pricesByRegion>;
+	options: ReturnType<typeof optionsOnSale>;
+};
+let catalogCache: { items: ShopCatalogItem[]; expiresAt: number } | null = null;
+
+export function invalidateShopCatalogCache(): void {
+	catalogCache = null;
+}
+
+async function loadActiveCatalog(db: ReturnType<typeof getPrisma>): Promise<ShopCatalogItem[]> {
+	const now = Date.now();
+	if (!process.env.VITEST && catalogCache && catalogCache.expiresAt > now) {
+		return catalogCache.items;
+	}
+	const rows = await db.shopItem.findMany({
+		where: { isActive: true },
+		orderBy: { createdAt: 'asc' },
+		select: {
+			id: true,
+			name: true,
+			description: true,
+			imageUrl: true,
+			kind: true,
+			minItemQty: true,
+			maxItemQty: true,
+			options: true,
+			prices: { select: { region: true, priceRolls: true } }
+		}
+	});
+	const items = rows.map((item) => ({
+		id: item.id,
+		name: item.name,
+		description: item.description,
+		imageUrl: item.imageUrl,
+		kind: itemKind(item.kind),
+		minItemQty: item.minItemQty,
+		maxItemQty: item.maxItemQty,
+		prices: pricesByRegion(item.prices),
+		options: optionsOnSale(item)
+	}));
+	if (!process.env.VITEST) {
+		catalogCache = { items, expiresAt: now + CATALOG_CACHE_TTL_MS };
+	}
+	return items;
+}
+
+const shopUserSelect = {
+	firstName: true,
+	lastName: true,
+	yswsEligible: true,
+	addressLine1: true,
+	addressLine2: true,
+	city: true,
+	stateProvince: true,
+	zipCode: true,
+	country: true,
+	shopRegion: true
+} as const;
+
+function toShopUserMeta(
+	user: {
+		firstName: string;
+		lastName: string;
+		yswsEligible: boolean;
+		addressLine1: string | null;
+		addressLine2: string | null;
+		city: string | null;
+		stateProvince: string | null;
+		zipCode: string | null;
+		country: string | null;
+		shopRegion: ShopRegion | null;
+	} | null,
+	balance: { balance: Prisma.Decimal } | null
+) {
 	const address: ShippingAddress | null = user?.addressLine1
 		? {
 				line1: user.addressLine1,
@@ -522,19 +568,76 @@ export async function loadShop(userId: number) {
 		/** from their saved shopRegion preference, or their saved country */
 		region: user?.shopRegion ?? regionForCountry(user?.country),
 		rolls: balance ? Number(balance.balance) : 0,
-		address,
-		items: items.map((item) => ({
-			id: item.id,
-			name: item.name,
-			description: item.description,
-			imageUrl: item.imageUrl,
-			kind: itemKind(item.kind),
-			minItemQty: item.minItemQty,
-			maxItemQty: item.maxItemQty,
-			prices: pricesByRegion(item.prices),
-			options: optionsOnSale(item)
-		})),
+		address
+	};
+}
+
+/** everything /shop needs: the items on sale, their rolls, their address and parts budgets */
+export async function loadShop(userId: number) {
+	const db = getPrisma();
+	const [user, balance, items] = await Promise.all([
+		db.user.findUnique({ where: { id: userId }, select: shopUserSelect }),
+		db.rollBalance.findUnique({ where: { userId }, select: { balance: true } }),
+		loadActiveCatalog(db)
+	]);
+	const hasPartsItem = items.some((i) => i.kind === 'parts');
+	const parts = hasPartsItem ? await partsProjects(db, userId) : [];
+	return {
+		...toShopUserMeta(user, balance),
+		items,
 		partsProjects: parts
+	};
+}
+
+/** Loads a single shop item and the current user's shop state without fetching the whole catalog. */
+export async function loadShopItem(userId: number, itemId: number) {
+	const db = getPrisma();
+	const [user, balance, item] = await Promise.all([
+		db.user.findUnique({ where: { id: userId }, select: shopUserSelect }),
+		db.rollBalance.findUnique({ where: { userId }, select: { balance: true } }),
+		(async () => {
+			const cached =
+				!process.env.VITEST && catalogCache && catalogCache.expiresAt > Date.now()
+					? catalogCache.items.find((entry) => entry.id === itemId)
+					: undefined;
+			if (cached) return cached;
+			const row = await db.shopItem.findFirst({
+				where: { id: itemId, isActive: true },
+				select: {
+					id: true,
+					name: true,
+					description: true,
+					imageUrl: true,
+					kind: true,
+					minItemQty: true,
+					maxItemQty: true,
+					options: true,
+					prices: { select: { region: true, priceRolls: true } }
+				}
+			});
+			if (!row) return null;
+			return {
+				id: row.id,
+				name: row.name,
+				description: row.description,
+				imageUrl: row.imageUrl,
+				kind: itemKind(row.kind),
+				minItemQty: row.minItemQty,
+				maxItemQty: row.maxItemQty,
+				prices: pricesByRegion(row.prices),
+				options: optionsOnSale(row)
+			} satisfies ShopCatalogItem;
+		})()
+	]);
+	if (!item) return null;
+	const parts = item.kind === 'parts' ? await partsProjects(db, userId) : [];
+	return {
+		shop: {
+			...toShopUserMeta(user, balance),
+			items: [item],
+			partsProjects: parts
+		},
+		item
 	};
 }
 
@@ -1502,6 +1605,7 @@ export async function createItem(staff: Staff, fields: ItemState): Promise<numbe
 			},
 			tx
 		);
+		invalidateShopCatalogCache();
 		return item.id;
 	});
 }
@@ -1551,6 +1655,7 @@ export async function updateItem(
 			tx
 		);
 	});
+	invalidateShopCatalogCache();
 }
 
 /** turns an item on or off, which is how the weekly drops work */
@@ -1574,6 +1679,7 @@ export async function setItemActive(staff: Staff, id: number, isActive: boolean)
 			tx
 		);
 	});
+	invalidateShopCatalogCache();
 }
 
 /** removes an item when nobody has ordered it yet; existing orders block deletion */
@@ -1601,4 +1707,5 @@ export async function deleteItem(staff: Staff, id: number): Promise<void> {
 			tx
 		);
 	});
+	invalidateShopCatalogCache();
 }

@@ -24,7 +24,7 @@
 			return;
 		}
 		if (motionMs(420) <= 0 || !sheetBodyEl) return;
-		rollNavState.pendingSheetHeight = Math.round(sheetBodyEl.getBoundingClientRect().height);
+		rollNavState.pendingSheetHeight = Math.round(sheetBodyEl.offsetHeight);
 	});
 
 	function trackCrossLayoutRoll(el: HTMLElement) {

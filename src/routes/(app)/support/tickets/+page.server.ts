@@ -47,7 +47,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			: [];
 	const dbUserBySlack = new Map(dbUsers.map((u) => [u.slackId, u]));
 
-	// Backfill missing Slack avatars via public Slack profile lookup
+	// Backfill missing Slack avatars in the background so SSR is never blocked on external HTTP
 	const missingAvatars = new Set<string>();
 	for (const t of allTickets) {
 		if (t.slackUserId && !t.slackAvatarUrl && !dbUserBySlack.get(t.slackUserId)?.slackAvatarUrl) {
@@ -59,23 +59,24 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			missingAvatars.add(slackId);
 		}
 	}
-
-	const backfilledAvatars = new Map<string, { avatar: string | null; name: string | null }>();
 	if (missingAvatars.size > 0) {
-		await Promise.all(
+		void Promise.all(
 			Array.from(missingAvatars)
 				.slice(0, 16)
 				.map(async (slackId) => {
 					try {
 						const profile = await fetchPublicSlackProfile(slackId);
-						if (!profile) return;
-						backfilledAvatars.set(slackId, { avatar: profile.avatar, name: profile.name });
-						if (prisma.ticket?.updateMany && profile.avatar) {
+						if (!profile?.avatar) return;
+						if (prisma.ticket?.updateMany) {
 							await prisma.ticket.updateMany({
 								where: { slackUserId: slackId, slackAvatarUrl: null },
 								data: { slackAvatarUrl: profile.avatar }
 							});
 						}
+						await prisma.user.updateMany({
+							where: { slackId, slackAvatarUrl: null },
+							data: { slackAvatarUrl: profile.avatar }
+						});
 					} catch {
 						// non-fatal
 					}
@@ -92,11 +93,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const resolveAvatar = (slackId: string | null | undefined, existing?: string | null): string | null => {
 		if (existing) return existing;
 		if (!slackId) return null;
-		return (
-			dbUserBySlack.get(slackId)?.slackAvatarUrl ??
-			backfilledAvatars.get(slackId)?.avatar ??
-			null
-		);
+		return dbUserBySlack.get(slackId)?.slackAvatarUrl ?? null;
 	};
 
 	const rawSelected = Number.parseInt(url.searchParams.get('ticket') ?? '', 10);
@@ -106,87 +103,123 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		allTickets[0] ??
 		null;
 
-	let messages: ThreadMessage[] = [];
-	if (selectedTicket) {
-		messages = await getTicketService().fetchThreadMessages(selectedTicket);
-		if (messages.length === 0) {
-			messages = [
-				{
-					text: selectedTicket.originalText,
-					user: selectedTicket.slackUserId,
-					displayName: selectedTicket.slackDisplayName,
-					avatarUrl: resolveAvatar(selectedTicket.slackUserId, selectedTicket.slackAvatarUrl),
-					ts: selectedTicket.threadTs,
-					isBot: false,
-					createdAt: selectedTicket.createdAt.toISOString()
-				}
-			];
-		}
-
-		// Ensure every message author & <@U...> mention has a Slack profile/username if available
-		const mentionedIds = new Set<string>();
-		for (const m of messages) {
-			for (const match of m.text.matchAll(/<@([A-Z0-9]+)(?:\|[^>]+)?>/g)) {
-				mentionedIds.add(match[1]);
-			}
-		}
-		const unknownMentionIds = Array.from(mentionedIds).filter(
-			(id) => !dbUserBySlack.has(id) && !backfilledAvatars.has(id)
-		);
-		if (unknownMentionIds.length > 0) {
-			const extraUsers = await prisma.user.findMany({
-				where: { slackId: { in: unknownMentionIds } },
-				select: { slackId: true, slackAvatarUrl: true, firstName: true, lastName: true, slackUsername: true }
-			});
-			for (const u of extraUsers) {
-				dbUserBySlack.set(u.slackId, u);
-			}
-		}
-
-		const msgMissing = Array.from(
-			new Set([
-				...messages
-					.filter((m) => m.user && !m.avatarUrl && !resolveAvatar(m.user))
-					.map((m) => m.user as string),
-				...Array.from(mentionedIds).filter((id) => !dbUserBySlack.has(id))
-			])
-		);
-		if (msgMissing.length > 0) {
-			await Promise.all(
-				msgMissing.slice(0, 12).map(async (slackId) => {
-					try {
-						const profile = await fetchPublicSlackProfile(slackId);
-						if (profile) {
-							backfilledAvatars.set(slackId, { avatar: profile.avatar, name: profile.name });
-						}
-					} catch {
-						// non-fatal
-					}
-				})
-			);
-		}
-		messages = messages.map((m) => ({
-			...m,
-			displayName: m.isBot ? m.displayName : resolveHandle(m.user, m.displayName),
-			avatarUrl: m.avatarUrl ?? resolveAvatar(m.user)
-		}));
-	}
-
-	const mentions: Record<string, string> = {};
+	const baseMentions: Record<string, string> = {};
 	for (const [slackId, u] of dbUserBySlack.entries()) {
 		if (!slackId) continue;
 		if (u.slackUsername?.trim()) {
-			mentions[slackId] = `@${u.slackUsername.trim()}`;
+			baseMentions[slackId] = `@${u.slackUsername.trim()}`;
 		} else {
 			const full = `${u.firstName} ${u.lastName}`.trim();
-			if (full) mentions[slackId] = `@${full}`;
+			if (full) baseMentions[slackId] = `@${full}`;
 		}
 	}
-	for (const [slackId, p] of backfilledAvatars.entries()) {
-		if (!mentions[slackId] && p.name) {
-			mentions[slackId] = `@${p.name}`;
-		}
-	}
+
+	// Stream the Slack thread + mention lookups so switching tickets renders immediately
+	const threadPromise: Promise<{ messages: ThreadMessage[]; mentions: Record<string, string> }> =
+		selectedTicket
+			? (async () => {
+					const localUsers = new Map(dbUserBySlack);
+					const localBackfill = new Map<string, { avatar: string | null; name: string | null }>();
+					const localHandle = (slackId: string | null | undefined, fallbackName: string) => {
+						if (!slackId) return fallbackName;
+						const uname = localUsers.get(slackId)?.slackUsername?.trim();
+						return uname ? `@${uname}` : fallbackName;
+					};
+					const localAvatar = (slackId: string | null | undefined, existing?: string | null) =>
+						existing ??
+						(slackId
+							? (localUsers.get(slackId)?.slackAvatarUrl ??
+								localBackfill.get(slackId)?.avatar ??
+								null)
+							: null);
+
+					let messages = await getTicketService().fetchThreadMessages(selectedTicket);
+					if (messages.length === 0) {
+						messages = [
+							{
+								text: selectedTicket.originalText,
+								user: selectedTicket.slackUserId,
+								displayName: selectedTicket.slackDisplayName,
+								avatarUrl: localAvatar(selectedTicket.slackUserId, selectedTicket.slackAvatarUrl),
+								ts: selectedTicket.threadTs,
+								isBot: false,
+								createdAt: selectedTicket.createdAt.toISOString()
+							}
+						];
+					}
+
+					const mentionedIds = new Set<string>();
+					for (const m of messages) {
+						for (const match of m.text.matchAll(/<@([A-Z0-9]+)(?:\|[^>]+)?>/g)) {
+							mentionedIds.add(match[1]);
+						}
+					}
+					const unknownMentionIds = Array.from(mentionedIds).filter((id) => !localUsers.has(id));
+					if (unknownMentionIds.length > 0) {
+						const extraUsers = await prisma.user.findMany({
+							where: { slackId: { in: unknownMentionIds } },
+							select: {
+								slackId: true,
+								slackAvatarUrl: true,
+								firstName: true,
+								lastName: true,
+								slackUsername: true
+							}
+						});
+						for (const u of extraUsers) {
+							localUsers.set(u.slackId, u);
+						}
+					}
+
+					const msgMissing = Array.from(
+						new Set([
+							...messages
+								.filter((m) => m.user && !m.avatarUrl && !localAvatar(m.user))
+								.map((m) => m.user as string),
+							...Array.from(mentionedIds).filter((id) => !localUsers.has(id))
+						])
+					);
+					if (msgMissing.length > 0) {
+						await Promise.all(
+							msgMissing.slice(0, 12).map(async (slackId) => {
+								try {
+									const profile = await fetchPublicSlackProfile(slackId);
+									if (profile) {
+										localBackfill.set(slackId, { avatar: profile.avatar, name: profile.name });
+									}
+								} catch {
+									// non-fatal
+								}
+							})
+						);
+					}
+
+					const mentions: Record<string, string> = { ...baseMentions };
+					for (const [slackId, u] of localUsers.entries()) {
+						if (!slackId || mentions[slackId]) continue;
+						if (u.slackUsername?.trim()) {
+							mentions[slackId] = `@${u.slackUsername.trim()}`;
+						} else {
+							const full = `${u.firstName} ${u.lastName}`.trim();
+							if (full) mentions[slackId] = `@${full}`;
+						}
+					}
+					for (const [slackId, p] of localBackfill.entries()) {
+						if (!mentions[slackId] && p.name) {
+							mentions[slackId] = `@${p.name}`;
+						}
+					}
+
+					return {
+						messages: messages.map((m) => ({
+							...m,
+							displayName: m.isBot ? m.displayName : localHandle(m.user, m.displayName),
+							avatarUrl: m.avatarUrl ?? localAvatar(m.user)
+						})),
+						mentions
+					};
+				})().catch(() => ({ messages: [], mentions: baseMentions }))
+			: Promise.resolve({ messages: [], mentions: baseMentions });
 
 	const enrichedLeaderboard = rawLeaderboard.map((entry, index) => ({
 		rank: index + 1,
@@ -234,8 +267,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		leaderboard: enrichedLeaderboard.slice(0, 10),
 		myRank,
 		selectedId: selectedTicket?.id ?? null,
-		messages,
-		mentions,
+		thread: threadPromise,
+		mentions: baseMentions,
 		slackThreadUrl
 	};
 };

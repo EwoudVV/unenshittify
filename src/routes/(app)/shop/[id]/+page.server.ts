@@ -1,5 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { loadShop, parseOrderForm, placeOrder, ShopProblem } from '#lib/server/shop.ts';
+import { loadShopItem, parseOrderForm, placeOrder, ShopProblem } from '#lib/server/shop.ts';
 import { SHOP_PROBLEMS } from '#lib/shop.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -11,13 +11,12 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		error(404, 'item not found');
 	}
 
-	const shop = await loadShop(locals.user.id);
-	const item = shop.items.find((entry) => entry.id === itemId);
-	if (!item) {
+	const result = await loadShopItem(locals.user.id, itemId);
+	if (!result) {
 		error(404, 'item not found');
 	}
 
-	return { shop, item };
+	return result;
 };
 
 const TYPED = [

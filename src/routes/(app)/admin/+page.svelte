@@ -11,6 +11,7 @@
 	import Input from '#ui/Input.svelte';
 	import Progress from '#ui/Progress.svelte';
 	import Separator from '#ui/Separator.svelte';
+	import Skeleton from '#ui/Skeleton.svelte';
 	import Tabs, { type TabItem } from '#ui/Tabs.svelte';
 	import '#ui/tokens.css';
 	import type { PageProps } from './$types';
@@ -601,7 +602,11 @@
 					</div>
 				</div>
 			{:else if activeTab === 'networking'}
-				<NetworkingTab network={data.network} />
+				{#await data.network}
+					<Skeleton variant="card" loading={true} />
+				{:then network}
+					<NetworkingTab {network} />
+				{/await}
 			{/if}
 		</section>
 	{/if}

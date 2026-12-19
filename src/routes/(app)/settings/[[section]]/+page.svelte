@@ -82,7 +82,7 @@
 		if (panelWrapEl && motionMs(360) > 0) {
 			cancelPanelRoll?.();
 			cancelPanelRoll = undefined;
-			const startH = Math.round(panelWrapEl.getBoundingClientRect().height);
+			const startH = Math.round(panelWrapEl.offsetHeight);
 			pendingPanelFromH = startH;
 			panelWrapEl.style.transition = 'none';
 			panelWrapEl.style.height = `${startH}px`;

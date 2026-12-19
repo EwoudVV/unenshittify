@@ -134,15 +134,35 @@ export class TicketService {
 		return this.roles.hasSupportAccess(slackUserId);
 	}
 
+	private readonly profileCache = new Map<
+		string,
+		{ at: number; profile: SlackUserProfile; ok: boolean }
+	>();
+
 	async fetchUserProfile(slackUserId: string): Promise<SlackUserProfile> {
+		const now = Date.now();
+		if (!process.env.VITEST) {
+			const cached = this.profileCache.get(slackUserId);
+			if (cached && now - cached.at < (cached.ok ? 60 * 60_000 : 10 * 60_000)) {
+				return cached.profile;
+			}
+		}
 		try {
 			const result = await this.slack.users.info({ user: slackUserId });
 			const profile = result.user?.profile;
 			const displayName = profile?.display_name?.trim() || profile?.real_name?.trim() || 'Unknown';
 			const avatarUrl = profile?.image_192 || profile?.image_72 || null;
-			return { displayName, avatarUrl };
+			const resolved = { displayName, avatarUrl };
+			if (!process.env.VITEST) {
+				this.profileCache.set(slackUserId, { at: now, profile: resolved, ok: true });
+			}
+			return resolved;
 		} catch {
-			return { displayName: 'Unknown', avatarUrl: null };
+			const fallback = { displayName: 'Unknown', avatarUrl: null };
+			if (!process.env.VITEST) {
+				this.profileCache.set(slackUserId, { at: now, profile: fallback, ok: false });
+			}
+			return fallback;
 		}
 	}
 
@@ -400,22 +420,26 @@ export class TicketService {
 				return [];
 			}
 
-			const profileCache = new Map<string, SlackUserProfile>();
+			const uniqueUserIds = Array.from(
+				new Set(
+					result.messages
+						.map((m) => m.user ?? null)
+						.filter((id): id is string => Boolean(id))
+				)
+			);
+			const profileEntries = await Promise.all(
+				uniqueUserIds.map(async (id) => [id, await this.fetchUserProfile(id)] as const)
+			);
+			const profileCache = new Map<string, SlackUserProfile>(profileEntries);
 			const messages: ThreadMessage[] = [];
 
 			for (const msg of result.messages) {
 				const userId = msg.user ?? null;
-				let profile: SlackUserProfile = { displayName: 'Bot', avatarUrl: null };
-
-				if (userId) {
-					const cached = profileCache.get(userId);
-					if (cached) {
-						profile = cached;
-					} else {
-						profile = await this.fetchUserProfile(userId);
-						profileCache.set(userId, profile);
-					}
-				}
+				const profile: SlackUserProfile =
+					(userId ? profileCache.get(userId) : undefined) ?? {
+						displayName: 'Bot',
+						avatarUrl: null
+					};
 
 				const ts = msg.ts ?? '';
 				const epochMs = Number.parseFloat(ts) * 1000;

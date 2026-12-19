@@ -109,7 +109,15 @@ export async function listProjects(userId: number) {
 	return getPrisma().project.findMany({
 		where: { userId, deletedAt: null },
 		orderBy: { createdAt: 'desc' },
-		include: {
+		select: {
+			id: true,
+			name: true,
+			kind: true,
+			replacesWhat: true,
+			description: true,
+			hackatimeProject: true,
+			trackedSeconds: true,
+			coverImageUrl: true,
 			ships: { orderBy: { createdAt: 'desc' }, take: 1, select: { status: true } },
 			_count: { select: { ships: true } }
 		}

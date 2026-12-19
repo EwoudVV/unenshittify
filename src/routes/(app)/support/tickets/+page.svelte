@@ -14,6 +14,7 @@
 	import EmptyState from '#ui/EmptyState.svelte';
 	import Icon from '#ui/Icon.svelte';
 	import Input from '#ui/Input.svelte';
+	import Skeleton from '#ui/Skeleton.svelte';
 	import Tabs, { type TabItem } from '#ui/Tabs.svelte';
 	import Textarea from '#ui/Textarea.svelte';
 	import '#ui/tokens.css';
@@ -63,15 +64,46 @@
 		data.tickets.find((t) => t.id === data.selectedId) ?? filteredTickets[0] ?? null
 	);
 
+	type ThreadMsg = Awaited<typeof data.thread>['messages'][number];
+	let threadMessages = $state<ThreadMsg[]>([]);
+	let threadMentions = $state<Record<string, string>>({});
+	let threadStreaming = $state(false);
+	const activeMentions = $derived({ ...data.mentions, ...threadMentions });
+
+	$effect(() => {
+		let cancelled = false;
+		const src = data.thread;
+		threadMessages = [];
+		threadMentions = {};
+		if (!src) {
+			threadStreaming = false;
+			return;
+		}
+		threadStreaming = true;
+		void Promise.resolve(src)
+			.then((resolved) => {
+				if (cancelled) return;
+				threadMessages = resolved?.messages ?? [];
+				threadMentions = resolved?.mentions ?? {};
+				threadStreaming = false;
+			})
+			.catch(() => {
+				if (!cancelled) threadStreaming = false;
+			});
+		return () => {
+			cancelled = true;
+		};
+	});
+
 	const rootMessageText = $derived.by(() => {
 		if (!selectedTicket) return '';
-		const root = data.messages.find((m) => m.ts === selectedTicket.threadTs) ?? data.messages[0];
+		const root = threadMessages.find((m) => m.ts === selectedTicket.threadTs) ?? threadMessages[0];
 		return root?.text ?? selectedTicket.originalText;
 	});
 
 	const rootFiles = $derived.by(() => {
 		if (!selectedTicket) return [];
-		const root = data.messages.find((m) => m.ts === selectedTicket.threadTs) ?? data.messages[0];
+		const root = threadMessages.find((m) => m.ts === selectedTicket.threadTs) ?? threadMessages[0];
 		return root?.files ?? [];
 	});
 
@@ -84,12 +116,12 @@
 
 	const replyMessages = $derived.by(() => {
 		if (!selectedTicket) return [];
-		if (data.messages.length === 0) return [];
-		const hasExactRoot = data.messages.some((m) => m.ts === selectedTicket.threadTs);
+		if (threadMessages.length === 0) return [];
+		const hasExactRoot = threadMessages.some((m) => m.ts === selectedTicket.threadTs);
 		if (hasExactRoot) {
-			return data.messages.filter((m) => m.ts !== selectedTicket.threadTs);
+			return threadMessages.filter((m) => m.ts !== selectedTicket.threadTs);
 		}
-		return data.messages.slice(1);
+		return threadMessages.slice(1);
 	});
 
 	const formAnswer = $derived(
@@ -319,7 +351,7 @@
 					</header>
 
 					<div class="thread-question">
-						<SlackMessageText text={rootMessageText} mentions={data.mentions} />
+						<SlackMessageText text={rootMessageText} mentions={activeMentions} />
 					</div>
 
 					{#if rootFiles.length > 0}
@@ -359,7 +391,12 @@
 						<Alert variant="danger">{formAnswer.problem}</Alert>
 					{/if}
 
-					{#if replyMessages.length === 0}
+					{#if threadStreaming}
+						<div class="thread-skeleton">
+							<Skeleton variant="line" lines={2} loading={true} />
+							<Skeleton variant="line" lines={3} loading={true} />
+						</div>
+					{:else if replyMessages.length === 0}
 						<p class="no-replies">no replies in this thread yet.</p>
 					{:else}
 						<ol class="thread-messages">
@@ -379,7 +416,7 @@
 											<span class="msg-time">{formatTime(msg.createdAt)}</span>
 										</div>
 										<div class="msg-text">
-											<SlackMessageText text={msg.text} mentions={data.mentions} />
+											<SlackMessageText text={msg.text} mentions={activeMentions} />
 										</div>
 										{#if msg.files && msg.files.length > 0}
 											<div class="msg-attachments">
@@ -853,6 +890,13 @@
 		margin: 0;
 		font-size: 0.88rem;
 		color: var(--ui-muted);
+	}
+
+	.thread-skeleton {
+		display: flex;
+		flex-direction: column;
+		gap: 18px;
+		padding: 8px 0;
 	}
 
 	.msg-attachments {

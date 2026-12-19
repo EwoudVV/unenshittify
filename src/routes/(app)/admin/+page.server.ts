@@ -45,12 +45,66 @@ export interface RecentUserRow {
 	createdAt: string;
 }
 
+const ADMIN_DASH_CACHE_TTL_MS = 30_000;
+type AdminDashPayload = {
+	stats: {
+		pendingShips: number;
+		pendingOrders: number;
+		openTickets: number;
+		secondLookShips: number;
+		rsvps: number;
+		rsvpsAdded: number;
+		rsvpsWaiting: number;
+		users: number;
+		usersToday: number;
+		yswsUsers: number;
+		projects: number;
+		softwareProjects: number;
+		hardwareProjects: number;
+		hiddenProjects: number;
+		ships: number;
+		rollsPaid: number;
+		teamMembers: number;
+		approvedShips: number;
+		approvedCutShips: number;
+		sentBackShips: number;
+		rejectedShips: number;
+		reviewedToday: number;
+		approvedToday: number;
+		sentBackToday: number;
+		rejectedToday: number;
+	};
+	daily: DailyBucket[];
+	recentProjects: RecentProjectRow[];
+	recentUsers: RecentUserRow[];
+	emojis: Record<string, string>;
+};
+let adminDashCache: { data: AdminDashPayload; expiresAt: number } | null = null;
+
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const { user, access } = await requireStaff(locals, 'adminPages');
 
 	const rawVar = url?.searchParams?.get('v');
 	const initialVariation = rawVar === '2' || rawVar === '3' ? rawVar : '1';
 	const networkPromise = getAllNetworkStats();
+
+	const nowMs = Date.now();
+	if (!process.env.VITEST && adminDashCache && adminDashCache.expiresAt > nowMs) {
+		return {
+			userName: user.firstName || user.slackUsername || 'staff',
+			initialVariation,
+			team: access.team,
+			log: access.log,
+			fulfillment: access.fulfillment,
+			quickCheck: access.quickCheck,
+			review: access.review,
+			fraud: access.fraud,
+			admin: access.admin,
+			roles: access.roles,
+			...adminDashCache.data,
+			network: networkPromise
+		};
+	}
 
 	const stats = {
 		// Needs attention
@@ -168,23 +222,36 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 					where: { type: 'project_payout' },
 					_sum: { amount: true }
 				}),
-				prisma.ship.findMany({
-					where: { createdAt: { gte: sevenDaysAgo } },
-					select: { createdAt: true }
-				}),
-				prisma.ship.findMany({
-					where: { reviewedAt: { gte: sevenDaysAgo } },
-					select: { reviewedAt: true }
-				}),
-				prisma.rsvp.findMany({
-					where: { createdAt: { gte: sevenDaysAgo } },
-					select: { createdAt: true }
-				}),
+				prisma.$queryRaw<{ day: string; count: bigint }[]>`
+					SELECT to_char(date_trunc('day', created_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS day, COUNT(*) AS count
+					FROM ships
+					WHERE created_at >= ${sevenDaysAgo}
+					GROUP BY 1
+				`,
+				prisma.$queryRaw<{ day: string; count: bigint }[]>`
+					SELECT to_char(date_trunc('day', reviewed_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS day, COUNT(*) AS count
+					FROM ships
+					WHERE reviewed_at >= ${sevenDaysAgo}
+					GROUP BY 1
+				`,
+				prisma.$queryRaw<{ day: string; count: bigint }[]>`
+					SELECT to_char(date_trunc('day', created_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS day, COUNT(*) AS count
+					FROM rsvps
+					WHERE created_at >= ${sevenDaysAgo}
+					GROUP BY 1
+				`,
 				prisma.project.findMany({
 					where: { deletedAt: null },
 					orderBy: { updatedAt: 'desc' },
 					take: 20,
-					include: {
+					select: {
+						id: true,
+						name: true,
+						description: true,
+						kind: true,
+						tier: true,
+						isHidden: true,
+						updatedAt: true,
 						user: {
 							select: {
 								firstName: true,
@@ -264,17 +331,16 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				bucketMap.set(key, { date: key, label, ships: 0, reviews: 0, rsvps: 0 });
 			}
 			for (const row of recentShipDates) {
-				const b = bucketMap.get(row.createdAt.toISOString().slice(0, 10));
-				if (b) b.ships += 1;
+				const b = bucketMap.get(row.day);
+				if (b) b.ships += Number(row.count);
 			}
 			for (const row of recentReviewDates) {
-				if (!row.reviewedAt) continue;
-				const b = bucketMap.get(row.reviewedAt.toISOString().slice(0, 10));
-				if (b) b.reviews += 1;
+				const b = bucketMap.get(row.day);
+				if (b) b.reviews += Number(row.count);
 			}
 			for (const row of recentRsvpDates) {
-				const b = bucketMap.get(row.createdAt.toISOString().slice(0, 10));
-				if (b) b.rsvps += 1;
+				const b = bucketMap.get(row.day);
+				if (b) b.rsvps += Number(row.count);
 			}
 			daily = Array.from(bucketMap.values());
 
@@ -317,12 +383,16 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 					() => ({})
 				);
 			}
+			if (!process.env.VITEST) {
+				adminDashCache = {
+					data: { stats, daily, recentProjects, recentUsers, emojis },
+					expiresAt: Date.now() + ADMIN_DASH_CACHE_TTL_MS
+				};
+			}
 		} catch {
 			// fall back to zeroed stats if database is unavailable
 		}
 	}
-
-	const network = await networkPromise;
 
 	return {
 		userName: user.firstName || user.slackUsername || 'staff',
@@ -340,6 +410,6 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		recentProjects,
 		recentUsers,
 		emojis,
-		network
+		network: networkPromise
 	};
 };

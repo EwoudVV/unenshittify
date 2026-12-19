@@ -197,7 +197,7 @@
 <section class="part item">
 	<div class="top">
 		{#if item.imageUrl}
-			<img class="picture" src={item.imageUrl} alt="" loading="lazy" />
+			<img class="picture" src={item.imageUrl} alt="" loading="lazy" decoding="async" />
 		{/if}
 		<div class="about">
 			<h2>{item.name}</h2>
