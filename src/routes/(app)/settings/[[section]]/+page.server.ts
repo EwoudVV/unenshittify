@@ -6,6 +6,12 @@ import { getHackatimeConfig } from '#lib/server/auth/config.ts';
 import { HCA_SENDS_ADDRESS } from '#lib/server/auth/hca.ts';
 import { hasPasskeyRegProof, listUserPasskeys } from '#lib/server/passkeys.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
+import {
+	createUserApiKey,
+	listUserApiKeys,
+	MAX_ACTIVE_API_KEYS,
+	revokeUserApiKey
+} from '#lib/server/publicApi.ts';
 import { SHOP_REGIONS } from '#lib/shop.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -15,6 +21,7 @@ const VALID_SECTIONS = new Set([
 	'accessibility',
 	'appearance',
 	'services',
+	'developers',
 	'security'
 ]);
 
@@ -58,28 +65,30 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		error(404, 'Not found');
 	}
 
-	const [dbUser, balance, projectCount, orderCount, passkeys, hackatimeUsername] = await Promise.all([
-		db.user.findUnique({
-			where: { id: user.id },
-			select: {
-				githubUsername: true,
-				preferredHoursSource: true,
-				birthday: true,
-				shopRegion: true,
-				addressLine1: true,
-				addressLine2: true,
-				city: true,
-				stateProvince: true,
-				zipCode: true,
-				country: true
-			}
-		}),
-		db.rollBalance.findUnique({ where: { userId: user.id }, select: { balance: true } }),
-		db.project.count({ where: { userId: user.id, deletedAt: null } }),
-		db.shopOrder.count({ where: { userId: user.id } }),
-		access.admin ? listUserPasskeys(user.id) : Promise.resolve([]),
-		user.hackatimeId ? fetchHackatimeUsername(user.hackatimeId) : Promise.resolve(null)
-	]);
+	const [dbUser, balance, projectCount, orderCount, passkeys, apiKeys, hackatimeUsername] =
+		await Promise.all([
+			db.user.findUnique({
+				where: { id: user.id },
+				select: {
+					githubUsername: true,
+					preferredHoursSource: true,
+					birthday: true,
+					shopRegion: true,
+					addressLine1: true,
+					addressLine2: true,
+					city: true,
+					stateProvince: true,
+					zipCode: true,
+					country: true
+				}
+			}),
+			db.rollBalance.findUnique({ where: { userId: user.id }, select: { balance: true } }),
+			db.project.count({ where: { userId: user.id, deletedAt: null } }),
+			db.shopOrder.count({ where: { userId: user.id } }),
+			access.admin ? listUserPasskeys(user.id) : Promise.resolve([]),
+			listUserApiKeys(user.id),
+			user.hackatimeId ? fetchHackatimeUsername(user.hackatimeId) : Promise.resolve(null)
+		]);
 
 	return {
 		section: rawSection as
@@ -88,6 +97,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			| 'accessibility'
 			| 'appearance'
 			| 'services'
+			| 'developers'
 			| 'security',
 		profile: {
 			firstName: user.firstName,
@@ -126,6 +136,21 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 				? 'hackatime'
 				: 'kairos') as 'kairos' | 'hackatime',
 		isAdmin: access.admin,
+		apiRoles: {
+			support: access.quickCheck,
+			review: access.review,
+			fulfillment: access.fulfillment,
+			admin: access.admin
+		},
+		maxActiveApiKeys: MAX_ACTIVE_API_KEYS,
+		apiKeys: apiKeys.map((k) => ({
+			id: k.id,
+			name: k.name,
+			keyPrefix: k.keyPrefix,
+			createdAt: k.createdAt.toISOString(),
+			lastUsedAt: k.lastUsedAt ? k.lastUsedAt.toISOString() : null,
+			revokedAt: k.revokedAt ? k.revokedAt.toISOString() : null
+		})),
 		hasPasskeyReauthProof: access.admin ? hasPasskeyRegProof(user.id) : false,
 		passkeyReauthStatus: url.searchParams.get('passkey_reauth'),
 		passkeys: passkeys.map((pk) => ({
@@ -203,5 +228,42 @@ export const actions: Actions = {
 			data: { preferredHoursSource: source }
 		});
 		return { trackerSaved: source };
+	},
+
+	createApiKey: async ({ locals, request }) => {
+		if (!locals.user) redirect(303, '/account');
+		const form = await request.formData();
+		const name = String(form.get('name') ?? '').trim();
+		const res = await createUserApiKey(locals.user.id, name);
+		if (!res.ok) {
+			return fail(400, {
+				apiKeyError:
+					res.reason === 'limit_reached'
+						? `you can have at most ${MAX_ACTIVE_API_KEYS} active api keys. revoke one first.`
+						: 'give your api key a short name first.'
+			});
+		}
+		return {
+			createdApiKey: {
+				id: res.key.id,
+				name: res.key.name,
+				keyPrefix: res.key.keyPrefix,
+				rawKey: res.rawKey
+			}
+		};
+	},
+
+	revokeApiKey: async ({ locals, request }) => {
+		if (!locals.user) redirect(303, '/account');
+		const form = await request.formData();
+		const keyId = Number.parseInt(String(form.get('keyId') ?? ''), 10);
+		if (!Number.isFinite(keyId) || keyId <= 0) {
+			return fail(400, { apiKeyError: 'invalid api key.' });
+		}
+		const revoked = await revokeUserApiKey(locals.user.id, keyId);
+		if (!revoked) {
+			return fail(404, { apiKeyError: 'api key not found or already revoked.' });
+		}
+		return { revokedApiKeyId: keyId };
 	}
 };

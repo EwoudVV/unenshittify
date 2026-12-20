@@ -175,10 +175,90 @@
 		{ value: 'accessibility', label: '3. accessibility', icon: 'sliders-horizontal' },
 		{ value: 'appearance', label: '4. appearance', icon: 'sun' },
 		{ value: 'services', label: '5. 3rd party services', icon: 'link' },
+		{ value: 'developers', label: '6. developers', icon: 'code' },
 		...(data.isAdmin
-			? [{ value: 'security', label: '6. admin passkeys', icon: 'shield-sharp' as const }]
+			? [{ value: 'security', label: '7. admin passkeys', icon: 'shield-sharp' as const }]
 			: [])
 	]);
+
+	let apiKeyName = $state('');
+	let apiKeyCopied = $state(false);
+	let apiKeyBusy = $state(false);
+	let apiKeyMsg = $state<{ ok: boolean; text: string } | null>(null);
+	let newlyCreatedKey = $state<{ name: string; rawKey: string } | null>(null);
+
+	const activeApiKeyCount = $derived(data.apiKeys.filter((k) => !k.revokedAt).length);
+
+	async function handleCreateApiKey(e: SubmitEvent) {
+		e.preventDefault();
+		if (apiKeyBusy) return;
+		const trimmed = apiKeyName.trim();
+		if (!trimmed) {
+			apiKeyMsg = { ok: false, text: 'give your api key a short name first.' };
+			return;
+		}
+		apiKeyBusy = true;
+		apiKeyMsg = null;
+		try {
+			const fd = new FormData();
+			fd.set('name', trimmed);
+			const res = await fetch('?/createApiKey', { method: 'POST', body: fd });
+			const json = (await res.json()) as {
+				type?: string;
+				data?: { apiKeyError?: string; createdApiKey?: { name: string; rawKey: string } } | string;
+			};
+			// SvelteKit action JSON uses deserialize from $app/forms
+			const { deserialize } = await import('$app/forms');
+			const parsed = deserialize(JSON.stringify(json));
+			if (parsed.type === 'success' && parsed.data?.createdApiKey) {
+				const created = parsed.data.createdApiKey as { name: string; rawKey: string };
+				newlyCreatedKey = { name: created.name, rawKey: created.rawKey };
+				apiKeyName = '';
+				apiKeyCopied = false;
+				apiKeyMsg = { ok: true, text: 'api key created — copy it now, it will not be shown again.' };
+				await invalidateAll();
+			} else if (parsed.type === 'failure' && parsed.data?.apiKeyError) {
+				apiKeyMsg = { ok: false, text: String(parsed.data.apiKeyError) };
+			} else {
+				apiKeyMsg = { ok: false, text: 'could not create api key.' };
+			}
+		} catch {
+			apiKeyMsg = { ok: false, text: 'could not create api key.' };
+		} finally {
+			apiKeyBusy = false;
+		}
+	}
+
+	async function handleRevokeApiKey(keyId: number) {
+		if (apiKeyBusy) return;
+		apiKeyBusy = true;
+		apiKeyMsg = null;
+		try {
+			const fd = new FormData();
+			fd.set('keyId', String(keyId));
+			const res = await fetch('?/revokeApiKey', { method: 'POST', body: fd });
+			if (res.ok) {
+				apiKeyMsg = { ok: true, text: 'api key revoked.' };
+				await invalidateAll();
+			} else {
+				apiKeyMsg = { ok: false, text: 'could not revoke api key.' };
+			}
+		} catch {
+			apiKeyMsg = { ok: false, text: 'could not revoke api key.' };
+		} finally {
+			apiKeyBusy = false;
+		}
+	}
+
+	async function copyNewApiKey() {
+		if (!newlyCreatedKey) return;
+		try {
+			await navigator.clipboard.writeText(newlyCreatedKey.rawKey);
+			apiKeyCopied = true;
+		} catch {
+			apiKeyCopied = false;
+		}
+	}
 
 	let shopRegionOverride = $state<ShopRegion | null>(null);
 	const shopRegion = $derived(shopRegionOverride ?? p.shopRegion);
@@ -737,6 +817,166 @@
 									hackatime too (without double-counting overlapping time). AI coding time counts at
 									<strong>1/3</strong>.
 								</p>
+							</div>
+						</Card>
+					</section>
+				{:else if activeSection === 'developers'}
+					<section class="section-block">
+						<h2>developers & api keys</h2>
+						<p class="hint">
+							create personal api keys to call the read-only <code>/api/v1</code> endpoints. access
+							always matches your current account roles in the database.
+						</p>
+
+						{#if apiKeyMsg}
+							<Alert variant={apiKeyMsg.ok ? 'success' : 'danger'}>{apiKeyMsg.text}</Alert>
+						{/if}
+
+						{#if newlyCreatedKey}
+							<Card paper padding="md" seed={81}>
+								<div class="service-box">
+									<div class="service-copy">
+										<strong>new key: {newlyCreatedKey.name}</strong>
+										<code style="display:block; margin-top:6px; word-break:break-all;">
+											{newlyCreatedKey.rawKey}
+										</code>
+										<p class="foot-note">save this key now — it is hashed and never shown again.</p>
+									</div>
+									<div style="display:flex; gap:8px; flex-wrap:wrap;">
+										<Button type="button" variant="primary" size="sm" onclick={copyNewApiKey}>
+											{apiKeyCopied ? 'copied' : 'copy key'}
+										</Button>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											onclick={() => (newlyCreatedKey = null)}
+										>
+											dismiss
+										</Button>
+									</div>
+								</div>
+							</Card>
+						{/if}
+
+						<Card paper padding="md" seed={82}>
+							<form onsubmit={handleCreateApiKey} class="service-box" style="align-items:flex-end;">
+								<div class="service-copy" style="flex:1; min-width:200px;">
+									<label for="api-key-name"><strong>create api key</strong></label>
+									<p class="foot-note">
+										{activeApiKeyCount} / {data.maxActiveApiKeys} active keys used.
+									</p>
+									<Input
+										id="api-key-name"
+										placeholder="e.g. my dashboard script"
+										bind:value={apiKeyName}
+										disabled={apiKeyBusy || activeApiKeyCount >= data.maxActiveApiKeys}
+									/>
+								</div>
+								<Button
+									type="submit"
+									variant="primary"
+									size="sm"
+									disabled={apiKeyBusy || activeApiKeyCount >= data.maxActiveApiKeys}
+								>
+									create key
+								</Button>
+							</form>
+						</Card>
+
+						<Card paper padding="md" seed={83}>
+							<div class="passkey-panel">
+								<h3>your keys</h3>
+								{#if data.apiKeys.length === 0}
+									<p class="hint">no api keys yet.</p>
+								{:else}
+									<ul class="passkey-list">
+										{#each data.apiKeys as k (k.id)}
+											<li class="passkey-row">
+												<div class="passkey-meta">
+													<strong>
+														{k.name}
+														{#if k.revokedAt}
+															<Badge variant="outline" size="sm">revoked</Badge>
+														{/if}
+													</strong>
+													<span class="foot-note">
+														<code>{k.keyPrefix}…</code> · created
+														{new Date(k.createdAt).toLocaleDateString()}
+														{#if k.lastUsedAt}
+															· last used {new Date(k.lastUsedAt).toLocaleDateString()}
+														{/if}
+													</span>
+												</div>
+												{#if !k.revokedAt}
+													<Button
+														type="button"
+														variant="danger"
+														size="sm"
+														disabled={apiKeyBusy}
+														onclick={() => handleRevokeApiKey(k.id)}
+													>
+														revoke
+													</Button>
+												{/if}
+											</li>
+										{/each}
+									</ul>
+								{/if}
+							</div>
+						</Card>
+
+						<Card paper padding="md" seed={84}>
+							<div class="passkey-panel">
+								<h3>available endpoints</h3>
+								<p class="foot-note">
+									send <code>Authorization: Bearer ue_live_…</code> or <code>x-api-key</code> on
+									authenticated routes.
+								</p>
+								<ul class="passkey-list">
+									<li class="passkey-row">
+										<div class="passkey-meta">
+											<strong><code>GET /api/v1/stats</code> <Badge size="sm">public</Badge></strong>
+											<span class="foot-note">median & average review turnaround time (30d)</span>
+										</div>
+									</li>
+									<li class="passkey-row">
+										<div class="passkey-meta">
+											<strong><code>GET /api/v1/shop</code> <Badge size="sm">public</Badge></strong>
+											<span class="foot-note">active shop items and regional prices</span>
+										</div>
+									</li>
+									<li class="passkey-row">
+										<div class="passkey-meta">
+											<strong><code>GET /api/v1/me</code>, <code>/me/projects</code>, <code>/me/orders</code></strong>
+											<span class="foot-note">your balance, projects, ships, and orders</span>
+										</div>
+									</li>
+									{#if data.apiRoles.support}
+										<li class="passkey-row">
+											<div class="passkey-meta">
+												<strong><code>GET /api/v1/review/queue</code> <Badge variant="outline" size="sm">staff</Badge></strong>
+												<span class="foot-note">pending review queue summary & stats</span>
+											</div>
+										</li>
+									{/if}
+									{#if data.apiRoles.fulfillment}
+										<li class="passkey-row">
+											<div class="passkey-meta">
+												<strong><code>GET /api/v1/fulfillment/queue</code> <Badge variant="outline" size="sm">fulfillment</Badge></strong>
+												<span class="foot-note">pending fulfillment order summary</span>
+											</div>
+										</li>
+									{/if}
+									{#if data.apiRoles.admin}
+										<li class="passkey-row">
+											<div class="passkey-meta">
+												<strong><code>GET /api/v1/admin/stats</code> <Badge variant="outline" size="sm">admin</Badge></strong>
+												<span class="foot-note">high-level program totals and review times</span>
+											</div>
+										</li>
+									{/if}
+								</ul>
 							</div>
 						</Card>
 					</section>
