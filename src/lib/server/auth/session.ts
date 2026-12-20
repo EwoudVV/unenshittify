@@ -66,10 +66,26 @@ export async function createSession(userId: number): Promise<{ token: string; ex
  * with less than 15 left pushes them back to 30 (renewed = the cookie needs the new date too)
  */
 const SESSION_CACHE_TTL_MS = 15_000;
+const MAX_SESSION_CACHE_ENTRIES = 2_000;
 const sessionCache = new Map<
 	string,
 	{ user: User; expiresAt: Date; cachedUntil: number }
 >();
+
+function setSessionCache(id: string, entry: { user: User; expiresAt: Date; cachedUntil: number }): void {
+	if (sessionCache.size >= MAX_SESSION_CACHE_ENTRIES && !sessionCache.has(id)) {
+		const now = Date.now();
+		for (const [k, v] of sessionCache) {
+			if (v.cachedUntil <= now || v.expiresAt.getTime() <= now) sessionCache.delete(k);
+		}
+		while (sessionCache.size >= MAX_SESSION_CACHE_ENTRIES) {
+			const oldest = sessionCache.keys().next().value;
+			if (oldest === undefined) break;
+			sessionCache.delete(oldest);
+		}
+	}
+	sessionCache.set(id, entry);
+}
 
 export function invalidateUserSessionCache(userId: number): void {
 	for (const [id, entry] of sessionCache.entries()) {
@@ -107,7 +123,7 @@ export async function validateSession(
 		const expiresAt = new Date(now + SESSION_DAYS * DAY_MS);
 		await prisma.session.update({ where: { id }, data: { expiresAt } });
 		if (!process.env.VITEST) {
-			sessionCache.set(id, {
+			setSessionCache(id, {
 				user: session.user,
 				expiresAt,
 				cachedUntil: now + SESSION_CACHE_TTL_MS
@@ -116,7 +132,7 @@ export async function validateSession(
 		return { user: session.user, expiresAt, renewed: true };
 	}
 	if (!process.env.VITEST) {
-		sessionCache.set(id, {
+		setSessionCache(id, {
 			user: session.user,
 			expiresAt: session.expiresAt,
 			cachedUntil: now + SESSION_CACHE_TTL_MS

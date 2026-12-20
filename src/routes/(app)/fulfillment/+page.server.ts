@@ -27,16 +27,14 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		}
 	}
 
-	const backfilled = new Map<string, { avatar: string | null; name: string | null }>();
 	if (missingUsers.size > 0) {
-		await Promise.all(
+		void Promise.all(
 			Array.from(missingUsers.entries())
 				.slice(0, 12)
 				.map(async ([slackId, userId]) => {
 					try {
 						const profile = await fetchPublicSlackProfile(slackId);
 						if (!profile) return;
-						backfilled.set(slackId, { avatar: profile.avatar, name: profile.name });
 						const prisma = getPrisma();
 						if (prisma.user?.update) {
 							await prisma.user.update({
@@ -60,15 +58,14 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			slackUsername?: string | null;
 			slackAvatarUrl?: string | null;
 		};
-		const extra = u.slackId ? backfilled.get(u.slackId) : undefined;
 		return {
 			id: order.id,
 			orderKind: order.orderKind,
 			status: order.status,
 			requestedAt: order.requestedAt.toISOString(),
 			who: `${order.user.firstName} ${order.user.lastName}`.trim(),
-			whoHandle: u.slackUsername ?? extra?.name ?? null,
-			whoAvatar: u.slackAvatarUrl ?? extra?.avatar ?? null,
+			whoHandle: u.slackUsername ?? null,
+			whoAvatar: u.slackAvatarUrl ?? null,
 			what:
 				order.orderKind === 'hw_grant'
 					? (() => {

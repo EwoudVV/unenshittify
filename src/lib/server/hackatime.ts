@@ -60,7 +60,24 @@ function hackatimeGap(status: string | undefined): HackatimeGap | undefined {
  * (ident!...), a hackatime username or a numeric id. never throws
  */
 const HACKATIME_CACHE_TTL_MS = 2 * 60 * 1000;
+const HACKATIME_CACHE_MAX_ENTRIES = 500;
 const hackatimeCache = new Map<string, { result: HackatimeResult; expiresAt: number }>();
+const hackatimeInflight = new Map<string, Promise<HackatimeResult>>();
+
+function setHackatimeCache(key: string, result: HackatimeResult): void {
+	if (hackatimeCache.size >= HACKATIME_CACHE_MAX_ENTRIES) {
+		const now = Date.now();
+		for (const [k, v] of hackatimeCache) {
+			if (v.expiresAt <= now) hackatimeCache.delete(k);
+		}
+		while (hackatimeCache.size >= HACKATIME_CACHE_MAX_ENTRIES) {
+			const oldest = hackatimeCache.keys().next().value;
+			if (oldest === undefined) break;
+			hackatimeCache.delete(oldest);
+		}
+	}
+	hackatimeCache.set(key, { result, expiresAt: Date.now() + HACKATIME_CACHE_TTL_MS });
+}
 
 export async function fetchHackatimeProjects(
 	identifier: string,
@@ -83,62 +100,81 @@ export async function fetchHackatimeProjects(
 	if (names && names.length === 0) return { ok: true, projects: [] };
 
 	const canCache = fetchFn === fetch && !process.env.VITEST;
+	let sinceIso = '';
+	let untilIso = '';
 	try {
-		const sinceIso = since ? since.toISOString() : '';
-		const untilIso = until ? until.toISOString() : '';
-		const cacheKey = `${baseUrl}|${id}|${sinceIso}|${untilIso}|${names?.join(',') ?? '*'}`;
-		if (canCache) {
-			const hit = hackatimeCache.get(cacheKey);
-			if (hit && hit.expiresAt > Date.now()) return hit.result;
-		}
-		const url = new URL(
-			`${baseUrl.replace(/\/+$/, '')}/api/v1/users/${encodeURIComponent(id)}/projects/details`
-		);
-		if (names) url.searchParams.set('projects', names.join(','));
-		// this endpoint counts time between start and end. its since and until only change which
-		// projects the plain /projects list shows. with no start, hackatime counts the last year
-		if (since) url.searchParams.set('start', since.toISOString());
-		if (until) url.searchParams.set('end', until.toISOString());
-
-		const res = await fetchFn(url.toString(), {
-			headers: {
-				accept: 'application/json',
-				...(apiKey ? { authorization: `Bearer ${apiKey}` } : {})
-			},
-			signal: AbortSignal.timeout(TIMEOUT_MS)
-		});
-		if (res.status === 404) return { ok: false, reason: 'not_found' };
-		if (res.status === 403) return { ok: false, reason: 'private' };
-		if (!res.ok) {
-			console.warn('hackatime lookup failed:', res.status);
-			return { ok: false, reason: 'unavailable' };
-		}
-		const parsed = detailsSchema.safeParse(await res.json().catch(() => null));
-		if (!parsed.success) {
-			console.warn('hackatime sent unexpected json');
-			return { ok: false, reason: 'unavailable' };
-		}
-		const gap = hackatimeGap(parsed.data.kairos?.hackatime);
-		const result: HackatimeResult = {
-			ok: true,
-			projects: parsed.data.projects.map((project) => ({
-				name: project.name,
-				seconds: project.total_seconds,
-				repoUrl: project.repo_url ?? null,
-				firstHeartbeat: project.first_heartbeat ?? null,
-				lastHeartbeat: project.last_heartbeat ?? null
-			})),
-			...(gap ? { hackatimeGap: gap } : {})
-		};
-		if (canCache) {
-			hackatimeCache.set(cacheKey, { result, expiresAt: Date.now() + HACKATIME_CACHE_TTL_MS });
-		}
-		return result;
+		sinceIso = since ? since.toISOString() : '';
+		untilIso = until ? until.toISOString() : '';
 	} catch (err) {
-		// offline, timed out, or a bad date in since / until
 		console.warn('hackatime lookup failed:', err instanceof Error ? err.message : err);
 		return { ok: false, reason: 'unavailable' };
 	}
+	const cacheKey = `${baseUrl}|${id}|${sinceIso}|${untilIso}|${names?.join(',') ?? '*'}`;
+	if (canCache) {
+		const hit = hackatimeCache.get(cacheKey);
+		if (hit && hit.expiresAt > Date.now()) return hit.result;
+		const inflight = hackatimeInflight.get(cacheKey);
+		if (inflight) return inflight;
+	}
+
+	const run = async (): Promise<HackatimeResult> => {
+		try {
+			const url = new URL(
+				`${baseUrl.replace(/\/+$/, '')}/api/v1/users/${encodeURIComponent(id)}/projects/details`
+			);
+			if (names) url.searchParams.set('projects', names.join(','));
+			// this endpoint counts time between start and end. its since and until only change which
+			// projects the plain /projects list shows. with no start, hackatime counts the last year
+			if (since) url.searchParams.set('start', since.toISOString());
+			if (until) url.searchParams.set('end', until.toISOString());
+
+			const res = await fetchFn(url.toString(), {
+				headers: {
+					accept: 'application/json',
+					...(apiKey ? { authorization: `Bearer ${apiKey}` } : {})
+				},
+				signal: AbortSignal.timeout(TIMEOUT_MS)
+			});
+			if (res.status === 404) return { ok: false, reason: 'not_found' };
+			if (res.status === 403) return { ok: false, reason: 'private' };
+			if (!res.ok) {
+				console.warn('hackatime lookup failed:', res.status);
+				return { ok: false, reason: 'unavailable' };
+			}
+			const parsed = detailsSchema.safeParse(await res.json().catch(() => null));
+			if (!parsed.success) {
+				console.warn('hackatime sent unexpected json');
+				return { ok: false, reason: 'unavailable' };
+			}
+			const gap = hackatimeGap(parsed.data.kairos?.hackatime);
+			const result: HackatimeResult = {
+				ok: true,
+				projects: parsed.data.projects.map((project) => ({
+					name: project.name,
+					seconds: project.total_seconds,
+					repoUrl: project.repo_url ?? null,
+					firstHeartbeat: project.first_heartbeat ?? null,
+					lastHeartbeat: project.last_heartbeat ?? null
+				})),
+				...(gap ? { hackatimeGap: gap } : {})
+			};
+			if (canCache) {
+				setHackatimeCache(cacheKey, result);
+			}
+			return result;
+		} catch (err) {
+			// offline, timed out, or a bad date in since / until
+			console.warn('hackatime lookup failed:', err instanceof Error ? err.message : err);
+			return { ok: false, reason: 'unavailable' };
+		}
+	};
+
+	if (!canCache) return run();
+	const promise = run().finally(() => {
+		hackatimeInflight.delete(cacheKey);
+	});
+	hackatimeInflight.set(cacheKey, promise);
+	return promise;
 }
 
 export type HackatimeProjectsState = 'ok' | 'not_linked' | 'not_found' | 'private' | 'unavailable';

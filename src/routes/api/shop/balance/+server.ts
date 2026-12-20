@@ -2,7 +2,8 @@ import { json } from '@sveltejs/kit';
 import { getPrisma } from '#lib/server/prisma.ts';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = async ({ locals }) => {
+export const GET: RequestHandler = async ({ locals, setHeaders }) => {
+	setHeaders({ 'cache-control': 'private, no-store' });
 	if (!locals.user) {
 		return json({ error: 'unauthorized' }, { status: 401 });
 	}

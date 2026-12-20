@@ -79,8 +79,15 @@ export function isMaintenanceActiveNow(state: SiteControlState = store.state): b
 	return true;
 }
 
+const HYDRATE_RETRY_BACKOFF_MS = 15_000;
+let lastHydrateFailAt = 0;
+
 export async function hydrateSiteControls(): Promise<SiteControlState> {
 	if (store.hydrated || !hasDatabase()) {
+		checkMaintenanceExpiry();
+		return { ...store.state };
+	}
+	if (lastHydrateFailAt > 0 && Date.now() - lastHydrateFailAt < HYDRATE_RETRY_BACKOFF_MS) {
 		checkMaintenanceExpiry();
 		return { ...store.state };
 	}
@@ -140,8 +147,10 @@ export async function hydrateSiteControls(): Promise<SiteControlState> {
 			store.state.banner = typeof t === 'string' && t.trim() ? t.trim() : null;
 		}
 		store.hydrated = true;
+		lastHydrateFailAt = 0;
 	} catch {
-		// ignore if audit_events is unavailable (keep hydrated=false to retry)
+		// ignore if audit_events is unavailable (keep hydrated=false to retry after backoff)
+		lastHydrateFailAt = Date.now();
 	}
 	checkMaintenanceExpiry();
 	return { ...store.state };

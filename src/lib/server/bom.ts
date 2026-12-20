@@ -2,9 +2,28 @@ import { GITHUB_TOKEN } from '$app/env/private';
 import { parseGithubRepo } from './github.ts';
 
 const BOM_CACHE_TTL_MS = 10 * 60 * 1000;
-const bomRowsCache = ((
-	globalThis as { __hwBomRowsCache?: Map<string, { rows: string[][]; expiresAt: number }> }
-).__hwBomRowsCache ??= new Map());
+const BOM_CACHE_MAX_ENTRIES = 300;
+const globalForBom = globalThis as {
+	__hwBomRowsCache?: Map<string, { rows: string[][]; expiresAt: number }>;
+	__hwBomRowsInflight?: Map<string, Promise<string[][]>>;
+};
+const bomRowsCache = (globalForBom.__hwBomRowsCache ??= new Map());
+const bomInflight = (globalForBom.__hwBomRowsInflight ??= new Map());
+
+function setBomCache(key: string, rows: string[][]): void {
+	if (bomRowsCache.size >= BOM_CACHE_MAX_ENTRIES) {
+		const now = Date.now();
+		for (const [k, v] of bomRowsCache) {
+			if (v.expiresAt <= now) bomRowsCache.delete(k);
+		}
+		while (bomRowsCache.size >= BOM_CACHE_MAX_ENTRIES) {
+			const oldest = bomRowsCache.keys().next().value;
+			if (oldest === undefined) break;
+			bomRowsCache.delete(oldest);
+		}
+	}
+	bomRowsCache.set(key, { rows, expiresAt: Date.now() + BOM_CACHE_TTL_MS });
+}
 
 /** a BOM bigger than this isnt a real BOM, so the rest is ignored */
 export const BOM_MAX_ROWS = 1000;
@@ -59,6 +78,10 @@ export async function fetchRepoBomRows(
 	if (!opts.bypassCache && cached && cached.expiresAt > Date.now()) {
 		return cached.rows;
 	}
+	if (!opts.bypassCache) {
+		const inflight = bomInflight.get(cacheKey);
+		if (inflight) return inflight;
+	}
 
 	const token = (GITHUB_TOKEN ?? process.env.GITHUB_TOKEN ?? '').trim();
 	const headers: Record<string, string> = {
@@ -67,45 +90,54 @@ export async function fetchRepoBomRows(
 	};
 	if (token) headers.Authorization = `Bearer ${token}`;
 
-	try {
-		let ref = 'HEAD';
-		if (opts.at) {
-			const commitsRes = await fetch(
-				`https://api.github.com/repos/${parsed.owner}/${parsed.repo}/commits?until=${encodeURIComponent(opts.at.toISOString())}&per_page=1`,
+	const run = async (): Promise<string[][]> => {
+		try {
+			let ref = 'HEAD';
+			if (opts.at) {
+				const commitsRes = await fetch(
+					`https://api.github.com/repos/${parsed.owner}/${parsed.repo}/commits?until=${encodeURIComponent(opts.at.toISOString())}&per_page=1`,
+					{ headers, signal: AbortSignal.timeout(4000) }
+				);
+				if (commitsRes.ok) {
+					const commits = (await commitsRes.json().catch(() => null)) as Array<{
+						sha?: string;
+					}> | null;
+					if (commits?.[0]?.sha) ref = commits[0].sha;
+				}
+			}
+
+			const res = await fetch(
+				`https://api.github.com/repos/${parsed.owner}/${parsed.repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`,
 				{ headers, signal: AbortSignal.timeout(4000) }
 			);
-			if (commitsRes.ok) {
-				const commits = (await commitsRes.json().catch(() => null)) as Array<{
-					sha?: string;
-				}> | null;
-				if (commits?.[0]?.sha) ref = commits[0].sha;
+			if (!res.ok) return cached?.rows ?? [];
+			const tree = (await res.json()) as { tree?: Array<{ path?: string; type?: string }> };
+			const bomPath = tree.tree?.find(
+				(e) => e.type === 'blob' && typeof e.path === 'string' && /(^|\/)bom[^/]*\.csv$/i.test(e.path)
+			)?.path;
+			if (!bomPath) {
+				setBomCache(cacheKey, []);
+				return [];
 			}
+			const rawRes = await fetch(
+				`https://raw.githubusercontent.com/${parsed.owner}/${parsed.repo}/${encodeURIComponent(ref)}/${bomPath}`,
+				{ signal: AbortSignal.timeout(4000) }
+			);
+			if (!rawRes.ok) return cached?.rows ?? [];
+			const rows = parseCsvRows(await readCapped(rawRes, BOM_MAX_BYTES));
+			setBomCache(cacheKey, rows);
+			return rows;
+		} catch {
+			return cached?.rows ?? [];
 		}
+	};
 
-		const res = await fetch(
-			`https://api.github.com/repos/${parsed.owner}/${parsed.repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`,
-			{ headers, signal: AbortSignal.timeout(4000) }
-		);
-		if (!res.ok) return cached?.rows ?? [];
-		const tree = (await res.json()) as { tree?: Array<{ path?: string; type?: string }> };
-		const bomPath = tree.tree?.find(
-			(e) => e.type === 'blob' && typeof e.path === 'string' && /(^|\/)bom[^/]*\.csv$/i.test(e.path)
-		)?.path;
-		if (!bomPath) {
-			bomRowsCache.set(cacheKey, { rows: [], expiresAt: Date.now() + BOM_CACHE_TTL_MS });
-			return [];
-		}
-		const rawRes = await fetch(
-			`https://raw.githubusercontent.com/${parsed.owner}/${parsed.repo}/${encodeURIComponent(ref)}/${bomPath}`,
-			{ signal: AbortSignal.timeout(4000) }
-		);
-		if (!rawRes.ok) return cached?.rows ?? [];
-		const rows = parseCsvRows(await readCapped(rawRes, BOM_MAX_BYTES));
-		bomRowsCache.set(cacheKey, { rows, expiresAt: Date.now() + BOM_CACHE_TTL_MS });
-		return rows;
-	} catch {
-		return cached?.rows ?? [];
-	}
+	if (opts.bypassCache) return run();
+	const promise = run().finally(() => {
+		bomInflight.delete(cacheKey);
+	});
+	bomInflight.set(cacheKey, promise);
+	return promise;
 }
 
 /** the body as text, stopping after maxBytes so a huge file cant fill the server's memory */

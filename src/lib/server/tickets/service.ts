@@ -314,12 +314,14 @@ export class TicketService {
 			return { ok: true, ticket: latest, changed: false };
 		}
 
-		await this.postThreadMessage(updated, TICKET_MESSAGES.ticketResolved(input.actorSlackId));
-
-		await this.safeRemoveReaction(updated.channelId, updated.threadTs, 'thinking_face');
-		await this.safeAddReaction(updated.channelId, updated.threadTs, 'white_check_mark');
-		await this.updatePublicResponse(updated);
-		updated = await this.deleteTicketsChannelMessage(updated);
+		const [, , , , deletedUpdated] = await Promise.all([
+			this.postThreadMessage(updated, TICKET_MESSAGES.ticketResolved(input.actorSlackId)),
+			this.safeRemoveReaction(updated.channelId, updated.threadTs, 'thinking_face'),
+			this.safeAddReaction(updated.channelId, updated.threadTs, 'white_check_mark'),
+			this.updatePublicResponse(updated),
+			this.deleteTicketsChannelMessage(updated)
+		]);
+		updated = deletedUpdated;
 
 		return { ok: true, ticket: updated, changed: true };
 	}
@@ -343,11 +345,12 @@ export class TicketService {
 			return { ok: true, ticket: latest, changed: false };
 		}
 		updated = await this.recreateTicketsChannelMessage(updated);
-		await this.updatePublicResponse(updated);
-		await this.safeRemoveReaction(updated.channelId, updated.threadTs, 'white_check_mark');
-		await this.safeAddReaction(updated.channelId, updated.threadTs, 'thinking_face');
-
-		await this.postThreadMessage(updated, TICKET_MESSAGES.ticketReopened(input.actorSlackId));
+		await Promise.all([
+			this.updatePublicResponse(updated),
+			this.safeRemoveReaction(updated.channelId, updated.threadTs, 'white_check_mark'),
+			this.safeAddReaction(updated.channelId, updated.threadTs, 'thinking_face'),
+			this.postThreadMessage(updated, TICKET_MESSAGES.ticketReopened(input.actorSlackId))
+		]);
 
 		return { ok: true, ticket: updated, changed: true };
 	}

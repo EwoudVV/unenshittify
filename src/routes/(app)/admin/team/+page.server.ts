@@ -80,17 +80,21 @@ function logTeamEvent(
 export const load: PageServerLoad = async ({ locals }) => {
 	const actor = await teamActor(locals);
 	const members = await roleStore.listMembers();
-	// names for whoever has logged in. only names, this page never loads addresses or birthdays
-	const users = await getPrisma().user.findMany({
-		where: { slackId: { in: members.map((member) => member.slackUserId) } },
-		select: {
-			slackId: true,
-			firstName: true,
-			lastName: true,
-			slackUsername: true,
-			slackAvatarUrl: true
-		}
-	});
+	const slackIds = members.map((member) => member.slackUserId);
+	// names for whoever has logged in (never loads addresses or birthdays) + slack profiles in parallel
+	const [users, profiles] = await Promise.all([
+		getPrisma().user.findMany({
+			where: { slackId: { in: slackIds } },
+			select: {
+				slackId: true,
+				firstName: true,
+				lastName: true,
+				slackUsername: true,
+				slackAvatarUrl: true
+			}
+		}),
+		slackProfiles(slackIds)
+	]);
 	const userBySlack = new Map(
 		users
 			.filter((u): u is typeof u & { slackId: string } => Boolean(u.slackId))
@@ -103,9 +107,6 @@ export const load: PageServerLoad = async ({ locals }) => {
 				}
 			])
 	);
-
-	// slack names and pictures for everyone, also people who never logged in to the site
-	const profiles = await slackProfiles(members.map((member) => member.slackUserId));
 
 	return {
 		me: actor.slackId,

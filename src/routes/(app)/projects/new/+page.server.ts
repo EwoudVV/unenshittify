@@ -3,8 +3,12 @@ import { fail, redirect } from '@sveltejs/kit';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { getHackatimeConfig } from '#lib/server/auth/config.ts';
-import { MAX_SCREENSHOT_BYTES, uploadScreenshot } from '#lib/server/cdn.ts';
-import { fetchHackatimeProjects, hackatimeProjectOptions } from '#lib/server/hackatime.ts';
+import {
+	convertImageToWebp,
+	MAX_SCREENSHOT_BYTES,
+	uploadScreenshot
+} from '#lib/server/cdn.ts';
+import { fetchHackatimeProjects } from '#lib/server/hackatime.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
 import { createProject, parseForm, projectSchema } from '#lib/server/projects.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -19,23 +23,34 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const identifier = user.hackatimeId ?? user.slackId;
 	const baseUrl = (HACKATIME_URL || process.env.HACKATIME_URL || '').trim() || undefined;
 
-	const [hackatime, rawLookup] = await Promise.all([
-		hackatimeProjectOptions(identifier, { baseUrl }),
-		identifier
-			? fetchHackatimeProjects(identifier, { baseUrl }).catch(() => ({ ok: false as const }))
-			: Promise.resolve(null)
-	]);
-
-	const hackatimeOptions =
-		rawLookup && 'ok' in rawLookup && rawLookup.ok
-			? rawLookup.projects.map((p) => ({ name: p.name, seconds: p.seconds }))
-			: [];
+	const hackatimeDataPromise = identifier
+		? fetchHackatimeProjects(identifier, { baseUrl })
+				.catch(() => ({
+					ok: false as const,
+					reason: 'unavailable' as const
+				}))
+				.then((rawLookup) => ({
+					state: rawLookup.ok ? ('ok' as const) : rawLookup.reason,
+					options: rawLookup.ok
+						? rawLookup.projects.map((p) => ({ name: p.name, seconds: p.seconds }))
+						: [],
+					projects: rawLookup.ok
+						? rawLookup.projects
+								.filter((p) => p.seconds > 0)
+								.map((p) => ({ name: p.name, seconds: p.seconds }))
+								.sort((a, b) => b.seconds - a.seconds || a.name.localeCompare(b.name))
+						: []
+				}))
+		: Promise.resolve({
+				state: 'not_linked' as const,
+				options: [] as Array<{ name: string; seconds: number }>,
+				projects: [] as Array<{ name: string; seconds: number }>
+			});
 
 	return {
-		hackatimeProjects: hackatime.projects,
-		hackatimeState: hackatime.state,
 		hackatimeLinkOpen: getHackatimeConfig() !== null,
-		hackatimeOptions
+		hackatimeOptions: hackatimeDataPromise.then((d) => d.options),
+		hackatimeMeta: hackatimeDataPromise.then((d) => ({ state: d.state, projects: d.projects }))
 	};
 };
 
@@ -111,13 +126,15 @@ export const actions: Actions = {
 			return { coverUrl: uploaded.url };
 		}
 		if (process.env.NODE_ENV !== 'production' && uploaded.reason === 'not_set_up') {
-			const bytes = new Uint8Array(await file.arrayBuffer());
-			const ext = detectLocalImageExt(bytes);
+			const rawBytes = new Uint8Array(await file.arrayBuffer());
+			const ext = detectLocalImageExt(rawBytes);
 			if (!ext) return fail(400, { coverError: 'use a png, jpg, or webp image.' });
+			const type = ext === 'png' ? 'image/png' : ext === 'jpg' ? 'image/jpeg' : 'image/webp';
+			const converted = await convertImageToWebp(rawBytes, { ext, type });
 			const dir = path.resolve('static/uploads/covers');
 			await fs.mkdir(dir, { recursive: true });
-			const filename = `draft-${Date.now()}.${ext}`;
-			await fs.writeFile(path.join(dir, filename), bytes);
+			const filename = `draft-${Date.now()}.${converted.ext}`;
+			await fs.writeFile(path.join(dir, filename), converted.bytes);
 			return { coverUrl: `/uploads/covers/${filename}` };
 		}
 		return fail(400, { coverError: 'couldnt upload that image right now.' });

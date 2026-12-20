@@ -41,25 +41,25 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	let makerHandle = u.slackUsername ?? null;
 	let makerAvatar = u.slackAvatarUrl ?? null;
 	if (u.slackId && (!makerHandle || !makerAvatar)) {
-		try {
-			const profile = await fetchPublicSlackProfile(u.slackId);
-			if (profile) {
-				makerHandle = makerHandle || profile.name || null;
-				makerAvatar = makerAvatar || profile.avatar || null;
+		const targetSlackId = u.slackId;
+		const targetUserId = u.id;
+		void fetchPublicSlackProfile(targetSlackId)
+			.then(async (profile) => {
+				if (!profile) return;
 				const prisma = getPrisma();
 				if (prisma.user?.update) {
 					await prisma.user.update({
-						where: { id: u.id },
+						where: { id: targetUserId },
 						data: {
 							...(profile.name ? { slackUsername: profile.name } : {}),
 							...(profile.avatar ? { slackAvatarUrl: profile.avatar } : {})
 						}
 					});
 				}
-			}
-		} catch {
-			// non-fatal if Slack profile lookup fails
-		}
+			})
+			.catch(() => {
+				// non-fatal if Slack profile lookup fails
+			});
 	}
 
 	let hwGrant: {

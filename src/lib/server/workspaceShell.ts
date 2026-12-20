@@ -51,37 +51,34 @@ export async function loadWorkspaceShell(
 	let reviewCount = 0;
 	let slackUsername = user.slackUsername;
 	let slackAvatarUrl = user.slackAvatarUrl;
-	const access = hasDatabase() ? await staffAccess(user) : null;
-
+	const hasDb = hasDatabase();
+	const prisma = hasDb ? getPrisma() : null;
+	const accessPromise = hasDb ? staffAccess(user) : Promise.resolve(null);
 	const needsProfileBackfill = Boolean(user.slackId && (!slackUsername || !slackAvatarUrl));
 
-	const [dbStats] = await Promise.all([
-		hasDatabase()
-			? (async () => {
-					const prisma = getPrisma();
-					return Promise.all([
-						prisma.rollBalance.findUnique({
-							where: { userId: user.id },
-							select: { balance: true }
-						}),
-						prisma.project.count({
-							where: { userId: user.id, deletedAt: null }
-						}),
-						access?.quickCheck
-							? prisma.ship.count({
-									where: { status: 'pending', project: { isHidden: false, deletedAt: null } }
-								})
-							: Promise.resolve(0)
-					]);
-				})()
-			: Promise.resolve(null)
+	const [access, balance, projects] = await Promise.all([
+		accessPromise,
+		prisma
+			? prisma.rollBalance.findUnique({
+					where: { userId: user.id },
+					select: { balance: true }
+				})
+			: Promise.resolve(null),
+		prisma
+			? prisma.project.count({
+					where: { userId: user.id, deletedAt: null }
+				})
+			: Promise.resolve(0)
 	]);
 
-	if (dbStats) {
-		const [balance, projects, reviews] = dbStats;
+	if (prisma) {
 		rolls = balance ? Number(balance.balance) : 0;
 		projectCount = projects;
-		reviewCount = reviews;
+		reviewCount = access?.quickCheck
+			? await prisma.ship.count({
+					where: { status: 'pending', project: { isHidden: false, deletedAt: null } }
+				})
+			: 0;
 	}
 
 	if (needsProfileBackfill && user.slackId && hasDatabase()) {

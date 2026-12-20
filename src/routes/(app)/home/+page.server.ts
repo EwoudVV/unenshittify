@@ -14,7 +14,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	}
 
 	const prisma = getPrisma();
-	const [dbUser, projectsCount, ships, orders] = await Promise.all([
+	const [dbUser, projectsCount, ships, orders, emojis] = await Promise.all([
 		prisma.user.findUnique({
 			where: { id: user.id },
 			select: {
@@ -32,7 +32,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		prisma.shopOrder.findMany({
 			where: { userId: user.id },
 			select: { status: true }
-		})
+		}),
+		lookupSlackEmojis(['yay'])
 	]);
 
 	const avatarUrl = dbUser?.slackAvatarUrl ?? user.slackAvatarUrl ?? null;
@@ -59,7 +60,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	return {
 		signedIn: true as const,
 		loginOpen: getHcaConfig() !== null,
-		emojis: await lookupSlackEmojis(['yay']),
+		emojis,
 		greeting: {
 			name: greetingName,
 			avatarUrl

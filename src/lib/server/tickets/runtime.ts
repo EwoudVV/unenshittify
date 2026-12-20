@@ -24,16 +24,27 @@ import { TicketService, type SlackApiClient } from './service.ts';
 import { PrismaTicketStore, type TicketStore } from './store.ts';
 
 const EVENT_DEDUPE_TTL_MS = 5 * 60 * 1000;
+const MAX_SEEN_EVENTS = 5000;
 const seenEvents = new Map<string, number>();
 
 export function isDuplicateEvent(eventId?: string): boolean {
 	if (!eventId) return false;
 	const now = Date.now();
-	for (const [key, expiresAt] of seenEvents.entries()) {
-		if (expiresAt <= now) seenEvents.delete(key);
-	}
 	const existing = seenEvents.get(eventId);
-	if (existing && existing > now) return true;
+	if (existing !== undefined) {
+		if (existing > now) return true;
+		seenEvents.delete(eventId);
+	}
+	if (seenEvents.size >= MAX_SEEN_EVENTS) {
+		for (const [key, expiresAt] of seenEvents.entries()) {
+			if (expiresAt <= now) seenEvents.delete(key);
+		}
+		while (seenEvents.size >= MAX_SEEN_EVENTS) {
+			const oldest = seenEvents.keys().next().value;
+			if (oldest === undefined) break;
+			seenEvents.delete(oldest);
+		}
+	}
 	seenEvents.set(eventId, now + EVENT_DEDUPE_TTL_MS);
 	return false;
 }
@@ -43,6 +54,7 @@ const globalForSlack = globalThis as typeof globalThis & {
 	slackBoltApp?: App;
 	slackSocketStarted?: boolean;
 	staffChannel?: StaffChannel;
+	ticketService?: TicketService;
 };
 
 export function getSlackWebClient(): WebClient {
@@ -69,16 +81,19 @@ export function getStaffRoles(): RoleStore {
 }
 
 export function getTicketService(): TicketService {
-	return new TicketService(
-		new PrismaTicketStore(),
-		getStaffRoles(),
-		getSlackWebClient() as unknown as SlackApiClient,
-		{
-			ticketsChannelId: SLACK_TICKETS_CHANNEL_ID ?? '',
-			workspaceUrl: SLACK_WORKSPACE_URL,
-			docsUrl: DOCS_URL
-		}
-	);
+	if (!globalForSlack.ticketService) {
+		globalForSlack.ticketService = new TicketService(
+			new PrismaTicketStore(),
+			getStaffRoles(),
+			getSlackWebClient() as unknown as SlackApiClient,
+			{
+				ticketsChannelId: SLACK_TICKETS_CHANNEL_ID ?? '',
+				workspaceUrl: SLACK_WORKSPACE_URL,
+				docsUrl: DOCS_URL
+			}
+		);
+	}
+	return globalForSlack.ticketService;
 }
 
 export interface SlackMessageEventPayload {

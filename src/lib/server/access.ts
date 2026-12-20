@@ -49,7 +49,23 @@ export function accessFor(roles: readonly Role[]): StaffAccess {
 }
 
 const STAFF_CACHE_TTL_MS = 20_000;
+const MAX_STAFF_CACHE_ENTRIES = 1_000;
 const staffCache = new Map<string, { access: StaffAccess; expiresAt: number }>();
+
+function setStaffCache(slackUserId: string, access: StaffAccess, expiresAt: number): void {
+	if (staffCache.size >= MAX_STAFF_CACHE_ENTRIES && !staffCache.has(slackUserId)) {
+		const now = Date.now();
+		for (const [k, v] of staffCache) {
+			if (v.expiresAt <= now) staffCache.delete(k);
+		}
+		while (staffCache.size >= MAX_STAFF_CACHE_ENTRIES) {
+			const oldest = staffCache.keys().next().value;
+			if (oldest === undefined) break;
+			staffCache.delete(oldest);
+		}
+	}
+	staffCache.set(slackUserId, { access, expiresAt });
+}
 
 export function invalidateStaffAccessCache(slackUserId?: string): void {
 	if (slackUserId) staffCache.delete(slackUserId);
@@ -70,7 +86,7 @@ export async function staffAccess(user: SessionUser | null): Promise<StaffAccess
 	});
 	const access = accessFor(member?.roles ?? []);
 	if (!process.env.VITEST) {
-		staffCache.set(user.slackId, { access, expiresAt: now + STAFF_CACHE_TTL_MS });
+		setStaffCache(user.slackId, access, now + STAFF_CACHE_TTL_MS);
 	}
 	return access;
 }

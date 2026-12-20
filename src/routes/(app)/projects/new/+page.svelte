@@ -137,6 +137,31 @@
 	let coverError = $state('');
 	let creating = $state(false);
 
+	let hackatimeOptions = $state<Array<{ name: string; seconds: number }>>([]);
+	let hackatimeLoading = $state(true);
+
+	$effect(() => {
+		let cancelled = false;
+		const promise = data.hackatimeOptions;
+		hackatimeLoading = true;
+		Promise.resolve(promise)
+			.then((opts) => {
+				if (!cancelled) {
+					hackatimeOptions = opts ?? [];
+					hackatimeLoading = false;
+				}
+			})
+			.catch(() => {
+				if (!cancelled) {
+					hackatimeOptions = [];
+					hackatimeLoading = false;
+				}
+			});
+		return () => {
+			cancelled = true;
+		};
+	});
+
 	const selectedHackatimeSet = $derived(
 		new Set(
 			hackatimeProject
@@ -148,8 +173,8 @@
 	const selectedHackatimeList = $derived(Array.from(selectedHackatimeSet));
 	const filteredHackatime = $derived.by(() => {
 		const q = hackatimeFilter.trim().toLowerCase();
-		if (!q) return data.hackatimeOptions;
-		return data.hackatimeOptions.filter((p) => p.name.toLowerCase().includes(q));
+		if (!q) return hackatimeOptions;
+		return hackatimeOptions.filter((p) => p.name.toLowerCase().includes(q));
 	});
 
 	function startEdit(field: EditableField) {
@@ -404,19 +429,23 @@
 							<span class="flyout-label">hackatime project</span>
 							<Input size="sm" placeholder="filter projects..." bind:value={hackatimeFilter} />
 							<div class="hackatime-list">
-								{#each filteredHackatime as opt (opt.name)}
-									<button
-										type="button"
-										class="hackatime-opt"
-										class:is-selected={selectedHackatimeSet.has(opt.name)}
-										onclick={(e) => handleHackatimeClick(e, opt.name)}
-									>
-										<span class="hackatime-name">{opt.name}</span>
-										<span class="hackatime-time">{formatDuration(opt.seconds)}</span>
-									</button>
+								{#if hackatimeLoading}
+									<p class="hackatime-empty">loading projects...</p>
 								{:else}
-									<p class="hackatime-empty">no matching projects</p>
-								{/each}
+									{#each filteredHackatime as opt (opt.name)}
+										<button
+											type="button"
+											class="hackatime-opt"
+											class:is-selected={selectedHackatimeSet.has(opt.name)}
+											onclick={(e) => handleHackatimeClick(e, opt.name)}
+										>
+											<span class="hackatime-name">{opt.name}</span>
+											<span class="hackatime-time">{formatDuration(opt.seconds)}</span>
+										</button>
+									{:else}
+										<p class="hackatime-empty">no matching projects</p>
+									{/each}
+								{/if}
 							</div>
 							<span class="flyout-hint">hold shift + click to select multiple</span>
 							{#if hackatimeProject}
