@@ -203,17 +203,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	const response = await resolve(event);
 	try {
-		let clientIp =
-			event.request.headers.get('cf-connecting-ip')?.trim() ||
-			event.request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-			event.request.headers.get('x-real-ip')?.trim() ||
-			'';
-		if (!clientIp) {
-			try {
-				clientIp = event.getClientAddress();
-			} catch {
-				clientIp = '';
-			}
+		// the adapter reads the ip our own proxy added (ADDRESS_HEADER). reading the headers here
+		// instead would let anyone send a made up ip
+		let clientIp = '';
+		try {
+			clientIp = event.getClientAddress();
+		} catch {
+			// no address, the stats count it as unknown
 		}
 		recordNetworkRequest({
 			path: event.url.pathname,
