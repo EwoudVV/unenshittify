@@ -66,7 +66,39 @@ export function isAnimated(bytes: Uint8Array, ext: string): boolean {
 	return false;
 }
 
-/** checks a screenshot is a real, still png, jpeg or webp under 8 mb, then uploads it. never throws */
+/**
+ * Converts a still PNG, JPEG, or WebP buffer to a resized WebP (max 1600px wide, q=86).
+ * Returns the original bytes untouched if sharp is unavailable, decoding fails, or the
+ * converted WebP is not smaller than the input. Never throws.
+ */
+const MAX_IMAGE_WIDTH = 1600;
+const WEBP_QUALITY = 86;
+
+export async function convertImageToWebp(
+	bytes: Uint8Array,
+	kind: { ext: string; type: string }
+): Promise<{ bytes: Uint8Array; ext: string; type: string }> {
+	try {
+		const { default: sharp } = await import('sharp');
+		const out = await sharp(bytes, { failOn: 'none' })
+			.rotate()
+			.resize({ width: MAX_IMAGE_WIDTH, withoutEnlargement: true })
+			.webp({ quality: WEBP_QUALITY })
+			.toBuffer();
+		if (out.byteLength > 0 && out.byteLength < bytes.byteLength) {
+			return {
+				bytes: new Uint8Array(out.buffer, out.byteOffset, out.byteLength),
+				ext: 'webp',
+				type: 'image/webp'
+			};
+		}
+	} catch {
+		// fall back to original validated bytes if conversion is unavailable or input is minimal
+	}
+	return { bytes, ext: kind.ext, type: kind.type };
+}
+
+/** checks a screenshot is a real, still png, jpeg or webp under 8 mb, converts to webp when smaller, then uploads it. never throws */
 export async function uploadScreenshot(
 	file: File,
 	opts: { apiKey: string | undefined; fetchFn?: typeof fetch; baseUrl?: string }
@@ -77,13 +109,18 @@ export async function uploadScreenshot(
 	try {
 		if (file.size > MAX_SCREENSHOT_BYTES) return { ok: false, reason: 'too_big' };
 		// the name and type came from the person's browser, so only the bytes count
-		const bytes = new Uint8Array(await file.arrayBuffer());
-		const kind = sniffImage(bytes);
-		if (!kind || isAnimated(bytes, kind.ext)) return { ok: false, reason: 'not_image' };
+		const rawBytes = new Uint8Array(await file.arrayBuffer());
+		const detected = sniffImage(rawBytes);
+		if (!detected || isAnimated(rawBytes, detected.ext)) return { ok: false, reason: 'not_image' };
 
+		const finalImg = await convertImageToWebp(rawBytes, detected);
 		const form = new FormData();
 		// a name we pick. the cdn puts the file name in the public url
-		form.append('file', new Blob([bytes], { type: kind.type }), `screenshot.${kind.ext}`);
+		form.append(
+			'file',
+			new Blob([finalImg.bytes], { type: finalImg.type }),
+			`screenshot.${finalImg.ext}`
+		);
 		const res = await fetchFn(`${baseUrl.replace(/\/+$/, '')}/api/v4/upload`, {
 			method: 'POST',
 			// no content-type: fetch adds it with the multipart boundary

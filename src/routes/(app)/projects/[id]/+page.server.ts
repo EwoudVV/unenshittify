@@ -3,7 +3,11 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { MAX_SCREENSHOT_BYTES, uploadScreenshot } from '#lib/server/cdn.ts';
+import {
+	convertImageToWebp,
+	MAX_SCREENSHOT_BYTES,
+	uploadScreenshot
+} from '#lib/server/cdn.ts';
 import { resolveMarkdownEmojis } from '#lib/server/emojis.ts';
 import { fetchHackatimeProjects } from '#lib/server/hackatime.ts';
 import { getPrecomputedPalette } from '#lib/server/imagePalette.ts';
@@ -244,15 +248,17 @@ async function saveProjectImage(
 	}
 
 	if (process.env.NODE_ENV !== 'production' && uploaded.reason === 'not_set_up') {
-		const bytes = new Uint8Array(await file.arrayBuffer());
-		const ext = detectLocalImageExt(bytes);
+		const rawBytes = new Uint8Array(await file.arrayBuffer());
+		const ext = detectLocalImageExt(rawBytes);
 		if (!ext) {
 			return { ok: false, error: 'use a png, jpg, or webp image.' };
 		}
+		const type = ext === 'png' ? 'image/png' : ext === 'jpg' ? 'image/jpeg' : 'image/webp';
+		const converted = await convertImageToWebp(rawBytes, { ext, type });
 		const dir = path.resolve('static/uploads', subdir);
 		await fs.mkdir(dir, { recursive: true });
-		const filename = `${prefix}-${Date.now()}.${ext}`;
-		await fs.writeFile(path.join(dir, filename), bytes);
+		const filename = `${prefix}-${Date.now()}.${converted.ext}`;
+		await fs.writeFile(path.join(dir, filename), converted.bytes);
 		return { ok: true, url: `/uploads/${subdir}/${filename}` };
 	}
 

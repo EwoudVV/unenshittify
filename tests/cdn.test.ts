@@ -207,6 +207,40 @@ describe('uploadScreenshot', () => {
 		await uploadScreenshot(fileOf(PNG), { apiKey, fetchFn: fakeCdn().fetchFn });
 		expect(timeout).toHaveBeenCalledWith(30_000);
 	});
+
+	it('converts a real oversized PNG into a smaller resized WebP', async () => {
+		const { default: sharp } = await import('sharp');
+		const width = 2000;
+		const height = 1000;
+		const raw = Buffer.alloc(width * height * 3);
+		let s = 123456789;
+		for (let y = 0; y < height; y++) {
+			for (let x = 0; x < width; x++) {
+				s = (s * 1664525 + 1013904223) >>> 0;
+				const idx = (y * width + x) * 3;
+				raw[idx] = ((x * 255) / width + (s & 15)) & 255;
+				raw[idx + 1] = ((y * 255) / height + ((s >>> 8) & 15)) & 255;
+				raw[idx + 2] = (128 + ((s >>> 16) & 31)) & 255;
+			}
+		}
+		const largePng = await sharp(raw, { raw: { width, height, channels: 3 } })
+			.png()
+			.toBuffer();
+
+		const { fetchFn, calls } = fakeCdn();
+		const result = await uploadScreenshot(fileOf(largePng, 'cover.png', 'image/png'), {
+			apiKey,
+			fetchFn
+		});
+		expect(result.ok).toBe(true);
+		const file = sentFile(calls[0].init);
+		expect(file.name).toBe('screenshot.webp');
+		expect(file.type).toBe('image/webp');
+		expect(file.size).toBeLessThan(largePng.byteLength);
+		const meta = await sharp(Buffer.from(await file.arrayBuffer())).metadata();
+		expect(meta.format).toBe('webp');
+		expect(meta.width).toBe(1600);
+	});
 });
 
 describe('animated screenshots', () => {
