@@ -203,11 +203,17 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	const response = await resolve(event);
 	try {
-		let clientIp = '';
-		try {
-			clientIp = event.getClientAddress();
-		} catch {
-			clientIp = event.request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? '';
+		let clientIp =
+			event.request.headers.get('cf-connecting-ip')?.trim() ||
+			event.request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+			event.request.headers.get('x-real-ip')?.trim() ||
+			'';
+		if (!clientIp) {
+			try {
+				clientIp = event.getClientAddress();
+			} catch {
+				clientIp = '';
+			}
 		}
 		recordNetworkRequest({
 			path: event.url.pathname,
@@ -217,7 +223,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 			referer: event.request.headers.get('referer'),
 			siteOrigin: event.url.origin,
 			headers: event.request.headers,
-			clientIp
+			clientIp,
+			utmSource: event.url.searchParams.get('utm_source')
 		});
 	} catch {
 		// telemetry must never break a request
@@ -245,7 +252,7 @@ export const handleError: HandleServerError = async ({ error, event }) => {
 			errObj?.stack ?? errObj?.message ?? String(error)
 		);
 	}
-	await recordCrashReport({
+	void recordCrashReport({
 		status,
 		message: errObj?.message || 'Internal server error',
 		path: event.url.pathname,
@@ -254,5 +261,5 @@ export const handleError: HandleServerError = async ({ error, event }) => {
 		stack: errObj?.stack ?? null,
 		userId: event.locals.user?.id ?? null,
 		userAgent: event.request.headers.get('user-agent')
-	});
+	}).catch(() => {});
 };

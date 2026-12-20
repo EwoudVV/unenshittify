@@ -165,23 +165,38 @@ function maybePruneOldTelemetry(now: number): void {
 }
 
 function shouldSkipPath(path: string): boolean {
+	const lower = path.toLowerCase();
 	return (
-		path.startsWith('/_app/') ||
-		path.startsWith('/@') ||
-		path.startsWith('/node_modules/') ||
-		path.startsWith('/fonts/') ||
-		path.startsWith('/api/telemetry/') ||
-		path === '/favicon.svg' ||
-		path === '/favicon.ico' ||
-		path === '/robots.txt'
+		lower.startsWith('/_app/') ||
+		lower.startsWith('/@') ||
+		lower.startsWith('/node_modules/') ||
+		lower.startsWith('/fonts/') ||
+		lower.startsWith('/api/telemetry/') ||
+		lower === '/api/events' ||
+		lower === '/api/emojis' ||
+		lower === '/api/health' ||
+		lower === '/api/shop/balance' ||
+		lower === '/favicon.svg' ||
+		lower === '/favicon.ico' ||
+		lower === '/robots.txt' ||
+		lower.startsWith('/.git') ||
+		lower.startsWith('/.env') ||
+		lower.startsWith('/wp-') ||
+		lower.startsWith('/administrator/') ||
+		lower.startsWith('/media/vendor/') ||
+		lower.startsWith('/media/jui/') ||
+		lower.startsWith('/media/system/') ||
+		lower.startsWith('/plugins/editors/')
 	);
 }
 
-function parseSource(referer: string | null, siteOrigin: string): string {
+function parseSource(referer: string | null, siteOrigin: string, utmSource?: string | null): string {
+	const cleanUtm = utmSource?.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+	if (cleanUtm) return cleanUtm.slice(0, 64);
 	if (!referer) return 'direct';
 	try {
 		const ref = new URL(referer);
-		if (ref.origin === siteOrigin) return 'direct';
+		if (ref.origin === siteOrigin) return 'internal';
 		return ref.hostname.replace(/^www\./, '').toLowerCase() || 'direct';
 	} catch {
 		return 'direct';
@@ -200,6 +215,25 @@ function isLocalIp(ip: string): boolean {
 	);
 }
 
+type GeoIpModule = { lookup: (ip: string) => { country?: string } | null };
+let geoipMod: GeoIpModule | null | undefined;
+let geoipLoading = false;
+
+function ensureGeoIpLoaded(): GeoIpModule | null {
+	if (geoipMod !== undefined) return geoipMod;
+	if (!geoipLoading && !process.env.VITEST) {
+		geoipLoading = true;
+		void import('geoip-lite')
+			.then((mod) => {
+				geoipMod = ((mod as { default?: GeoIpModule }).default ?? mod) as GeoIpModule;
+			})
+			.catch(() => {
+				geoipMod = null;
+			});
+	}
+	return null;
+}
+
 function parseCountry(headers: Headers, clientIp: string): string {
 	const raw =
 		headers.get('cf-ipcountry') ??
@@ -213,7 +247,19 @@ function parseCountry(headers: Headers, clientIp: string): string {
 			return code;
 		}
 	}
-	return isLocalIp(clientIp) ? 'LOCAL' : 'UNKNOWN';
+	const cleanIp = clientIp.trim().replace(/^::ffff:/i, '');
+	if (!cleanIp) return 'UNKNOWN';
+	if (isLocalIp(cleanIp)) return 'LOCAL';
+	const geoip = ensureGeoIpLoaded();
+	if (geoip) {
+		try {
+			const hit = geoip.lookup(cleanIp)?.country?.trim().toUpperCase();
+			if (hit && /^[A-Z]{2}$/.test(hit)) return hit;
+		} catch {
+			// ignore invalid IP format
+		}
+	}
+	return 'UNKNOWN';
 }
 
 const regionNames =
@@ -268,6 +314,7 @@ export function recordNetworkRequest(input: {
 	siteOrigin: string;
 	headers: Headers;
 	clientIp: string;
+	utmSource?: string | null;
 }): void {
 	if (shouldSkipPath(input.path)) return;
 
@@ -278,7 +325,7 @@ export function recordNetworkRequest(input: {
 		method: input.method.toUpperCase(),
 		status: input.status,
 		durationMs: Math.max(0, Math.round(input.durationMs)),
-		source: parseSource(input.referer, input.siteOrigin),
+		source: parseSource(input.referer, input.siteOrigin, input.utmSource),
 		country: parseCountry(input.headers, input.clientIp),
 		visitorHash: visitorHashFor(input.clientIp, ua)
 	};
@@ -323,6 +370,7 @@ export async function recordCrashReport(input: {
 	const ts = Date.now();
 	maybePruneOldTelemetry(ts);
 	const cleanPath = (input.path || '/').split(/[?#]/)[0].slice(0, 300) || '/';
+	if (shouldSkipPath(cleanPath)) return;
 	const cleanPrev = input.previousPath
 		? input.previousPath.split(/[?#]/)[0].slice(0, 300) || null
 		: null;
@@ -370,7 +418,17 @@ export async function getRecentCrashReports(limit = 30): Promise<CrashReportRow[
 		try {
 			const rows = await getPrisma().crashReport.findMany({
 				orderBy: { createdAt: 'desc' },
-				take: limit
+				take: limit,
+				select: {
+					id: true,
+					createdAt: true,
+					status: true,
+					message: true,
+					path: true,
+					previousPath: true,
+					action: true,
+					userId: true
+				}
 			});
 			return rows.map((r) => ({
 				id: r.id,
@@ -510,13 +568,17 @@ export function computeNetworkStatsFromSamples(
 			? latencies[Math.min(latencies.length - 1, Math.floor(latencies.length * 0.95))]
 			: 0;
 
-	const topSources: NetworkSourceRow[] = Array.from(sourceCounts.entries())
+	const externalSourceEntries = Array.from(sourceCounts.entries()).filter(
+		([source]) => source !== 'internal'
+	);
+	const externalSourceTotal = externalSourceEntries.reduce((sum, [, count]) => sum + count, 0);
+	const topSources: NetworkSourceRow[] = externalSourceEntries
 		.sort((a, b) => b[1] - a[1])
 		.slice(0, 5)
 		.map(([source, requests]) => ({
 			source,
 			requests,
-			share: total > 0 ? Math.round((requests / total) * 100) : 0
+			share: externalSourceTotal > 0 ? Math.round((requests / externalSourceTotal) * 100) : 0
 		}));
 
 	const countries: NetworkCountryRow[] = Array.from(countryCounts.entries())
