@@ -54,6 +54,52 @@ COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -czf - build package.json b
 
 it runs as root on the vm, so /opt/unenshittify stays root-owned and world-readable. the service only reads it; only /var/lib/unenshittify belongs to the `unenshittify` user. `prisma db push` and `audit-immutability.sql` get `DATABASE_URL` from /etc/unenshittify.env.
 
+## database backups
+
+`unenshittify-backup.timer` makes a copy of the database on the vm every day at 09:00 utc. it keeps the last 14 days in `/var/backups/unenshittify/daily` and one copy per week, for 8 weeks, in `weekly`. every copy is read back and checked before any old one is deleted, so a broken run never costs a good copy.
+
+the copies have people's real names, birthdays and addresses in them. only root can read them. don't put them in slack, discord or the repo.
+
+they're on the same vm as the database, so they help with a bad deploy or a deleted table, not with losing the vm. `/etc/unenshittify.env` isn't in them.
+
+to install or update it, from the repo:
+
+```sh
+tar -czf - -C deploy/backup . | ssh duck@hackclub.app 'set -e; t=$(mktemp -d); tar --no-same-owner -xzf - -C $t
+  install -d -m 700 /var/backups/unenshittify
+  install -m 755 $t/unenshittify-backup /usr/local/sbin/
+  install -m 644 $t/unenshittify-backup.service $t/unenshittify-backup.timer /etc/systemd/system/
+  rm -r $t; systemctl daemon-reload; systemctl enable --now unenshittify-backup.timer'
+```
+
+on the vm:
+
+- see if it works: `systemctl status unenshittify-backup` and `systemctl list-timers unenshittify-backup`
+- make a copy right now, like before a risky change: `systemctl start unenshittify-backup`
+- see the copies: `ls -lh /var/backups/unenshittify/daily`
+
+### getting data back
+
+always restore into a new database first and look at it. this doesn't touch the live one:
+
+```sh
+f=/var/backups/unenshittify/daily/<the copy you want>.dump
+su postgres -c 'createdb -O unenshittify unenshittify_restored'
+su postgres -c 'pg_restore --exit-on-error -d unenshittify_restored' < "$f"
+su postgres -c 'psql unenshittify_restored'
+```
+
+if only a few rows are missing, copy just those over by hand. to swap the whole database, everything that happened after the copy is lost, so make a fresh copy first. then:
+
+```sh
+systemctl start unenshittify-backup
+systemctl stop unenshittify
+su postgres -c 'psql -c "alter database unenshittify rename to unenshittify_old" -c "alter database unenshittify_restored rename to unenshittify"'
+systemctl start unenshittify
+```
+
+check the site, and drop `unenshittify_old` once you're sure.
+
 ## deploying on orchard
 
 [orchard](https://docs.orchard.hackclub.com) is hack club's hosting. it builds the `Dockerfile` from github and runs the site on port 3000. every start runs `prisma db push` and then `prisma/audit-immutability.sql` (the triggers that keep `audit_events` and `rolls_ledger` append-only) before the site comes up, so schema changes ship with a normal deploy. if a change would lose data, the push refuses and the new version doesn't start (the reason is in the app's logs).

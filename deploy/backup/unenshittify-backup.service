@@ -1,0 +1,17 @@
+[Unit]
+Description=unenshittify database backup
+Requires=postgresql.service
+After=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/unenshittify-backup
+# the vm is small and shared, so stay out of everyone's way
+Nice=19
+IOSchedulingClass=idle
+MemoryMax=200M
+TimeoutStartSec=15min
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/backups/unenshittify
