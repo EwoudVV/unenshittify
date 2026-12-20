@@ -37,7 +37,13 @@
 	const fullName = $derived([p.firstName, p.lastName].filter(Boolean).join(' ') || 'Maker');
 
 	let activeSection = $state<
-		'account' | 'shipping' | 'accessibility' | 'appearance' | 'services' | 'security'
+		| 'account'
+		| 'shipping'
+		| 'accessibility'
+		| 'appearance'
+		| 'services'
+		| 'developers'
+		| 'security'
 	>('account');
 	let prevDataSection: string | null = null;
 	let isDesktop = $state(true);
@@ -61,19 +67,28 @@
 			isPanelRolling = false;
 			return;
 		}
-		cancelPanelRoll = animateElementHeight(
+		// Keep a local reference so the outgoing panel's cleanup never cancels the incoming panel's roll
+		let settled = false;
+		let myCancel: (() => void) | undefined;
+		myCancel = animateElementHeight(
 			panelWrapEl,
 			el,
 			fromH,
 			() => {
+				settled = true;
 				isPanelRolling = false;
-				cancelPanelRoll = undefined;
+				if (myCancel && cancelPanelRoll === myCancel) cancelPanelRoll = undefined;
 			},
 			dur
 		);
+		if (!settled) {
+			cancelPanelRoll = myCancel;
+		}
 		return () => {
-			cancelPanelRoll?.();
-			cancelPanelRoll = undefined;
+			if (myCancel && cancelPanelRoll === myCancel) {
+				myCancel();
+				cancelPanelRoll = undefined;
+			}
 		};
 	}
 
@@ -863,7 +878,7 @@
 							<form onsubmit={handleCreateApiKey} class="service-box" style="align-items:flex-end;">
 								<div class="service-copy" style="flex:1; min-width:200px;">
 									<label for="api-key-name"><strong>create api key</strong></label>
-									<p class="foot-note">
+									<p class="foot-note" style="margin-bottom:8px;">
 										{activeApiKeyCount} / {data.maxActiveApiKeys} active keys used.
 									</p>
 									<Input
@@ -873,14 +888,16 @@
 										disabled={apiKeyBusy || activeApiKeyCount >= data.maxActiveApiKeys}
 									/>
 								</div>
-								<Button
-									type="submit"
-									variant="primary"
-									size="sm"
-									disabled={apiKeyBusy || activeApiKeyCount >= data.maxActiveApiKeys}
-								>
-									create key
-								</Button>
+								<div style="margin-top:10px;">
+									<Button
+										type="submit"
+										variant="primary"
+										size="sm"
+										disabled={apiKeyBusy || activeApiKeyCount >= data.maxActiveApiKeys}
+									>
+										create key
+									</Button>
+								</div>
 							</form>
 						</Card>
 
