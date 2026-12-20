@@ -20,43 +20,72 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const todayUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 	const startUtc = new Date(todayUtc.getTime() - (ACTIVITY_DAYS - 1) * 86_400_000);
 
-	const orders = prisma.shopOrder
-		? await prisma.shopOrder.findMany({
-				where: {
-					shopItemId: id,
-					status: { notIn: ['cancelled', 'rejected'] }
-				},
-				select: {
-					userId: true,
-					quantity: true,
-					totalRolls: true,
-					requestedAt: true
-				}
-			})
-		: [];
-
 	const dayBuckets = new Map<string, { orders: number; units: number; rolls: number }>();
 	for (let i = 0; i < ACTIVITY_DAYS; i++) {
 		const d = new Date(startUtc.getTime() + i * 86_400_000);
 		dayBuckets.set(d.toISOString().slice(0, 10), { orders: 0, units: 0, rolls: 0 });
 	}
 
-	const buyers = new Set<number>();
+	let totalOrders = 0;
 	let totalUnits = 0;
 	let totalRolls = 0;
+	let uniqueBuyers = 0;
 
-	for (const order of orders) {
-		buyers.add(order.userId);
-		totalUnits += order.quantity;
-		const rolls = Number(order.totalRolls);
-		totalRolls += Number.isFinite(rolls) ? rolls : 0;
+	if (prisma.shopOrder) {
+		const [totalsRows, dailyRows] = await Promise.all([
+			prisma.$queryRaw<
+				Array<{
+					orders: bigint | number;
+					buyers: bigint | number;
+					units: bigint | number;
+					rolls: number | string;
+				}>
+			>`
+				SELECT
+					COUNT(*)::bigint AS orders,
+					COUNT(DISTINCT user_id)::bigint AS buyers,
+					COALESCE(SUM(quantity), 0)::bigint AS units,
+					COALESCE(SUM(total_rolls), 0)::double precision AS rolls
+				FROM shop_orders
+				WHERE shop_item_id = ${id}
+					AND status NOT IN ('cancelled', 'rejected')
+			`,
+			prisma.$queryRaw<
+				Array<{
+					day: Date | string;
+					orders: bigint | number;
+					units: bigint | number;
+					rolls: number | string;
+				}>
+			>`
+				SELECT
+					date_trunc('day', requested_at AT TIME ZONE 'UTC') AS day,
+					COUNT(*)::bigint AS orders,
+					COALESCE(SUM(quantity), 0)::bigint AS units,
+					COALESCE(SUM(total_rolls), 0)::double precision AS rolls
+				FROM shop_orders
+				WHERE shop_item_id = ${id}
+					AND status NOT IN ('cancelled', 'rejected')
+					AND requested_at >= ${startUtc}
+				GROUP BY 1
+			`
+		]);
+		const totals = totalsRows[0];
+		totalOrders = Number(totals?.orders ?? 0);
+		uniqueBuyers = Number(totals?.buyers ?? 0);
+		totalUnits = Number(totals?.units ?? 0);
+		const rawTotalRolls = Number(totals?.rolls ?? 0);
+		totalRolls = Number.isFinite(rawTotalRolls) ? rawTotalRolls : 0;
 
-		const key = order.requestedAt.toISOString().slice(0, 10);
-		const bucket = dayBuckets.get(key);
-		if (bucket) {
-			bucket.orders += 1;
-			bucket.units += order.quantity;
-			bucket.rolls += Number.isFinite(rolls) ? rolls : 0;
+		for (const row of dailyRows) {
+			const iso = row.day instanceof Date ? row.day.toISOString() : String(row.day);
+			const bucket = dayBuckets.get(iso.slice(0, 10));
+			if (bucket) {
+				bucket.orders = Number(row.orders);
+				bucket.units = Number(row.units);
+				const rolls = Number(row.rolls);
+				bucket.rolls = Number.isFinite(rolls) ? rolls : 0;
+			}
 		}
 	}
 
@@ -80,8 +109,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		},
 		values: itemValues(item),
 		activity: {
-			uniqueBuyers: buyers.size,
-			totalOrders: orders.length,
+			uniqueBuyers,
+			totalOrders,
 			totalUnits,
 			totalRolls,
 			days

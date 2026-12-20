@@ -1634,13 +1634,15 @@ export async function updateItem(
 				options: after.options
 			}
 		});
-		for (const region of SHOP_REGIONS) {
-			await tx.shopItemPrice.upsert({
-				where: { shopItemId_region: { shopItemId: id, region } },
-				create: { shopItemId: id, region, priceRolls: after.prices[region] },
-				update: { priceRolls: after.prices[region] }
-			});
-		}
+		await Promise.all(
+			SHOP_REGIONS.map((region) =>
+				tx.shopItemPrice.upsert({
+					where: { shopItemId_region: { shopItemId: id, region } },
+					create: { shopItemId: id, region, priceRolls: after.prices[region] },
+					update: { priceRolls: after.prices[region] }
+				})
+			)
+		);
 		await addSnapshot(tx, staff, { change: 'update', item: id, before, after });
 		await logEvent(
 			{

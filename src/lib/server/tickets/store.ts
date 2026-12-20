@@ -93,31 +93,37 @@ export class PrismaTicketStore implements TicketStore {
 		resolvedBySlackId: string | null,
 		resolvedByName: string
 	): Promise<Ticket | null> {
-		const res = await getPrisma().ticket.updateMany({
-			where: { id, status: 'open' },
-			data: {
-				status: 'resolved',
-				resolvedBySlackId,
-				resolvedByName,
-				resolvedAt: new Date()
-			}
-		});
-		if (res.count === 0) return null;
-		return this.findById(id);
+		try {
+			return await getPrisma().ticket.update({
+				where: { id, status: 'open' },
+				data: {
+					status: 'resolved',
+					resolvedBySlackId,
+					resolvedByName,
+					resolvedAt: new Date()
+				}
+			});
+		} catch (err) {
+			if ((err as { code?: string })?.code === 'P2025') return null;
+			throw err;
+		}
 	}
 
 	async markOpenIfResolved(id: number): Promise<Ticket | null> {
-		const res = await getPrisma().ticket.updateMany({
-			where: { id, status: 'resolved' },
-			data: {
-				status: 'open',
-				resolvedBySlackId: null,
-				resolvedByName: null,
-				resolvedAt: null
-			}
-		});
-		if (res.count === 0) return null;
-		return this.findById(id);
+		try {
+			return await getPrisma().ticket.update({
+				where: { id, status: 'resolved' },
+				data: {
+					status: 'open',
+					resolvedBySlackId: null,
+					resolvedByName: null,
+					resolvedAt: null
+				}
+			});
+		} catch (err) {
+			if ((err as { code?: string })?.code === 'P2025') return null;
+			throw err;
+		}
 	}
 
 	async deleteById(id: number): Promise<boolean> {

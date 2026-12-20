@@ -56,31 +56,38 @@ export async function loadQueue() {
 export async function queueStats(now: Date = new Date()) {
 	const prisma = getPrisma();
 	const counted = { project: { isHidden: false, deletedAt: null } };
-	const [waiting, oldest, decided] = await Promise.all([
+	const since = new Date(now.getTime() - 30 * 86_400_000);
+	const [waiting, oldest, aggRows] = await Promise.all([
 		prisma.ship.count({ where: { status: 'pending', ...counted } }),
 		prisma.ship.findFirst({
 			where: { status: 'pending', ...counted },
 			orderBy: { createdAt: 'asc' },
 			select: { createdAt: true }
 		}),
-		prisma.ship.findMany({
-			where: { reviewedAt: { gte: new Date(now.getTime() - 30 * 86_400_000) }, ...counted },
-			select: { status: true, createdAt: true, reviewedAt: true }
-		})
+		prisma.$queryRaw<
+			Array<{ reviewed: bigint | number; approved: bigint | number; avg_ms: number | null }>
+		>`
+			SELECT
+				COUNT(*)::bigint AS reviewed,
+				COUNT(*) FILTER (WHERE s.status IN ('approved', 'approved_with_hours_cut'))::bigint AS approved,
+				AVG(EXTRACT(EPOCH FROM (s.reviewed_at - s.created_at)) * 1000.0) AS avg_ms
+			FROM ships s
+			INNER JOIN projects p ON p.id = s.project_id
+			WHERE s.reviewed_at >= ${since}
+				AND p.is_hidden = false
+				AND p.deleted_at IS NULL
+		`
 	]);
-	const approved = decided.filter(
-		(ship) => ship.status === 'approved' || ship.status === 'approved_with_hours_cut'
-	).length;
-	const totalMs = decided.reduce(
-		(sum, ship) => sum + ((ship.reviewedAt?.getTime() ?? 0) - ship.createdAt.getTime()),
-		0
-	);
+	const agg = aggRows[0];
+	const reviewed = Number(agg?.reviewed ?? 0);
+	const approved = Number(agg?.approved ?? 0);
+	const avgMs = agg?.avg_ms !== null && agg?.avg_ms !== undefined ? Number(agg.avg_ms) : null;
 	return {
 		waiting,
 		oldest: oldest?.createdAt ?? null,
-		reviewed: decided.length,
-		approvalRate: decided.length > 0 ? approved / decided.length : null,
-		averageHours: decided.length > 0 ? totalMs / decided.length / 3_600_000 : null
+		reviewed,
+		approvalRate: reviewed > 0 ? approved / reviewed : null,
+		averageHours: reviewed > 0 && avgMs !== null ? avgMs / 3_600_000 : null
 	};
 }
 
@@ -525,26 +532,30 @@ export async function hackatimeHoursForShip(
 	// with nothing to count from (before the season start is set), the year before the ship. both
 	// lookups below get the same window, so the ai part is out of the same hours
 	const from = since ?? yearBefore(ship.createdAt);
-	const result = await fetchHackatimeProjects(makerId, {
-		since: from,
-		until: ship.createdAt,
-		projects: ship.hackatimeProjects,
-		baseUrl: tracker.baseUrl,
-		apiKey: tracker.apiKey
-	});
+	const [result, ai] = await Promise.all([
+		fetchHackatimeProjects(makerId, {
+			since: from,
+			until: ship.createdAt,
+			projects: ship.hackatimeProjects,
+			baseUrl: tracker.baseUrl,
+			apiKey: tracker.apiKey
+		}),
+		// kairos already leaves out time an ai agent runs on its own, so only hackatime gets this
+		source === 'hackatime'
+			? fetchAiSeconds(makerId, {
+					projects: ship.hackatimeProjects,
+					since: from,
+					until: ship.createdAt,
+					baseUrl: tracker.baseUrl
+				})
+			: Promise.resolve(null)
+	]);
 	if (!result.ok) return { state: result.reason, source };
 	const projects = result.projects.map((p) => ({ name: p.name, hours: secondsToHours(p.seconds) }));
 	const tracked = result.projects.reduce((sum, p) => sum + p.seconds, 0);
 
-	// kairos already leaves out time an ai agent runs on its own, so only hackatime gets this
 	let aiSeconds = 0;
-	if (source === 'hackatime') {
-		const ai = await fetchAiSeconds(makerId, {
-			projects: ship.hackatimeProjects,
-			since: from,
-			until: ship.createdAt,
-			baseUrl: tracker.baseUrl
-		});
+	if (ai) {
 		if (!ai.ok) return { state: ai.reason, source };
 		// the two apis count a little differently, so ai coding never goes above the tracked time
 		aiSeconds = Math.min(ai.aiSeconds, tracked);

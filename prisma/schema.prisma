@@ -39,6 +39,7 @@ model Rsvp {
   updatedAt     DateTime   @updatedAt @map("updated_at")
 
   @@index([status, lastCheckedAt])
+  @@index([createdAt])
   @@map("rsvps")
 }
 
@@ -61,6 +62,8 @@ model Ticket {
   updatedAt         DateTime     @updatedAt @map("updated_at")
 
   @@index([status])
+  @@index([status, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([status, resolvedBySlackId])
   @@index([createdAt(sort: Desc)])
   @@index([ticketsMessageTs])
   @@index([publicResponseTs])
@@ -211,6 +214,7 @@ model AuditEvent {
 
   @@index([createdAt(sort: Desc), id(sort: Desc)])
   @@index([domain, createdAt(sort: Desc)])
+  @@index([domain, action, createdAt(sort: Desc), id(sort: Desc)])
   @@index([action, createdAt(sort: Desc)])
   @@index([actorType, actorId, createdAt(sort: Desc)])
   @@index([targetType, targetId, createdAt(sort: Desc)])
@@ -255,7 +259,9 @@ model Project {
   grantRequests  GrantRequest[]
 
   @@index([userId])
+  @@index([userId, deletedAt, createdAt(sort: Desc)])
   @@index([kind, isHidden])
+  @@index([isHidden, deletedAt])
   @@index([tier])
   @@map("projects")
 }
@@ -310,6 +316,7 @@ model Ship {
   @@index([projectId, createdAt(sort: Desc)])
   @@index([status, createdAt])
   @@index([shipType, status])
+  @@index([reviewedAt])
   @@map("ships")
 }
 
@@ -441,9 +448,10 @@ model ShopOrder {
 
   @@index([userId, requestedAt(sort: Desc)])
   @@index([status, requestedAt])
+  @@index([status, updatedAt(sort: Desc)])
   @@index([shopItemId])
   @@index([shopSnapshotId])
-  @@index([projectId])
+  @@index([projectId, status])
   @@map("shop_orders")
 }
 

@@ -164,19 +164,21 @@ export async function getRsvpStats(now = new Date()): Promise<RsvpStats> {
 		Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 6)
 	);
 
-	const [total, todayCount, recentRows] = await Promise.all([
+	const [total, todayCount, dayRows] = await Promise.all([
 		prisma.rsvp.count(),
 		prisma.rsvp.count({ where: { createdAt: { gte: last24h } } }),
-		prisma.rsvp.findMany({
-			where: { createdAt: { gte: startOfWindow } },
-			select: { createdAt: true }
-		})
+		prisma.$queryRaw<Array<{ day: Date | string; cnt: bigint | number }>>`
+			SELECT date_trunc('day', created_at AT TIME ZONE 'UTC') AS day, COUNT(*)::bigint AS cnt
+			FROM rsvps
+			WHERE created_at >= ${startOfWindow}
+			GROUP BY 1
+		`
 	]);
 
 	const countsByDay = new Map<string, number>();
-	for (const row of recentRows) {
-		const key = row.createdAt.toISOString().slice(0, 10);
-		countsByDay.set(key, (countsByDay.get(key) ?? 0) + 1);
+	for (const row of dayRows) {
+		const iso = row.day instanceof Date ? row.day.toISOString() : String(row.day);
+		countsByDay.set(iso.slice(0, 10), Number(row.cnt));
 	}
 
 	return {
