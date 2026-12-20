@@ -173,6 +173,7 @@
 				src="/mascot.svg"
 				width="300"
 				height="300"
+				fetchpriority="high"
 				alt="a toilet paper roll with a cute face"
 			/>
 		</div>

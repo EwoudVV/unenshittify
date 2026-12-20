@@ -283,6 +283,7 @@
 							midColor={palette?.mid ?? 'var(--ui-accent, #ffbfea)'}
 							cellSize={5}
 							rows={seamRows}
+							cols={64}
 							layers={5}
 							seed={77 + index * 13}
 						/>

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { renderInlineEmojis } from '#lib/markdown.ts';
+	import { renderInlineEmojis } from '#lib/emojiRender.ts';
 	import {
 		extractEmojiNames,
 		getCachedEmojiUrl,

@@ -1,3 +1,7 @@
+<script module lang="ts">
+	const shadesCache = new Map<string, Array<{ fill: string; d: string }>>();
+</script>
+
 <script lang="ts">
 	import { paperTexture } from '#lib/paper.ts';
 
@@ -9,6 +13,7 @@
 		bgColor?: string;
 		cellSize?: number;
 		rows?: number;
+		cols?: number;
 		layers?: number;
 		seed?: number;
 		spread?: number;
@@ -24,6 +29,7 @@
 		bgColor = '',
 		cellSize = 5,
 		rows = 22,
+		cols = 160,
 		layers = 3,
 		seed = 77,
 		spread = 0.56,
@@ -32,13 +38,13 @@
 	}: Props = $props();
 
 	const patId = $props.id();
-	const COLS = 160;
 	const PAD = 20;
 
 	const cell = $derived(Math.min(10, Math.max(3, Math.round(cellSize))));
 	const rowCount = $derived(Math.min(36, Math.max(6, Math.round(rows))));
+	const colCount = $derived(Math.min(160, Math.max(16, Math.round(cols))));
 	const layerCount = $derived(Math.min(8, Math.max(3, Math.round(layers))));
-	const W = $derived(COLS * cell);
+	const W = $derived(colCount * cell);
 	const H = $derived(rowCount * cell);
 	const isVertical = $derived(side === 'left' || side === 'right');
 
@@ -53,16 +59,21 @@
 	}
 
 	const shades = $derived.by(() => {
-		const rng = mulberry32(Math.round(seed) || 1);
+		const normalizedSeed = Math.round(seed) || 1;
+		const cacheKey = `${colCount}|${cell}|${rowCount}|${layerCount}|${normalizedSeed}|${spread}`;
+		const hit = shadesCache.get(cacheKey);
+		if (hit) return hit;
+
+		const rng = mulberry32(normalizedSeed);
 		const p1 = rng() * Math.PI * 2;
 		const p2 = rng() * Math.PI * 2;
 		const p3 = rng() * Math.PI * 2;
-		const grid: number[][] = Array.from({ length: rowCount }, () => new Array(COLS).fill(0));
+		const grid: number[][] = Array.from({ length: rowCount }, () => new Array(colCount).fill(0));
 
 		for (let r = 0; r < rowCount; r++) {
 			const base = r / (rowCount - 1);
-			for (let c = 0; c < COLS; c++) {
-				const a = (2 * Math.PI * c) / COLS;
+			for (let c = 0; c < colCount; c++) {
+				const a = (2 * Math.PI * c) / colCount;
 				const rawWave =
 					0.45 * Math.sin(a + p1) +
 					0.3 * Math.sin(2 * a + p2) +
@@ -119,7 +130,7 @@
 		};
 
 		for (let r = 0; r < rowCount; r++) {
-			for (let c = 0; c < COLS; c++) {
+			for (let c = 0; c < colCount; c++) {
 				const old = Math.max(0, Math.min(1, grid[r][c]));
 				let lvl = 0;
 				if (r === rowCount - 1) {
@@ -144,16 +155,19 @@
 					}
 				}
 				const err = old - levels[lvl];
-				grid[r][(c + 1) % COLS] += (err * 7) / 16;
+				grid[r][(c + 1) % colCount] += (err * 7) / 16;
 				if (r + 1 < rowCount) {
-					grid[r + 1][(c - 1 + COLS) % COLS] += (err * 3) / 16;
+					grid[r + 1][(c - 1 + colCount) % colCount] += (err * 3) / 16;
 					grid[r + 1][c] += (err * 5) / 16;
-					grid[r + 1][(c + 1) % COLS] += (err * 1) / 16;
+					grid[r + 1][(c + 1) % colCount] += (err * 1) / 16;
 				}
 			}
-			flush(COLS);
+			flush(colCount);
 		}
-		return [...runs].map(([fill, parts]) => ({ fill, d: parts.join('') }));
+		const result = [...runs].map(([fill, parts]) => ({ fill, d: parts.join('') }));
+		if (shadesCache.size > 400) shadesCache.clear();
+		shadesCache.set(cacheKey, result);
+		return result;
 	});
 
 	const patTransform = $derived(

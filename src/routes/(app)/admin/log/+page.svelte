@@ -154,7 +154,14 @@
 			return;
 		}
 		syncFilterRect();
-		const onMove = () => syncFilterRect();
+		let raf = 0;
+		const onMove = () => {
+			if (raf) return;
+			raf = requestAnimationFrame(() => {
+				raf = 0;
+				syncFilterRect();
+			});
+		};
 		const onDown = (e: PointerEvent) => {
 			const target = e.target as HTMLElement | null;
 			if (
@@ -168,11 +175,12 @@
 		const onKey = (e: KeyboardEvent) => {
 			if (e.key === 'Escape') filtersOpen = false;
 		};
-		window.addEventListener('scroll', onMove, true);
-		window.addEventListener('resize', onMove);
+		window.addEventListener('scroll', onMove, { capture: true, passive: true });
+		window.addEventListener('resize', onMove, { passive: true });
 		window.addEventListener('pointerdown', onDown);
 		window.addEventListener('keydown', onKey);
 		return () => {
+			if (raf) cancelAnimationFrame(raf);
 			window.removeEventListener('scroll', onMove, true);
 			window.removeEventListener('resize', onMove);
 			window.removeEventListener('pointerdown', onDown);

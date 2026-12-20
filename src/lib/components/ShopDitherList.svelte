@@ -25,6 +25,45 @@
 	let clientPalettes = $state<Record<number, ExtractedPalette>>({});
 	let cardSizes = $state<Record<number, { w: number; h: number }>>({});
 	let hoveredId = $state<number | null>(null);
+	const tearPathCache = new Map<string, string>();
+	const hoverTearCache = new Map<string, [string, string, string]>();
+
+	function restingTearPath(itemId: number, dims: { w: number; h: number } | undefined): string {
+		if (!dims || dims.w <= 0 || dims.h <= 0) return '';
+		const key = `${itemId}:${dims.w}x${dims.h}`;
+		const cached = tearPathCache.get(key);
+		if (cached !== undefined) return cached;
+		const path = outline(dims.w, dims.h, 77 + itemId, 0, {
+			jitter: 0,
+			radius: 10,
+			tear: 9,
+			tearEdges: ['top', 'right', 'bottom', 'left']
+		});
+		if (tearPathCache.size > 500) tearPathCache.clear();
+		tearPathCache.set(key, path);
+		return path;
+	}
+
+	function hoverTearFrames(
+		itemId: number,
+		dims: { w: number; h: number } | undefined
+	): [string, string, string] | null {
+		if (!dims || dims.w <= 0 || dims.h <= 0) return null;
+		const key = `${itemId}:${dims.w}x${dims.h}`;
+		const cached = hoverTearCache.get(key);
+		if (cached) return cached;
+		const frames: [string, string, string] = [0, 1, 2].map((frame) =>
+			outline(dims.w, dims.h, 77 + itemId, frame, {
+				jitter: 1.65,
+				radius: 10,
+				tear: 9,
+				tearEdges: ['top', 'right', 'bottom', 'left']
+			})
+		) as [string, string, string];
+		if (hoverTearCache.size > 500) hoverTearCache.clear();
+		hoverTearCache.set(key, frames);
+		return frames;
+	}
 
 	function registerImage(node: HTMLImageElement, item: ShopListItem) {
 		let current = item;
@@ -108,18 +147,8 @@
 		{@const addonCount = item.options.filter((o) => o.kind === 'addon').length}
 		{@const palette = item.paletteBottom ?? clientPalettes[item.id]}
 		{@const dims = cardSizes[item.id]}
-		{@const tearFrames =
-			dims && dims.w > 0 && dims.h > 0
-				? [0, 1, 2].map((frame) =>
-						outline(dims.w, dims.h, 77 + item.id, frame, {
-							jitter: hoveredId === item.id ? 1.65 : 0,
-							radius: 10,
-							tear: 9,
-							tearEdges: ['top', 'right', 'bottom', 'left']
-						})
-					)
-				: null}
-		{@const tearPath = tearFrames?.[0] ?? ''}
+		{@const tearPath = restingTearPath(item.id, dims)}
+		{@const tearFrames = hoveredId === item.id ? hoverTearFrames(item.id, dims) : null}
 		<div
 			class="split-card-shell"
 			role="presentation"
@@ -188,6 +217,7 @@
 							midColor={palette?.mid}
 							cellSize={6}
 							rows={16}
+							cols={56}
 							layers={5}
 							seed={17 + item.id}
 						/>

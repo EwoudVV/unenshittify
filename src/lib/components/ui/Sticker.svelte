@@ -69,7 +69,14 @@
 			<span class="ui-tape is-top is-diecut-tape" aria-hidden="true"></span>
 		{/if}
 		<div class="ui-diecut-frame">
-			<img src={resolvedSrc} alt={decorative ? '' : resolvedAlt} loading="lazy" />
+			<img
+				src={resolvedSrc}
+				alt={decorative ? '' : resolvedAlt}
+				width={size}
+				height={size}
+				loading="lazy"
+				decoding="async"
+			/>
 			{#if resolvedShiny}
 				<span class="ui-foil-gleam" style:--mask-url={`url("${resolvedSrc}")`} aria-hidden="true"
 				></span>

@@ -226,6 +226,7 @@
 													midColor={clientPalettes[order.id]?.mid ?? ''}
 													cellSize={4}
 													rows={16}
+													cols={40}
 													layers={5}
 													seed={17 + order.id}
 												/>

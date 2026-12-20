@@ -196,17 +196,25 @@
 			return;
 		}
 		syncMenuRect();
-		const onMove = () => syncMenuRect();
+		let raf = 0;
+		const onMove = () => {
+			if (raf) return;
+			raf = requestAnimationFrame(() => {
+				raf = 0;
+				syncMenuRect();
+			});
+		};
 		const onPointerDown = (e: PointerEvent) => {
 			if (chipBoxEl && !chipBoxEl.contains(e.target as Node)) {
 				const target = e.target as HTMLElement | null;
 				if (!target?.closest('.suggestions')) dropdownOpen = false;
 			}
 		};
-		window.addEventListener('scroll', onMove, true);
-		window.addEventListener('resize', onMove);
+		window.addEventListener('scroll', onMove, { capture: true, passive: true });
+		window.addEventListener('resize', onMove, { passive: true });
 		window.addEventListener('pointerdown', onPointerDown);
 		return () => {
+			if (raf) cancelAnimationFrame(raf);
 			window.removeEventListener('scroll', onMove, true);
 			window.removeEventListener('resize', onMove);
 			window.removeEventListener('pointerdown', onPointerDown);
