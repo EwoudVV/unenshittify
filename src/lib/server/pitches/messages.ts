@@ -8,6 +8,9 @@ export const PITCH_MESSAGES = {
 		'Pitch it here *before* you start working! Submit right inside Slack or use the website form (easier for hardware BOM tables). Wipey will post your pitch card here so the team can review it and chat with you in the thread :yay:'
 	].join('\n'),
 
+	launcherThreadNote:
+		'_Please keep all follow-ups and replies in threads so the channel stays clean!_ :3',
+
 	launcherFallbackText:
 		'Submit a Tier 4 project pitch using the button on this message before starting work.',
 

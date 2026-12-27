@@ -431,6 +431,13 @@ export function buildPitchLauncherBlocks(pitchPageUrl?: string | null): KnownBlo
 			}
 		},
 		{
+			type: 'section',
+			text: {
+				type: 'mrkdwn',
+				text: PITCH_MESSAGES.launcherThreadNote
+			}
+		},
+		{
 			type: 'actions',
 			elements
 		}
