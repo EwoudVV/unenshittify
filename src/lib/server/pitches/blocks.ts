@@ -327,7 +327,7 @@ export function derivePitchPageUrl(docsUrl?: string | null): string | null {
 	}
 }
 
-/** Pinned launcher message posted at the top of `#unenshittify-pitches`. */
+/** the message with the submit buttons that stays at the bottom of `#unenshittify-pitches` */
 export function buildPitchLauncherBlocks(pitchPageUrl?: string | null): KnownBlock[] {
 	const elements: Array<{
 		type: 'button';

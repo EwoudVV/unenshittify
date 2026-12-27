@@ -213,7 +213,7 @@ export async function handleSlackMessageEvent(
 }
 
 /**
- * In `#unenshittify-pitches`, pitches come from the pinned modal button. If posting isn't locked
+ * In `#unenshittify-pitches`, pitches come from the modal button. If posting isn't locked
  * in Slack yet, stray top-level messages from non-staff get a gentle ephemeral nudge.
  */
 async function handlePitchChannelMessage(

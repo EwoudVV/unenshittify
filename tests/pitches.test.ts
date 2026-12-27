@@ -1,6 +1,7 @@
 import type { Pitch, PitchStatus, Role, TeamMember } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import {
+	blocksContainPitchLauncher,
 	PITCH_ACTION_IDS,
 	PITCH_REJECT_REASON_ACTION_ID,
 	PITCH_REJECT_REASON_BLOCK_ID,
@@ -249,8 +250,8 @@ function createMockSlack() {
 	const reactionsRemoved: Array<Record<string, unknown>> = [];
 	const deleteCalls: Array<Record<string, unknown>> = [];
 	const modalCalls: Array<Record<string, unknown>> = [];
-	const pinAddCalls: Array<Record<string, unknown>> = [];
-	let pinnedItems: Array<{ message?: { ts?: string; text?: string; blocks?: unknown } }> = [];
+	/** top level messages, newest first like slack gives them */
+	const channel: Array<{ ts: string; bot_id?: string; blocks?: unknown }> = [];
 
 	const client: PitchSlackClient = {
 		users: {
@@ -268,7 +269,11 @@ function createMockSlack() {
 			postMessage: vi.fn(async (args) => {
 				postMessageCalls.push(args);
 				seq += 1;
-				return { ok: true, ts: `1700000000.000${seq}` };
+				const ts = `1700000000.000${seq}`;
+				if (args.channel === 'C_PITCHES' && !args.thread_ts) {
+					channel.unshift({ ts, bot_id: 'B_WIPEY', blocks: args.blocks });
+				}
+				return { ok: true, ts };
 			}),
 			update: vi.fn(async (args) => {
 				updateCalls.push(args);
@@ -276,6 +281,8 @@ function createMockSlack() {
 			}),
 			delete: vi.fn(async (args) => {
 				deleteCalls.push(args);
+				const at = channel.findIndex((m) => args.channel === 'C_PITCHES' && m.ts === args.ts);
+				if (at >= 0) channel.splice(at, 1);
 				return { ok: true };
 			}),
 			postEphemeral: vi.fn(async (args) => {
@@ -294,18 +301,12 @@ function createMockSlack() {
 			})
 		},
 		conversations: {
-			replies: vi.fn(async () => ({ ok: true, messages: [] }))
+			replies: vi.fn(async () => ({ ok: true, messages: [] })),
+			history: vi.fn(async () => ({ ok: true, messages: [...channel] }))
 		},
 		views: {
 			open: vi.fn(async (args) => {
 				modalCalls.push(args);
-				return { ok: true };
-			})
-		},
-		pins: {
-			list: vi.fn(async () => ({ ok: true, items: pinnedItems })),
-			add: vi.fn(async (args) => {
-				pinAddCalls.push(args);
 				return { ok: true };
 			})
 		}
@@ -320,10 +321,7 @@ function createMockSlack() {
 		reactionsAdded,
 		reactionsRemoved,
 		modalCalls,
-		pinAddCalls,
-		setPinnedItems(items: Array<{ message?: { ts?: string; text?: string; blocks?: unknown } }>) {
-			pinnedItems = items;
-		}
+		channel
 	};
 }
 
@@ -580,7 +578,7 @@ describe('Tier 4 pitches in #unenshittify-pitches', () => {
 		expect(slack.reactionsAdded.at(-1)).toMatchObject({ name: 'thinking_face' });
 	});
 
-	it('nudges non-staff top-level messages to use the pinned submit button and skips bots/replies/staff', async () => {
+	it('nudges non-staff top-level messages to use the submit button and skips bots/replies/staff', async () => {
 		const store = new InMemoryPitchStore();
 		const roles = new InMemoryRoleStore();
 		await roles.upsertMember({ slackUserId: 'U_PITCH_REV', roles: ['pitch_reviewer'] });
@@ -663,7 +661,7 @@ describe('Tier 4 pitches in #unenshittify-pitches', () => {
 		expect(slack.ephemeralCalls[0].text).toBe(PITCH_MESSAGES.useSubmitButton);
 	});
 
-	it('pins the submit launcher once, validates the submit modal, and posts structured pitch cards', async () => {
+	it('posts the submit launcher once, validates the submit modal, and posts structured pitch cards', async () => {
 		const store = new InMemoryPitchStore();
 		const roles = new InMemoryRoleStore();
 		const slack = createMockSlack();
@@ -671,7 +669,7 @@ describe('Tier 4 pitches in #unenshittify-pitches', () => {
 			workspaceUrl: 'https://hackclub.slack.com'
 		});
 
-		// First boot posts and pins the launcher with both Slack and website options
+		// First boot posts the launcher with both Slack and website options
 		expect(derivePitchPageUrl('https://unenshittify.duck.hackclub.app/docs')).toBe(
 			'https://unenshittify.duck.hackclub.app/projects/pitch/new'
 		);
@@ -690,15 +688,12 @@ describe('Tier 4 pitches in #unenshittify-pitches', () => {
 		expect(launcherActions[1].url).toBe('https://unenshittify.duck.hackclub.app/projects/pitch/new');
 
 		expect(await service.ensureLauncherMessage('C_PITCHES')).toBe('posted');
-		expect(slack.pinAddCalls).toHaveLength(1);
-		const launcherBlocks = slack.postMessageCalls[0].blocks;
 
-		// Second boot sees it already pinned and does not repost
-		slack.setPinnedItems([{ message: { ts: '1700000000.000101', blocks: launcherBlocks } }]);
+		// Second boot sees its already there and does not repost
 		expect(await service.ensureLauncherMessage('C_PITCHES')).toBe('exists');
 		expect(slack.postMessageCalls).toHaveLength(1);
 
-		// Clicking the pinned button opens the submit modal
+		// Clicking the button opens the submit modal
 		await handlePitchButtonAction(
 			{
 				actionId: PITCH_ACTION_IDS.OPEN_SUBMIT_MODAL,
@@ -1098,6 +1093,8 @@ describe('Tier 4 pitches in #unenshittify-pitches', () => {
 			ok: true,
 			messages: [{ ts: p2.threadTs }, { ts: p2.publicResponseTs }, { ts: '1700000099.000100' }]
 		});
+		// the submit buttons moving below the new card also deletes a message, so let that finish
+		await service.ensureLauncherMessage('C_PITCHES', { move: true });
 		const delBefore = slack.deleteCalls.length;
 		const delTalked = await service.deletePitch({ pitchId: p2.id, actorSlackId: 'U_MAKER' });
 		expect(delTalked).toEqual({ ok: true, deletedMessages: false });
@@ -1626,17 +1623,49 @@ describe('Tier 4 pitches in #unenshittify-pitches', () => {
 		expect(slack.ephemeralCalls[0].text).toContain(`/projects/pitch/new?edit=${pitch.id}`);
 	});
 
-	it('never leaves an unpinned launcher behind, and knows a pinned one by its text', async () => {
-		vi.spyOn(console, 'warn').mockImplementation(() => {});
-		const { slack, service } = await setup();
-		(slack.client.pins!.add as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
-			new Error('missing_scope')
-		);
-		expect(await service.ensureLauncherMessage('C_PITCHES')).toBe('skipped');
-		expect(slack.deleteCalls).toHaveLength(1);
+	it('keeps one launcher at the bottom of the channel after every pitch', async () => {
+		const { slack, service, submit } = await setup();
+		const { channel } = slack;
+		const launchers = () => channel.filter((m) => blocksContainPitchLauncher(m.blocks));
 
-		slack.setPinnedItems([{ message: { ts: '1.1', text: PITCH_MESSAGES.launcherFallbackText } }]);
+		// someone quoting it isnt wipeys own message, and a restart doesnt move or repeat it
+		channel.unshift({ ts: '1.1', blocks: buildPitchLauncherBlocks() });
+		expect(await service.ensureLauncherMessage('C_PITCHES')).toBe('posted');
+		channel.unshift({ ts: '1.2' });
 		expect(await service.ensureLauncherMessage('C_PITCHES')).toBe('exists');
+		expect(launchers()).toHaveLength(2);
+		expect(channel[0].ts).toBe('1.2');
+
+		// two pitches at the same moment still leave one, below both cards
+		await Promise.all([submit(), submit({ projectName: 'Another' })]);
+		await service.ensureLauncherMessage('C_PITCHES', { move: true });
+		expect(launchers()).toHaveLength(2);
+		expect(blocksContainPitchLauncher(channel[0].blocks)).toBe(true);
+		expect(launchers().at(-1)?.ts).toBe('1.1');
+
+		// two moves at the same moment dont both post one
+		channel.unshift({ ts: '1.3' });
+		await Promise.all([
+			service.ensureLauncherMessage('C_PITCHES', { move: true }),
+			service.ensureLauncherMessage('C_PITCHES', { move: true })
+		]);
+		expect(launchers()).toHaveLength(2);
+
+		// already last: nothing happens
+		const before = slack.postMessageCalls.length;
+		expect(await service.ensureLauncherMessage('C_PITCHES', { move: true })).toBe('exists');
+		expect(slack.postMessageCalls).toHaveLength(before);
+	});
+
+	it('posts no launcher when it cant see whats in the channel, and the pitch still goes through', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { slack, service, submit } = await setup();
+		slack.client.conversations.history = async () => {
+			throw new Error('missing_scope');
+		};
+		expect(await submit()).not.toBeNull();
+		expect(await service.ensureLauncherMessage('C_PITCHES')).toBe('skipped');
+		expect(slack.channel.some((m) => blocksContainPitchLauncher(m.blocks))).toBe(false);
 		vi.restoreAllMocks();
 	});
 });

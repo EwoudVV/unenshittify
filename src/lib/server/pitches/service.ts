@@ -35,12 +35,12 @@ export interface PitchSlackClient extends SlackApiClient {
 		open(args: { trigger_id: string; view: ModalView }): Promise<{ ok?: boolean }>;
 		update?(args: { view_id: string; view: ModalView }): Promise<{ ok?: boolean }>;
 	};
-	pins?: {
-		list(args: { channel: string }): Promise<{
+	conversations: SlackApiClient['conversations'] & {
+		/** newest first */
+		history?(args: { channel: string; limit?: number }): Promise<{
 			ok?: boolean;
-			items?: Array<{ message?: { ts?: string; text?: string; blocks?: unknown } }>;
+			messages?: Array<{ ts?: string; bot_id?: string; blocks?: unknown }>;
 		}>;
-		add(args: { channel: string; timestamp: string }): Promise<{ ok?: boolean }>;
 	};
 }
 
@@ -48,7 +48,7 @@ export interface PitchServiceConfig {
 	/** Optional private channel where review buttons live instead of in #unenshittify-pitches. */
 	reviewChannelId?: string;
 	workspaceUrl: string;
-	/** Public URL of the /pitch web submission form, linked from the pinned Slack launcher. */
+	/** Public URL of the /pitch web submission form, linked from the Slack launcher. */
 	pitchPageUrl?: string | null;
 	/** Optional hook to auto-create a Tier 4 Project row when a pitch is approved. */
 	onApproved?: (pitch: Pitch) => Promise<PitchProjectCreationResult>;
@@ -102,58 +102,54 @@ export class PitchService {
 		}
 	}
 
+	/** one move at a time, so two pitches at once dont leave two launchers */
+	private launcherQueue: Promise<unknown> = Promise.resolve();
+
 	/**
-	 * Ensures the pinned "Submit a Tier 4 Pitch" launcher button exists in `#unenshittify-pitches`.
-	 * Safe on restart: checks existing pins before posting a new message.
+	 * keeps wipeys own message with the submit buttons in #unenshittify-pitches. at startup it only
+	 * gets posted when its missing. with move it goes to the bottom, which happens after every new
+	 * pitch and never after other messages: /se anchor also reposts itself at the bottom, and the two
+	 * would keep chasing each other. never throws
 	 */
-	async ensureLauncherMessage(channelId: string): Promise<'exists' | 'posted' | 'skipped'> {
-		if (!channelId) return 'skipped';
-		try {
-			if (this.slack.pins?.list) {
-				const pinned = await this.slack.pins.list({ channel: channelId });
-				// slack doesnt promise the blocks of a pinned message, so its text counts too
-				if (
-					pinned.items?.some(
-						(i) =>
-							i.message?.text === PITCH_MESSAGES.launcherFallbackText ||
-							blocksContainPitchLauncher(i.message?.blocks)
-					)
-				) {
-					return 'exists';
-				}
-			}
-		} catch (error) {
-			console.warn(
-				'Could not read pins in #unenshittify-pitches (needs pins:read scope):',
-				error instanceof Error ? error.message : error
-			);
-			return 'skipped';
-		}
+	ensureLauncherMessage(
+		channelId: string,
+		options: { move?: boolean } = {}
+	): Promise<'exists' | 'posted' | 'skipped'> {
+		const run = this.launcherQueue.then(() => this.placeLauncher(channelId, options.move ?? false));
+		this.launcherQueue = run;
+		return run;
+	}
 
+	private async placeLauncher(
+		channelId: string,
+		move: boolean
+	): Promise<'exists' | 'posted' | 'skipped'> {
+		if (!channelId || !this.slack.conversations.history) return 'skipped';
 		try {
-			const posted = await this.slack.chat.postMessage({
-				channel: channelId,
-				blocks: buildPitchLauncherBlocks(this.config.pitchPageUrl),
-				text: PITCH_MESSAGES.launcherFallbackText
-			});
-			if (!posted.ok || !posted.ts) return 'skipped';
-
-			if (this.slack.pins?.add) {
-				try {
-					await this.slack.pins.add({ channel: channelId, timestamp: posted.ts });
-				} catch (error) {
-					console.warn(
-						'Could not pin the pitch launcher, so it was taken down again (needs pins:write scope):',
-						error instanceof Error ? error.message : error
-					);
-					// without the pin the next start wouldnt find it and would post another one
-					await this.slack.chat.delete({ channel: channelId, ts: posted.ts }).catch(() => {});
-					return 'skipped';
-				}
+			const history = await this.slack.conversations.history({ channel: channelId, limit: 200 });
+			// without knowing whats there, posting could leave a second one
+			if (!history.ok || !history.messages) return 'skipped';
+			const old = history.messages.filter((m) => m.bot_id && blocksContainPitchLauncher(m.blocks));
+			const [newest, ...extra] = old;
+			const stays = Boolean(newest) && (!move || newest === history.messages[0]);
+			if (!stays) {
+				const posted = await this.slack.chat.postMessage({
+					channel: channelId,
+					blocks: buildPitchLauncherBlocks(this.config.pitchPageUrl),
+					text: PITCH_MESSAGES.launcherFallbackText
+				});
+				if (!posted.ok || !posted.ts) return 'skipped';
 			}
-			return 'posted';
+			// the old ones go after the new one is up, so there is always one to press
+			for (const message of stays ? extra : old) {
+				if (!message.ts) continue;
+				await this.slack.chat
+					.delete({ channel: channelId, ts: message.ts })
+					.catch((error) => console.warn('Could not remove an old pitch launcher:', error));
+			}
+			return stays ? 'exists' : 'posted';
 		} catch (error) {
-			console.error('Failed to post pitch launcher message:', error);
+			console.error('Failed to place the pitch launcher:', error);
 			return 'skipped';
 		}
 	}
@@ -516,6 +512,8 @@ export class PitchService {
 		}
 
 		await this.safeAddReaction(pitch.channelId, pitch.threadTs, 'thinking_face');
+		// not awaited: the maker doesnt have to wait for it
+		void this.ensureLauncherMessage(pitch.channelId, { move: true });
 
 		return pitch;
 	}

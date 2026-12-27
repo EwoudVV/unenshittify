@@ -23,7 +23,7 @@ export const PITCH_MESSAGES = {
 		'Submit a Tier 4 project pitch using the button on this message before starting work.',
 
 	useSubmitButton:
-		'Hey! Please use the pinned *Submit in Slack* or *Submit on Website* button at the top of this channel to submit your pitch so everything stays in the right format.',
+		'Hey! Please use the *Submit in Slack* or *Submit on Website* button at the bottom of this channel to submit your pitch so everything stays in the right format.',
 
 	pitchReceived: (slackUserId?: string | null) =>
 		[
