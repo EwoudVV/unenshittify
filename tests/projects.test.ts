@@ -51,8 +51,14 @@ describe('starting a project', () => {
 	it('accepts an optional valid target tier and rejects invalid values', () => {
 		const empty = parseForm(projectSchema, formOf({ name: 'x', kind: 'software', tier: '' }));
 		expect(empty.ok && empty.data.tier).toBeNull();
-		const valid = parseForm(projectSchema, formOf({ name: 'x', kind: 'hardware', tier: 'tier4' }));
-		expect(valid.ok && valid.data.tier).toBe('tier4');
+		const valid = parseForm(projectSchema, formOf({ name: 'x', kind: 'hardware', tier: 'tier3' }));
+		expect(valid.ok && valid.data.tier).toBe('tier3');
+		// tier 4 only comes from an approved pitch
+		const skipped = parseForm(
+			projectSchema,
+			formOf({ name: 'x', kind: 'software', tier: 'tier4' })
+		);
+		expect(!skipped.ok && skipped.errors.tier).toContain('pitch');
 		const bad = parseForm(projectSchema, formOf({ name: 'x', kind: 'software', tier: 'tier9' }));
 		expect(!bad.ok && bad.errors.tier).toBeTruthy();
 	});

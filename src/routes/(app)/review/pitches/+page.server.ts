@@ -1,7 +1,9 @@
 import { SLACK_WORKSPACE_URL } from '$app/env/private';
 import { fail } from '@sveltejs/kit';
 import { requireStaff } from '#lib/server/access.ts';
+import { PITCH_MESSAGES, type PitchReviewProblem } from '#lib/server/pitches/messages.ts';
 import { PrismaPitchStore } from '#lib/server/pitches/store.ts';
+import { pitchVersion } from '#lib/server/pitches/version.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
 import { fetchPublicSlackProfile } from '#lib/server/slackProfiles.ts';
 import { getPitchService } from '#lib/server/tickets/runtime.ts';
@@ -10,10 +12,35 @@ import type { Actions, PageServerLoad } from './$types';
 
 const store = new PrismaPitchStore();
 
+const PROBLEM_STATUS: Record<PitchReviewProblem, number> = {
+	not_found: 404,
+	reason_required: 400,
+	self_review: 403,
+	changed: 409,
+	project_deleted: 409,
+	project_failed: 500
+};
+
+function refused(form: 'status' | 'reject', reason: PitchReviewProblem) {
+	return fail(PROBLEM_STATUS[reason], { form, problem: PITCH_MESSAGES.reviewProblem(reason) });
+}
+
+/** what the reviewer had on screen, see pitchVersion */
+function seenVersion(form: FormData): string | undefined {
+	return String(form.get('version') ?? '') || undefined;
+}
+
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const { user } = await requireStaff(locals, 'pitchReview');
 
-	const [allPitches, counts] = await Promise.all([store.list({ limit: 100 }), store.counts()]);
+	const rawSelected = Number.parseInt(url.searchParams.get('pitch') ?? '', 10);
+	const [listed, counts] = await Promise.all([store.listForReview(), store.counts()]);
+	// a link to an older decided pitch still opens it
+	const linked =
+		rawSelected > 0 && !listed.some((p) => p.id === rawSelected)
+			? await store.findById(rawSelected)
+			: null;
+	const allPitches = linked ? [...listed, linked] : listed;
 
 	const prisma = getPrisma();
 	const allSlackIds = new Set<string>();
@@ -85,7 +112,6 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		return dbUserBySlack.get(slackId)?.slackAvatarUrl ?? null;
 	};
 
-	const rawSelected = Number.parseInt(url.searchParams.get('pitch') ?? '', 10);
 	const selectedPitch =
 		(Number.isFinite(rawSelected) ? allPitches.find((p) => p.id === rawSelected) : undefined) ??
 		allPitches.find((p) => p.status === 'pending') ??
@@ -249,9 +275,24 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		});
 	}
 
+	const linkedProjects =
+		linkedProjectIds.length > 0
+			? await prisma.project.findMany({
+					where: { id: { in: linkedProjectIds } },
+					select: { id: true, name: true, tier: true, deletedAt: true }
+				})
+			: [];
+
 	return {
+		projects: Object.fromEntries(
+			linkedProjects.map((project) => [
+				project.id,
+				{ name: project.name, tier: project.tier, deleted: project.deletedAt !== null }
+			])
+		),
 		pitches: allPitches.map((p) => ({
 			id: p.id,
+			version: pitchVersion(p),
 			slackUserId: p.slackUserId,
 			slackDisplayName: resolveHandle(p.slackUserId, p.slackDisplayName),
 			slackAvatarUrl: resolveAvatar(p.slackUserId, p.slackAvatarUrl),
@@ -333,14 +374,10 @@ export const actions: Actions = {
 		const res = await getPitchService().approvePitch({
 			pitchId,
 			actorSlackId: user.slackId,
-			actorName
+			actorName,
+			seenVersion: seenVersion(form)
 		});
-		if (!res.ok) {
-			if (res.reason === 'self_review') {
-				return fail(403, { form: 'status', problem: 'you cannot review your own pitch.' });
-			}
-			return fail(404, { form: 'status', problem: 'pitch not found.' });
-		}
+		if (!res.ok) return refused('status', res.reason);
 		return { form: 'status', status: 'approved', projectId: res.pitch.projectId };
 	},
 
@@ -363,19 +400,10 @@ export const actions: Actions = {
 			pitchId,
 			actorSlackId: user.slackId,
 			actorName,
-			reason
+			reason,
+			seenVersion: seenVersion(form)
 		});
-		if (!res.ok) {
-			const status =
-				res.reason === 'reason_required' ? 400 : res.reason === 'self_review' ? 403 : 404;
-			const problem =
-				res.reason === 'reason_required'
-					? 'please enter a reason for rejecting this pitch.'
-					: res.reason === 'self_review'
-						? 'you cannot review your own pitch.'
-						: 'pitch not found.';
-			return fail(status, { form: 'reject', problem });
-		}
+		if (!res.ok) return refused('reject', res.reason);
 		return { form: 'reject', ok: true, status: 'rejected' };
 	},
 
@@ -388,14 +416,10 @@ export const actions: Actions = {
 		}
 		const res = await getPitchService().reopenPitch({
 			pitchId,
-			actorSlackId: user.slackId
+			actorSlackId: user.slackId,
+			seenVersion: seenVersion(form)
 		});
-		if (!res.ok) {
-			if (res.reason === 'self_review') {
-				return fail(403, { form: 'status', problem: 'you cannot review your own pitch.' });
-			}
-			return fail(404, { form: 'status', problem: 'pitch not found.' });
-		}
+		if (!res.ok) return refused('status', res.reason);
 		return { form: 'status', status: 'pending' };
 	}
 };

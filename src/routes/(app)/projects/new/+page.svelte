@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import EmojiInlineInput from '#lib/components/EmojiInlineInput.svelte';
 	import EmojiText from '#lib/components/EmojiText.svelte';
+	import { savePitchDraft } from '#lib/pitchDraft.ts';
 	import { TIERS, type TierNumber } from '#lib/review.ts';
 	import { formatDuration } from '#lib/time.ts';
 	import Alert from '#ui/Alert.svelte';
@@ -22,7 +23,7 @@
 
 	let name = $state('');
 	let kind = $state<'software' | 'hardware'>('software');
-	let tier = $state<'' | 'tier1' | 'tier2' | 'tier3' | 'tier4'>('');
+	let tier = $state<'' | 'tier1' | 'tier2' | 'tier3'>('');
 	let description = $state('');
 	let replacesWhat = $state('');
 	let whatGotWorse = $state('');
@@ -40,10 +41,7 @@
 		if (v) {
 			name = v.name ?? '';
 			kind = v.kind === 'hardware' ? 'hardware' : 'software';
-			tier =
-				v.tier === 'tier1' || v.tier === 'tier2' || v.tier === 'tier3' || v.tier === 'tier4'
-					? v.tier
-					: '';
+			tier = v.tier === 'tier1' || v.tier === 'tier2' || v.tier === 'tier3' ? v.tier : '';
 			description = v.description ?? '';
 			replacesWhat = v.replacesWhat ?? '';
 			whatGotWorse = v.whatGotWorse ?? '';
@@ -618,6 +616,14 @@
 									class="tier-opt"
 									onclick={() => {
 										tierOverlayOpen = false;
+										savePitchDraft({
+											name,
+											kind,
+											description,
+											replacesWhat,
+											whatGotWorse,
+											links: [gotWorseLink, repoUrl, demoUrl]
+										});
 									}}
 								>
 									<span class="tier-opt-top">
@@ -625,7 +631,7 @@
 										<span class="tier-opt-rate">{TIERS[n].rate} rolls/hr →</span>
 									</span>
 									<span class="tier-opt-hint">
-										{TIERS[n].hint} · opens the pitch page
+										{TIERS[n].hint} · opens the pitch page with what you typed
 									</span>
 								</a>
 							{:else}

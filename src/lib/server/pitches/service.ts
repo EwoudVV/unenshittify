@@ -1,5 +1,6 @@
 import type { Pitch } from '@prisma/client';
 import type { ModalView } from '@slack/types';
+import { parsePitchPlan } from '../../pitchPlan.ts';
 import type { RoleStore } from '../roles.ts';
 import { buildSlackThreadUrl, formatTextWithAttachments, isTeamOnlyNote, startsWithStaffSkipPrefix, type SlackFileAttachment } from '../tickets/blocks.ts';
 import {
@@ -19,13 +20,15 @@ import {
 	buildSubmitPitchModal,
 	buildWithdrawnPitchBlocks,
 	formatStructuredPitchText,
+	formText,
 	hasStructuredPitchFields,
-	parseEstimateParts,
+	MAX_MODAL_METADATA,
 	type PitchSubmitModalMetadata,
 	type StructuredPitchFields
 } from './blocks.ts';
-import { escapeMrkdwn, PITCH_MESSAGES } from './messages.ts';
+import { escapeMrkdwn, PITCH_MESSAGES, type PitchReviewProblem } from './messages.ts';
 import type { PitchProjectCreationResult, PitchStore } from './store.ts';
+import { pitchVersion } from './version.ts';
 
 export interface PitchSlackClient extends SlackApiClient {
 	views?: {
@@ -35,7 +38,7 @@ export interface PitchSlackClient extends SlackApiClient {
 	pins?: {
 		list(args: { channel: string }): Promise<{
 			ok?: boolean;
-			items?: Array<{ message?: { ts?: string; blocks?: unknown } }>;
+			items?: Array<{ message?: { ts?: string; text?: string; blocks?: unknown } }>;
 		}>;
 		add(args: { channel: string; timestamp: string }): Promise<{ ok?: boolean }>;
 	};
@@ -53,7 +56,7 @@ export interface PitchServiceConfig {
 
 export type PitchMutationResult =
 	| { ok: true; pitch: Pitch; changed: boolean }
-	| { ok: false; reason: 'not_found' | 'reason_required' | 'self_review' };
+	| { ok: false; reason: PitchReviewProblem };
 
 export class PitchService {
 	private readonly profileCache = new Map<
@@ -108,7 +111,14 @@ export class PitchService {
 		try {
 			if (this.slack.pins?.list) {
 				const pinned = await this.slack.pins.list({ channel: channelId });
-				if (pinned.ok && pinned.items?.some((i) => blocksContainPitchLauncher(i.message?.blocks))) {
+				// slack doesnt promise the blocks of a pinned message, so its text counts too
+				if (
+					pinned.items?.some(
+						(i) =>
+							i.message?.text === PITCH_MESSAGES.launcherFallbackText ||
+							blocksContainPitchLauncher(i.message?.blocks)
+					)
+				) {
 					return 'exists';
 				}
 			}
@@ -133,9 +143,12 @@ export class PitchService {
 					await this.slack.pins.add({ channel: channelId, timestamp: posted.ts });
 				} catch (error) {
 					console.warn(
-						'Posted pitch launcher message, but could not pin it (needs pins:write scope):',
+						'Could not pin the pitch launcher, so it was taken down again (needs pins:write scope):',
 						error instanceof Error ? error.message : error
 					);
+					// without the pin the next start wouldnt find it and would post another one
+					await this.slack.chat.delete({ channel: channelId, ts: posted.ts }).catch(() => {});
+					return 'skipped';
 				}
 			}
 			return 'posted';
@@ -179,29 +192,30 @@ export class PitchService {
 	async openEditModal(input: { pitchId: number; triggerId: string }): Promise<boolean> {
 		const pitch = await this.pitches.findById(input.pitchId);
 		if (!pitch || !this.slack.views?.open) return false;
-		const parts = parseEstimateParts(pitch.estimateAndPlan);
+		const plan = parsePitchPlan(pitch.estimateAndPlan);
 		try {
-			const res = await this.slack.views.open({
-				trigger_id: input.triggerId,
-				view: buildSubmitPitchModal(
-					pitch.channelId,
-					{
-						channelId: pitch.channelId,
-						editPitchId: pitch.id,
-						kind: pitch.kind ?? undefined,
-						bom: parts.bom,
-						bomSeq: 0
-					},
-					{
-						projectName: pitch.projectName ?? '',
-						replacesWhat: pitch.replacesWhat ?? '',
-						scopeSummary: pitch.scopeSummary ?? '',
-						hours: parts.hours,
-						demo: parts.demo,
-						extraLinks: pitch.extraLinks ?? ''
-					}
-				)
-			});
+			const view = buildSubmitPitchModal(
+				pitch.channelId,
+				{
+					channelId: pitch.channelId,
+					editPitchId: pitch.id,
+					kind: pitch.kind ?? undefined,
+					bom: plan.bom,
+					bomSeq: 0,
+					...(pitch.projectId && pitch.projectName ? { lockedName: pitch.projectName } : {})
+				},
+				{
+					projectName: pitch.projectName ?? '',
+					replacesWhat: pitch.replacesWhat ?? '',
+					scopeSummary: pitch.scopeSummary ?? '',
+					hours: plan.hours,
+					demo: plan.demo,
+					extraLinks: pitch.extraLinks ?? ''
+				}
+			);
+			// a long bom from the website doesnt fit in a slack modal
+			if ((view.private_metadata?.length ?? 0) > MAX_MODAL_METADATA) return false;
+			const res = await this.slack.views.open({ trigger_id: input.triggerId, view });
 			return res.ok !== false;
 		} catch (error) {
 			console.error('Failed to open edit pitch modal:', error);
@@ -215,7 +229,7 @@ export class PitchService {
 		fields: StructuredPitchFields;
 	}): Promise<
 		| { ok: true; pitch: Pitch; resubmitted: boolean }
-		| { ok: false; reason: 'not_found' | 'forbidden' | 'approved' }
+		| { ok: false; reason: 'not_found' | 'forbidden' | 'approved' | 'changed' }
 	> {
 		const existing = await this.pitches.findById(input.pitchId);
 		if (!existing) return { ok: false, reason: 'not_found' };
@@ -223,18 +237,27 @@ export class PitchService {
 		if (existing.status === 'approved') return { ok: false, reason: 'approved' };
 
 		const resubmitted = existing.status === 'rejected';
-		const originalText = formatStructuredPitchText(input.fields);
-		const updated = await this.pitches.updateContent(existing.id, {
-			projectName: input.fields.projectName,
-			kind: input.fields.kind,
-			replacesWhat: input.fields.replacesWhat,
-			scopeSummary: input.fields.scopeSummary,
-			estimateAndPlan: input.fields.estimateAndPlan,
-			extraLinks: input.fields.extraLinks,
-			originalText,
-			resubmit: resubmitted
-		});
-		if (!updated) return { ok: false, reason: 'not_found' };
+		// a pitch for a project that already exists cant turn into a pitch for something else
+		const fields: StructuredPitchFields = {
+			...input.fields,
+			...(existing.projectId && existing.projectName ? { projectName: existing.projectName } : {}),
+			...(existing.projectId && existing.kind ? { kind: existing.kind } : {})
+		};
+		const updated = await this.pitches.updateContent(
+			existing.id,
+			{
+				projectName: fields.projectName,
+				kind: fields.kind,
+				replacesWhat: fields.replacesWhat,
+				scopeSummary: fields.scopeSummary,
+				estimateAndPlan: fields.estimateAndPlan,
+				extraLinks: fields.extraLinks,
+				originalText: formatStructuredPitchText(fields),
+				resubmit: resubmitted
+			},
+			existing
+		);
+		if (!updated) return { ok: false, reason: 'changed' };
 
 		const latestPitch = await this.repostReviewCard(updated);
 
@@ -257,7 +280,7 @@ export class PitchService {
 		actorSlackId: string;
 	}): Promise<
 		| { ok: true; deletedMessages: boolean }
-		| { ok: false; reason: 'not_found' | 'forbidden' | 'not_pending' }
+		| { ok: false; reason: 'not_found' | 'forbidden' | 'not_pending' | 'changed' }
 	> {
 		const existing = await this.pitches.findById(input.pitchId);
 		if (!existing) return { ok: false, reason: 'not_found' };
@@ -265,9 +288,16 @@ export class PitchService {
 		if (existing.status !== 'pending') return { ok: false, reason: 'not_pending' };
 
 		// Same thread-safety rule as tickets: only delete the card if nobody else replied in the thread.
-		const hasHumanReplies = await this.pitchHasOtherReplies(existing);
+		const { hasHumanReplies, ownNotes } = await this.readThreadReplies(existing);
+		// the row goes first: if someone approved it just now, slack is left alone
+		if (!(await this.pitches.deleteById(existing.id, existing))) {
+			return { ok: false, reason: 'changed' };
+		}
 		if (!hasHumanReplies) {
 			await Promise.all([
+				...ownNotes.map((ts) =>
+					this.slack.chat.delete({ channel: existing.channelId, ts }).catch(() => {})
+				),
 				existing.publicResponseTs
 					? this.slack.chat
 							.delete({ channel: existing.channelId, ts: existing.publicResponseTs })
@@ -317,22 +347,32 @@ export class PitchService {
 				.catch(() => {});
 		}
 
-		await this.pitches.deleteById(existing.id);
 		return { ok: true, deletedMessages: !hasHumanReplies };
 	}
 
-	private async pitchHasOtherReplies(pitch: Pitch): Promise<boolean> {
+	/** did a person reply, and which replies are only wipeys own notes (like "updated this pitch") */
+	private async readThreadReplies(
+		pitch: Pitch
+	): Promise<{ hasHumanReplies: boolean; ownNotes: string[] }> {
 		try {
 			const res = await this.slack.conversations.replies({
 				channel: pitch.channelId,
 				ts: pitch.threadTs,
-				limit: 20
+				limit: 100
 			});
-			if (!res.ok || !res.messages) return true;
-			const ownTs = new Set([pitch.threadTs, pitch.publicResponseTs].filter(Boolean));
-			return res.messages.some((m) => Boolean(m.ts) && !ownTs.has(m.ts as string));
+			if (!res.ok || !res.messages) return { hasHumanReplies: true, ownNotes: [] };
+			const cards = new Set([pitch.threadTs, pitch.publicResponseTs]);
+			const replies = res.messages.filter((m) => m.ts && !cards.has(m.ts));
+			// a reviewer replying from the website is posted by wipey too, but under their name
+			const notes = replies.filter(
+				(m) => m.bot_id && resolveSlackReplyAuthor(m, new Map()).isBot
+			);
+			return {
+				hasHumanReplies: notes.length < replies.length,
+				ownNotes: notes.map((m) => m.ts as string)
+			};
 		} catch {
-			return true;
+			return { hasHumanReplies: true, ownNotes: [] };
 		}
 	}
 
@@ -394,7 +434,7 @@ export class PitchService {
 			const posted = await this.slack.chat.postMessage({
 				channel: input.channelId,
 				blocks: buildPitchPublicBlocks(draftPitch, { showActions: false }),
-				text: `New Tier 4 pitch: ${input.fields.projectName} by ${profile.displayName}`
+				text: `New Tier 4 pitch: ${formText(input.fields.projectName, 200)} by ${formText(profile.displayName, 200)}`
 			});
 			if (posted.ok && posted.ts) {
 				cardTs = posted.ts;
@@ -405,22 +445,30 @@ export class PitchService {
 
 		if (!cardTs) return null;
 
-		let pitch = await this.pitches.create({
-			slackUserId: input.slackUserId,
-			slackDisplayName: profile.displayName,
-			slackAvatarUrl: profile.avatarUrl,
-			channelId: input.channelId,
-			threadTs: cardTs,
-			reviewChannelId,
-			projectName: input.fields.projectName,
-			kind: input.fields.kind,
-			replacesWhat: input.fields.replacesWhat,
-			scopeSummary: input.fields.scopeSummary,
-			estimateAndPlan: input.fields.estimateAndPlan,
-			extraLinks: input.fields.extraLinks,
-			projectId: input.projectId ?? null,
-			originalText
-		});
+		let pitch: Pitch;
+		try {
+			pitch = await this.pitches.create({
+				slackUserId: input.slackUserId,
+				slackDisplayName: profile.displayName,
+				slackAvatarUrl: profile.avatarUrl,
+				channelId: input.channelId,
+				threadTs: cardTs,
+				reviewChannelId,
+				projectName: input.fields.projectName,
+				kind: input.fields.kind,
+				replacesWhat: input.fields.replacesWhat,
+				scopeSummary: input.fields.scopeSummary,
+				estimateAndPlan: input.fields.estimateAndPlan,
+				extraLinks: input.fields.extraLinks,
+				projectId: input.projectId ?? null,
+				originalText
+			});
+		} catch (error) {
+			// nobody could approve a card without a pitch behind it, so it goes away again
+			console.error('Failed to save a pitch, taking its card down:', error);
+			await this.slack.chat.delete({ channel: input.channelId, ts: cardTs }).catch(() => {});
+			return null;
+		}
 
 		if (reviewChannelId) {
 			try {
@@ -524,6 +572,8 @@ export class PitchService {
 		pitchId: number;
 		actorSlackId?: string | null;
 		actorName?: string | null;
+		/** pitchVersion of what the reviewer had on screen */
+		seenVersion?: string;
 	}): Promise<PitchMutationResult> {
 		const existing = await this.pitches.findById(input.pitchId);
 		if (!existing) {
@@ -535,15 +585,22 @@ export class PitchService {
 		if (existing.status === 'approved') {
 			return { ok: true, pitch: existing, changed: false };
 		}
+		if (input.seenVersion && input.seenVersion !== pitchVersion(existing)) {
+			return { ok: false, reason: 'changed' };
+		}
 
 		const decidedByName = await this.resolveActorName(input.actorSlackId, input.actorName);
-		let updated = await this.pitches.decide(existing.id, {
-			status: 'approved',
-			decidedBySlackId: input.actorSlackId ?? null,
-			decidedByName,
-			rejectionReason: null
-		});
-		if (!updated) return { ok: false, reason: 'not_found' };
+		let updated = await this.pitches.decide(
+			existing.id,
+			{
+				status: 'approved',
+				decidedBySlackId: input.actorSlackId ?? null,
+				decidedByName,
+				rejectionReason: null
+			},
+			existing
+		);
+		if (!updated) return { ok: false, reason: 'changed' };
 
 		let approvalOptions: {
 			projectName?: string | null;
@@ -574,9 +631,17 @@ export class PitchService {
 					};
 				} else if (created.reason === 'no_user') {
 					approvalOptions = { needsSignIn: true };
+				} else if (created.reason === 'project_deleted') {
+					await this.pitches.reopen(updated.id, updated, input.actorSlackId ?? null);
+					return { ok: false, reason: 'project_deleted' };
+				} else {
+					return { ok: false, reason: 'changed' };
 				}
 			} catch (error) {
 				console.error('Failed to auto-create Tier 4 project from approved pitch:', error);
+				// nothing was said in slack yet, so the pitch can go back to waiting for another try
+				await this.pitches.reopen(updated.id, updated, input.actorSlackId ?? null);
+				return { ok: false, reason: 'project_failed' };
 			}
 		}
 
@@ -608,6 +673,7 @@ export class PitchService {
 		actorSlackId?: string | null;
 		actorName?: string | null;
 		reason: string;
+		seenVersion?: string;
 	}): Promise<PitchMutationResult> {
 		const trimmedReason = input.reason.trim();
 		if (!trimmedReason) {
@@ -624,15 +690,22 @@ export class PitchService {
 		if (existing.status === 'rejected' && existing.rejectionReason === trimmedReason) {
 			return { ok: true, pitch: existing, changed: false };
 		}
+		if (input.seenVersion && input.seenVersion !== pitchVersion(existing)) {
+			return { ok: false, reason: 'changed' };
+		}
 
 		const decidedByName = await this.resolveActorName(input.actorSlackId, input.actorName);
-		const updated = await this.pitches.decide(existing.id, {
-			status: 'rejected',
-			decidedBySlackId: input.actorSlackId ?? null,
-			decidedByName,
-			rejectionReason: trimmedReason.slice(0, 2000)
-		});
-		if (!updated) return { ok: false, reason: 'not_found' };
+		const updated = await this.pitches.decide(
+			existing.id,
+			{
+				status: 'rejected',
+				decidedBySlackId: input.actorSlackId ?? null,
+				decidedByName,
+				rejectionReason: trimmedReason.slice(0, 2000)
+			},
+			existing
+		);
+		if (!updated) return { ok: false, reason: 'changed' };
 
 		await Promise.all([
 			this.postThreadMessage(
@@ -650,6 +723,7 @@ export class PitchService {
 	async reopenPitch(input: {
 		pitchId: number;
 		actorSlackId?: string | null;
+		seenVersion?: string;
 	}): Promise<PitchMutationResult> {
 		const existing = await this.pitches.findById(input.pitchId);
 		if (!existing) {
@@ -662,8 +736,12 @@ export class PitchService {
 			return { ok: true, pitch: existing, changed: false };
 		}
 
-		const updated = await this.pitches.reopen(existing.id);
-		if (!updated) return { ok: false, reason: 'not_found' };
+		if (input.seenVersion && input.seenVersion !== pitchVersion(existing)) {
+			return { ok: false, reason: 'changed' };
+		}
+
+		const updated = await this.pitches.reopen(existing.id, existing, input.actorSlackId ?? null);
+		if (!updated) return { ok: false, reason: 'changed' };
 
 		await Promise.all([
 			this.postThreadMessage(updated, PITCH_MESSAGES.pitchReopened(input.actorSlackId)),
@@ -675,17 +753,30 @@ export class PitchService {
 		return { ok: true, pitch: updated, changed: true };
 	}
 
+	/** redraws the cards from whats saved, for when someone pressed a button on an old one */
+	async refreshCards(pitchId: number): Promise<void> {
+		const pitch = await this.pitches.findById(pitchId);
+		if (!pitch) return;
+		await Promise.all([this.updatePublicResponse(pitch), this.updateReviewCard(pitch)]);
+	}
+
+	/** where a maker edits this pitch on the website */
+	editUrl(pitchId: number): string | null {
+		return this.config.pitchPageUrl ? `${this.config.pitchPageUrl}?edit=${pitchId}` : null;
+	}
+
 	async openRejectModal(input: {
 		pitchId: number;
 		triggerId: string;
 		originChannelId: string;
+		seenVersion?: string;
 	}): Promise<boolean> {
 		const pitch = await this.pitches.findById(input.pitchId);
 		if (!pitch || !this.slack.views?.open) return false;
 		try {
 			const res = await this.slack.views.open({
 				trigger_id: input.triggerId,
-				view: buildRejectPitchModal(pitch, input.originChannelId)
+				view: buildRejectPitchModal(pitch, input.originChannelId, input.seenVersion)
 			});
 			return res.ok !== false;
 		} catch (error) {
@@ -809,6 +900,28 @@ export class PitchService {
 		} catch (error) {
 			console.error('Failed to fetch pitch thread messages from Slack:', error);
 			return [];
+		}
+	}
+
+	/**
+	 * tells one person something they really have to see: in the channel, only for them, or as a
+	 * message from wipey when that doesnt work (theyre not in the channel, say)
+	 */
+	async notifyPerson(input: { channelId: string; userId: string; text: string }): Promise<void> {
+		try {
+			const res = await this.slack.chat.postEphemeral({
+				channel: input.channelId,
+				user: input.userId,
+				text: input.text
+			});
+			if (res?.ok !== false) return;
+		} catch {
+			// not in the channel, most likely
+		}
+		try {
+			await this.slack.chat.postMessage({ channel: input.userId, text: input.text });
+		} catch (error) {
+			console.error('Failed to tell someone their pitch was not saved:', error);
 		}
 	}
 

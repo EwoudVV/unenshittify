@@ -15,7 +15,7 @@ import {
 	MAX_BOM_ROWS,
 	formatEstimateAndPlan,
 	type BomItem
-} from '#lib/server/pitches/blocks.ts';
+} from '#lib/pitchPlan.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
 import { CLAIM_MINUTES } from '#lib/server/review.ts';
 import { buildSlackThreadUrl } from '#lib/server/tickets/blocks.ts';
@@ -665,6 +665,8 @@ export const actions: Actions = {
 		} else if (hours.length > 80) {
 			fieldErrors.hours = 'keep estimated hours under 80 characters.';
 		}
+
+		if (extraLinks.length > 500) fieldErrors.extraLinks = 'keep this under 500 characters.';
 
 		let bom: BomItem[] = [];
 		if (project.kind === 'software') {

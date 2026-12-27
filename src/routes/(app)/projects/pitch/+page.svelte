@@ -147,6 +147,9 @@
 								{#if p.kind}
 									<Badge variant="outline" size="sm">{p.kind}</Badge>
 								{/if}
+								{#if p.projectDeleted}
+									<Badge variant="outline" size="sm">project deleted</Badge>
+								{/if}
 							</div>
 							<span class="pitch-meta">#{p.id} · {formatDateTime(p.createdAt)}</span>
 							{#if p.status === 'rejected' && p.rejectionReason}

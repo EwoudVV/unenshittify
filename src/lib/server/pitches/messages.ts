@@ -2,6 +2,14 @@ import { escapeMrkdwn } from '../tickets/messages.ts';
 
 export { escapeMrkdwn };
 
+export type PitchReviewProblem =
+	| 'not_found'
+	| 'reason_required'
+	| 'self_review'
+	| 'changed'
+	| 'project_deleted'
+	| 'project_failed';
+
 export const PITCH_MESSAGES = {
 	launcherBody: [
 		'Thinking of building a *Tier 4* project (7.5 rolls/hr)? :cat-hmm:',
@@ -40,6 +48,41 @@ export const PITCH_MESSAGES = {
 	unauthorizedPitchOwnerAction: 'Only the person who submitted this pitch can edit or delete it.',
 	cannotEditApprovedPitch: 'Approved pitches cannot be edited.',
 	cannotDeleteDecidedPitch: 'Only pending pitches can be deleted.',
+
+	ownerActionProblem: (
+		reason: 'not_found' | 'forbidden' | 'approved' | 'not_pending' | 'changed'
+	) =>
+		({
+			not_found: 'That pitch no longer exists.',
+			forbidden: 'Only the person who submitted this pitch can edit or delete it.',
+			approved: 'Approved pitches cannot be edited.',
+			not_pending: 'Only pending pitches can be deleted.',
+			changed:
+				'This pitch was just decided or edited, so nothing was saved. Look at it again first.'
+		})[reason],
+
+	reviewProblem: (reason: PitchReviewProblem) =>
+		({
+			not_found: 'That pitch is gone.',
+			self_review: 'You cannot approve, reject, or reopen your own pitch.',
+			reason_required: 'Please enter a reason before rejecting this pitch.',
+			changed:
+				'This pitch was edited or decided since you opened it, so nothing changed. Look at it again first.',
+			project_deleted:
+				'The project this pitch was for has been deleted, so it cannot be approved. Reject it and they can send a new one.',
+			project_failed:
+				'Could not make their Tier 4 project, so the pitch was not approved. Try again.'
+		})[reason],
+
+	/** shown only to the maker when their form closed but the pitch didnt make it */
+	pitchNotSaved: (reason: string, text: string) =>
+		`:warning: ${reason}\nHere is what you wrote, so you can send it again:\n\n${escapeMrkdwn(text)}`,
+	pitchNotPosted: 'Your pitch did not go through, sorry!',
+
+	cannotOpenEditForm: (url: string | null) =>
+		url
+			? `Could not open the edit form here. <${url}|Edit it on the website> instead.`
+			: 'Could not open the edit form. Please try again.',
 
 	pitchReceivedFallbackText:
 		"Yallo! We've received your Tier 4 pitch and the unenshittify team will review it soon. You can start working on your project as soon as it's approved.",

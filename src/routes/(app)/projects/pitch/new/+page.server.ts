@@ -3,10 +3,13 @@ import type { ProjectKind } from '@prisma/client';
 import { fail, redirect } from '@sveltejs/kit';
 import {
 	MAX_BOM_ROWS,
+	MAX_PITCH_DEMO,
+	MAX_PITCH_HOURS,
+	MAX_PITCH_NAME,
 	formatEstimateAndPlan,
-	parseEstimateParts,
+	parsePitchPlan,
 	type BomItem
-} from '#lib/server/pitches/blocks.ts';
+} from '#lib/pitchPlan.ts';
 import { PITCH_MESSAGES } from '#lib/server/pitches/messages.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
 import { getPitchService } from '#lib/server/tickets/runtime.ts';
@@ -37,9 +40,11 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			: null;
 	const editPitch = editCandidate
 		? (() => {
-				const parts = parseEstimateParts(editCandidate.estimateAndPlan);
+				const parts = parsePitchPlan(editCandidate.estimateAndPlan);
 				return {
 					id: editCandidate.id,
+					// a pitch for a project that already exists keeps its name and kind
+					locked: editCandidate.projectId !== null,
 					status: editCandidate.status,
 					projectName: editCandidate.projectName ?? '',
 					kind: (editCandidate.kind ?? 'software') as ProjectKind,
@@ -102,20 +107,36 @@ export const actions: Actions = {
 
 		const fieldErrors: Record<string, string> = {};
 		if (!projectName) fieldErrors.projectName = 'enter a project name.';
+		else if (projectName.length > MAX_PITCH_NAME) {
+			fieldErrors.projectName = `keep the name under ${MAX_PITCH_NAME} characters.`;
+		}
 		if (rawKind !== 'software' && rawKind !== 'hardware') {
 			fieldErrors.kind = 'choose software or hardware.';
 		}
 		if (replacesWhat.length < 10) {
 			fieldErrors.replacesWhat =
 				'explain what it replaces and how it got worse (at least 10 characters).';
+		} else if (replacesWhat.length > 1000) {
+			fieldErrors.replacesWhat = 'keep this under 1000 characters.';
 		}
 		if (scopeSummary.length < 20) {
 			fieldErrors.scopeSummary =
 				"describe what you're building and why it's tier 4 (at least 20 characters).";
+		} else if (scopeSummary.length > 1500) {
+			fieldErrors.scopeSummary = 'keep this under 1500 characters.';
 		}
 		if (!hours) fieldErrors.hours = 'enter your estimated hours.';
-		if (rawKind === 'software' && !demo) {
-			fieldErrors.demo = 'explain how you will demo your project.';
+		else if (hours.length > MAX_PITCH_HOURS) {
+			fieldErrors.hours = `keep estimated hours under ${MAX_PITCH_HOURS} characters.`;
+		}
+		if (rawKind === 'software') {
+			if (!demo) fieldErrors.demo = 'explain how you will demo your project.';
+			else if (demo.length > MAX_PITCH_DEMO) {
+				fieldErrors.demo = `keep the demo plan under ${MAX_PITCH_DEMO} characters.`;
+			}
+		}
+		if (extraLinks && extraLinks.length > 500) {
+			fieldErrors.extraLinks = 'keep this under 500 characters.';
 		}
 
 		let bom: BomItem[] = [];
@@ -152,12 +173,12 @@ export const actions: Actions = {
 
 		const kind = rawKind as ProjectKind;
 		const fields = {
-			projectName: projectName.slice(0, 120),
+			projectName,
 			kind,
-			replacesWhat: replacesWhat.slice(0, 1000),
-			scopeSummary: scopeSummary.slice(0, 1500),
+			replacesWhat,
+			scopeSummary,
 			estimateAndPlan: formatEstimateAndPlan({ hours, kind, demo, bom }),
-			extraLinks: extraLinks ? extraLinks.slice(0, 500) : null
+			extraLinks
 		};
 
 		if (isEdit) {
@@ -167,13 +188,13 @@ export const actions: Actions = {
 				fields
 			});
 			if (!res.ok) {
-				const status = res.reason === 'not_found' ? 404 : res.reason === 'forbidden' ? 403 : 400;
+				const status = res.reason === 'not_found' ? 404 : res.reason === 'forbidden' ? 403 : 409;
 				const problem =
 					res.reason === 'not_found'
 						? 'that pitch no longer exists.'
 						: res.reason === 'forbidden'
 							? PITCH_MESSAGES.unauthorizedPitchOwnerAction
-							: PITCH_MESSAGES.cannotEditApprovedPitch;
+							: PITCH_MESSAGES.ownerActionProblem(res.reason);
 				return fail(status, { problem, values });
 			}
 			return {
@@ -232,7 +253,7 @@ export const actions: Actions = {
 					? 'that pitch no longer exists.'
 					: res.reason === 'forbidden'
 						? PITCH_MESSAGES.unauthorizedPitchOwnerAction
-						: PITCH_MESSAGES.cannotDeleteDecidedPitch;
+						: PITCH_MESSAGES.ownerActionProblem(res.reason);
 			return fail(status, { problem });
 		}
 		return { ok: true, deleted: true };

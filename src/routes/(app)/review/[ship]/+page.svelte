@@ -44,7 +44,8 @@
 	let fraud = $state(false);
 	$effect(() => {
 		decision = values.decision ?? '';
-		tier = values.tier ?? (project.tier ? String(project.tier) : '');
+		// not filled in from the makers own pick: the tier decides the pay, so the reviewer picks it
+		tier = values.tier ?? '';
 		approvedHours =
 			values.approvedHours ?? (data.hours?.state === 'ok' ? String(data.hours.total) : '');
 		checkedDuplicates = values.checkedDuplicates === 'on';
@@ -72,6 +73,18 @@
 		if (decision === 'send_back') return 'send it back';
 		if (decision === 'reject') return 'reject it';
 		return 'submit review';
+	});
+
+	const lastTier = $derived(data.history.find((past) => past.tier !== null)?.tier ?? null);
+
+	// picking a tier that doesnt match the pitch is allowed, but it should never be by accident
+	const tierWarning = $derived.by(() => {
+		if (decision !== 'approve' || !tier) return '';
+		if (tier === '4' && !project.pitchApproved) return 'this project has no approved tier 4 pitch.';
+		if (tier !== '4' && project.tier === 4 && project.pitchApproved) {
+			return `this project has an approved tier 4 pitch. approving it as tier ${tier} moves it down.`;
+		}
+		return '';
 	});
 
 	// what this review would pay, while they type
@@ -162,7 +175,14 @@
 		<p class="tags">
 			<Badge variant="outline" size="sm">{project.kind}</Badge>
 			<Badge variant="outline" size="sm">{stageLabel}</Badge>
-			{#if project.tier}<Badge variant="outline" size="sm">tier {project.tier} so far</Badge>{/if}
+			{#if lastTier}
+				<Badge variant="outline" size="sm">reviewed as tier {lastTier} last time</Badge>
+			{/if}
+			{#if project.tier === 4 && project.pitchApproved}
+				<Badge variant="outline" size="sm">tier 4 pitch approved</Badge>
+			{:else if project.tier && project.tier !== lastTier}
+				<Badge variant="outline" size="sm">tier {project.tier} picked by the maker</Badge>
+			{/if}
 			{#if project.hidden}<Badge variant="outline" size="sm">hidden</Badge>{/if}
 		</p>
 		<p class="lede">
@@ -467,6 +487,9 @@
 							hint: t.hint
 						}))}
 					/>
+					{#if tierWarning}
+						<Alert variant="neutral">{tierWarning}</Alert>
+					{/if}
 					{#if preview !== null}
 						<p class="pays">
 							<Badge variant="accent">this pays {formatAmount(preview)} rolls.</Badge>

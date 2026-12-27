@@ -42,11 +42,11 @@ const optionalText = (max: number) =>
 export const projectSchema = z.object({
 	name: z.string().trim().min(1, 'give it a name').max(80, 'keep it under 80 characters'),
 	kind: z.enum(['software', 'hardware'], { message: 'pick software or hardware' }),
+	// not tier 4: that only comes from an approved pitch
 	tier: z
-		.enum(['tier1', 'tier2', 'tier3', 'tier4'], { message: 'pick a valid tier' })
+		.enum(['', 'tier1', 'tier2', 'tier3'], { message: 'pick tier 1, 2 or 3. tier 4 needs a pitch' })
 		.optional()
-		.or(z.literal(''))
-		.transform((value) => (value ? value : null)),
+		.transform((value) => value || null),
 	hackatimeProject: optionalText(200),
 	replacesWhat: optionalText(80),
 	whatGotWorse: optionalText(500),

@@ -1,7 +1,21 @@
 import type { Pitch, ProjectKind } from '@prisma/client';
 import type { KnownBlock, ModalView } from '@slack/types';
+import {
+	formatEstimateAndPlan,
+	formatUsd,
+	MAX_BOM_ROWS,
+	MAX_PITCH_DEMO,
+	MAX_PITCH_HOURS,
+	MAX_PITCH_NAME,
+	parsePitchPlan,
+	type BomItem
+} from '../../pitchPlan.ts';
 import { buildSlackThreadUrl, sanitizeBroadcastMentions } from '../tickets/blocks.ts';
 import { escapeMrkdwn, PITCH_MESSAGES } from './messages.ts';
+import { pitchVersion } from './version.ts';
+
+export { formatEstimateAndPlan, MAX_BOM_ROWS, MAX_PITCH_DEMO, MAX_PITCH_HOURS, MAX_PITCH_NAME };
+export type { BomItem };
 
 export const PITCH_ACTION_IDS = {
 	OPEN_SUBMIT_MODAL: 'pitch_open_submit_modal',
@@ -32,13 +46,6 @@ export const PITCH_REJECT_MODAL_CALLBACK_ID = 'pitch_reject_modal';
 export const PITCH_REJECT_REASON_BLOCK_ID = 'rejection_reason_block';
 export const PITCH_REJECT_REASON_ACTION_ID = 'rejection_reason';
 
-export const MAX_BOM_ROWS = 35;
-
-export interface BomItem {
-	item: string;
-	price: number;
-}
-
 export interface PitchSubmitModalMetadata {
 	channelId: string;
 	editPitchId?: number;
@@ -46,7 +53,12 @@ export interface PitchSubmitModalMetadata {
 	bom?: BomItem[];
 	bomSeq?: number;
 	bomError?: string;
+	/** set when the pitch is for a project that already exists: its name and kind stay as they are */
+	lockedName?: string;
 }
+
+/** slack refuses a modal whose private_metadata is longer than this */
+export const MAX_MODAL_METADATA = 3000;
 
 export interface PitchModalInitialValues {
 	projectName?: string;
@@ -57,30 +69,6 @@ export interface PitchModalInitialValues {
 	extraLinks?: string;
 }
 
-export function parseEstimateParts(raw: string | null | undefined): {
-	hours: string;
-	demo: string;
-	bom: BomItem[];
-} {
-	if (!raw?.trim()) return { hours: '', demo: '', bom: [] };
-	let hours = '';
-	let demo = '';
-	for (const rawLine of raw.split(/\r?\n/)) {
-		const line = rawLine.trim();
-		if (!line) continue;
-		const hMatch = line.match(/^(?:estimated\s+)?hours\s*:\s*(.+)$/i);
-		if (hMatch) {
-			hours = hMatch[1].trim();
-			continue;
-		}
-		const dMatch = line.match(/^demo(?:\s+plan)?\s*:\s*(.+)$/i);
-		if (dMatch) {
-			demo = dMatch[1].trim();
-		}
-	}
-	return { hours, demo, bom: parseBomFromEstimate(raw) };
-}
-
 export interface StructuredPitchFields {
 	projectName: string;
 	kind: ProjectKind;
@@ -88,74 +76,6 @@ export interface StructuredPitchFields {
 	scopeSummary: string;
 	estimateAndPlan: string;
 	extraLinks: string | null;
-}
-
-export function formatUsd(amount: number): string {
-	return `$${amount.toFixed(2).replace(/\.00$/, '')}`;
-}
-
-export function formatEstimateAndPlan(input: {
-	hours: string;
-	kind: ProjectKind;
-	demo?: string | null;
-	bom?: BomItem[];
-}): string {
-	const lines = [`Hours: ${input.hours.trim()}`];
-	if (input.kind === 'software' && input.demo?.trim()) {
-		lines.push(`Demo: ${input.demo.trim()}`);
-	}
-	if (input.kind === 'hardware' && input.bom && input.bom.length > 0) {
-		lines.push('BOM:');
-		for (const row of input.bom) {
-			lines.push(`${row.item.replace(/\|/g, '/').trim()} | ${formatUsd(row.price)}`);
-		}
-	}
-	return lines.join('\n').slice(0, 2000);
-}
-
-export function parseBomFromEstimate(raw: string | null | undefined): BomItem[] {
-	if (!raw?.trim()) return [];
-	const lines = raw.split(/\r?\n/);
-	const rows: BomItem[] = [];
-	let inBom = false;
-	for (const rawLine of lines) {
-		const line = rawLine.trim();
-		if (!line) continue;
-		const bomHeader = line.match(/^(?:rough\s+)?bom\s*:\s*(.*)$/i);
-		if (bomHeader) {
-			inBom = true;
-			const rest = bomHeader[1].trim();
-			if (rest && rest.includes('|')) {
-				const parsed = parseSingleBomRow(rest);
-				if (parsed) rows.push(parsed);
-			}
-			continue;
-		}
-		if (inBom || (line.includes('|') && line.split('|').length >= 2)) {
-			const parsed = parseSingleBomRow(line);
-			if (parsed) {
-				inBom = true;
-				rows.push(parsed);
-			}
-		}
-	}
-	return rows;
-}
-
-function parseSingleBomRow(line: string): BomItem | null {
-	const cols = line
-		.replace(/^[-*•|]\s*/, '')
-		.replace(/\|\s*$/, '')
-		.split('|')
-		.map((c) => c.trim());
-	if (cols.length < 2) return null;
-	const item = cols[0];
-	const costCol = cols.length >= 3 ? cols[2] : cols[1];
-	const numMatch = costCol.replace(/,/g, '').match(/(\d+(?:\.\d{1,2})?)/);
-	if (!item || !numMatch) return null;
-	const price = Number.parseFloat(numMatch[1]);
-	if (!Number.isFinite(price) || price < 0) return null;
-	return { item, price };
 }
 
 export function buildBomSlackTableBlock(bom: BomItem[]): KnownBlock {
@@ -203,8 +123,37 @@ export function hasStructuredPitchFields(
 	);
 }
 
+/** a review buttons value: which pitch, and what it looked like when the button was drawn */
+export function pitchActionValue(pitch: Pitch): string {
+	return `${pitch.id}:${pitchVersion(pitch)}`;
+}
+
+export function parsePitchActionValue(value: string | undefined): {
+	pitchId: number;
+	seenVersion?: string;
+} | null {
+	const match = /^(\d+)(?::([0-9a-f]+))?$/.exec(value ?? '');
+	if (!match) return null;
+	return { pitchId: Number(match[1]), ...(match[2] ? { seenVersion: match[2] } : {}) };
+}
+
+/**
+ * form text for a slack card. people type it on the site or in the modal, so unlike a slack
+ * message it isnt escaped yet: without this a pitch could ping @channel through wipey, or hide a
+ * link behind other words. cut to fit after escaping, never in the middle of an entity
+ */
+export function formText(text: string, max = 2800): string {
+	let out = '';
+	for (const char of text) {
+		const safe = escapeMrkdwn(char);
+		if (out.length + safe.length > max) return `${out}…`;
+		out += safe;
+	}
+	return out;
+}
+
 function buildPitchActionElements(pitch: Pitch) {
-	const value = String(pitch.id);
+	const value = pitchActionValue(pitch);
 	if (pitch.status === 'approved') {
 		return [
 			{
@@ -312,7 +261,7 @@ function buildPitchBodyBlocks(pitch: Pitch): KnownBlock[] {
 			type: 'section',
 			text: {
 				type: 'mrkdwn',
-				text: `*${escapeMrkdwn(sanitizeBroadcastMentions(pitch.projectName)).slice(0, 200)}*`
+				text: `*${formText(pitch.projectName, 200)}*`
 			}
 		});
 	}
@@ -321,7 +270,7 @@ function buildPitchBodyBlocks(pitch: Pitch): KnownBlock[] {
 			type: 'section',
 			text: {
 				type: 'mrkdwn',
-				text: `*What it replaces & how it got worse*\n${sanitizeBroadcastMentions(pitch.replacesWhat).slice(0, 1200)}`
+				text: `*What it replaces & how it got worse*\n${formText(pitch.replacesWhat)}`
 			}
 		});
 	}
@@ -330,29 +279,21 @@ function buildPitchBodyBlocks(pitch: Pitch): KnownBlock[] {
 			type: 'section',
 			text: {
 				type: 'mrkdwn',
-				text: `*What they're building & why it's Tier 4*\n${sanitizeBroadcastMentions(pitch.scopeSummary).slice(0, 1600)}`
+				text: `*What they're building & why it's Tier 4*\n${formText(pitch.scopeSummary)}`
 			}
 		});
 	}
 	if (pitch.estimateAndPlan) {
-		const bom = parseBomFromEstimate(pitch.estimateAndPlan);
-		const planText = pitch.estimateAndPlan
-			.split(/\r?\n/)
-			.filter((line) => {
-				const trimmed = line.trim();
-				if (!trimmed) return false;
-				if (/^(?:rough\s+)?bom\s*:/i.test(trimmed)) return false;
-				if (bom.length > 0 && trimmed.includes('|')) return false;
-				return true;
-			})
-			.join('\n')
-			.trim();
+		const { hours, demo, bom, notes } = parsePitchPlan(pitch.estimateAndPlan);
+		const planText = [hours && `Hours: ${hours}`, demo && `Demo: ${demo}`, notes]
+			.filter(Boolean)
+			.join('\n');
 		if (planText) {
 			blocks.push({
 				type: 'section',
 				text: {
 					type: 'mrkdwn',
-					text: `*Hours & plan*\n${sanitizeBroadcastMentions(planText).slice(0, 1200)}`
+					text: `*Hours & plan*\n${formText(planText)}`
 				}
 			});
 		}
@@ -369,7 +310,7 @@ function buildPitchBodyBlocks(pitch: Pitch): KnownBlock[] {
 			type: 'section',
 			text: {
 				type: 'mrkdwn',
-				text: `*Extra links / notes*\n${sanitizeBroadcastMentions(pitch.extraLinks).slice(0, 600)}`
+				text: `*Extra links / notes*\n${formText(pitch.extraLinks)}`
 			}
 		});
 	}
@@ -473,6 +414,7 @@ export function buildSubmitPitchModal(
 		channelId,
 		...(state.editPitchId ? { editPitchId: state.editPitchId } : {}),
 		...(kind ? { kind } : {}),
+		...(state.lockedName ? { lockedName: state.lockedName } : {}),
 		bom,
 		bomSeq
 	};
@@ -488,7 +430,9 @@ export function buildSubmitPitchModal(
 						: 'Wait until your pitch is *approved* before starting work. Reviewers may follow up in the thread.'
 				}
 			]
-		},
+		}
+	];
+	const nameAndKind: KnownBlock[] = [
 		{
 			type: 'input',
 			block_id: PITCH_SUBMIT_FIELDS.PROJECT_NAME.blockId,
@@ -501,8 +445,10 @@ export function buildSubmitPitchModal(
 			element: {
 				type: 'plain_text_input',
 				action_id: PITCH_SUBMIT_FIELDS.PROJECT_NAME.actionId,
-				max_length: 120,
-				...(initialValues.projectName ? { initial_value: initialValues.projectName } : {}),
+				max_length: MAX_PITCH_NAME,
+				...(initialValues.projectName
+					? { initial_value: initialValues.projectName.slice(0, MAX_PITCH_NAME) }
+					: {}),
 				placeholder: {
 					type: 'plain_text',
 					text: 'e.g. Pocket Logic Analyzer'
@@ -549,7 +495,20 @@ export function buildSubmitPitchModal(
 					}
 				]
 			}
-		},
+		}
+	];
+	if (state.lockedName) {
+		blocks.push({
+			type: 'section',
+			text: {
+				type: 'mrkdwn',
+				text: `*${formText(state.lockedName, 200)}*${kind ? ` · ${kind}` : ''}\n_This pitch is for a project you already have, so its name and type stay the same._`
+			}
+		});
+	} else {
+		blocks.push(...nameAndKind);
+	}
+	blocks.push(
 		{
 			type: 'input',
 			block_id: PITCH_SUBMIT_FIELDS.REPLACES.blockId,
@@ -565,7 +524,9 @@ export function buildSubmitPitchModal(
 				multiline: true,
 				min_length: 10,
 				max_length: 1000,
-				...(initialValues.replacesWhat ? { initial_value: initialValues.replacesWhat } : {}),
+				...(initialValues.replacesWhat
+					? { initial_value: initialValues.replacesWhat.slice(0, 1000) }
+					: {}),
 				placeholder: {
 					type: 'plain_text',
 					text: 'Name the app/product and explain its ads, tracking, paywalls, or lock-in.'
@@ -587,7 +548,9 @@ export function buildSubmitPitchModal(
 				multiline: true,
 				min_length: 20,
 				max_length: 1500,
-				...(initialValues.scopeSummary ? { initial_value: initialValues.scopeSummary } : {}),
+				...(initialValues.scopeSummary
+					? { initial_value: initialValues.scopeSummary.slice(0, 1500) }
+					: {}),
 				placeholder: {
 					type: 'plain_text',
 					text: 'Core features, architecture, and how it stays unenshittified (e.g. data export).'
@@ -606,15 +569,17 @@ export function buildSubmitPitchModal(
 			element: {
 				type: 'plain_text_input',
 				action_id: PITCH_SUBMIT_FIELDS.HOURS.actionId,
-				max_length: 80,
-				...(initialValues.hours ? { initial_value: initialValues.hours } : {}),
+				max_length: MAX_PITCH_HOURS,
+				...(initialValues.hours
+					? { initial_value: initialValues.hours.slice(0, MAX_PITCH_HOURS) }
+					: {}),
 				placeholder: {
 					type: 'plain_text',
 					text: 'e.g. ~60h total (or 45h design + 25h build)'
 				}
 			}
 		}
-	];
+	);
 
 	if (kind === 'software') {
 		blocks.push({
@@ -630,8 +595,10 @@ export function buildSubmitPitchModal(
 				type: 'plain_text_input',
 				action_id: PITCH_SUBMIT_FIELDS.DEMO.actionId,
 				multiline: true,
-				max_length: 800,
-				...(initialValues.demo ? { initial_value: initialValues.demo } : {}),
+				max_length: MAX_PITCH_DEMO,
+				...(initialValues.demo
+					? { initial_value: initialValues.demo.slice(0, MAX_PITCH_DEMO) }
+					: {}),
 				placeholder: {
 					type: 'plain_text',
 					text: 'e.g. hosted demo on Nest, desktop release, CLI package, Chrome store...'
@@ -757,7 +724,9 @@ export function buildSubmitPitchModal(
 			action_id: PITCH_SUBMIT_FIELDS.LINKS.actionId,
 			multiline: true,
 			max_length: 500,
-			...(initialValues.extraLinks ? { initial_value: initialValues.extraLinks } : {}),
+			...(initialValues.extraLinks
+				? { initial_value: initialValues.extraLinks.slice(0, 500) }
+				: {}),
 			placeholder: {
 				type: 'plain_text',
 				text: 'Repo, mockups, article showing what got worse, or anything else.'
@@ -880,7 +849,7 @@ export function buildWithdrawnPitchBlocks(pitch: Pitch): KnownBlock[] {
 						type: 'section' as const,
 						text: {
 							type: 'mrkdwn' as const,
-							text: `*${escapeMrkdwn(sanitizeBroadcastMentions(pitch.projectName)).slice(0, 200)}*`
+							text: `*${formText(pitch.projectName, 200)}*`
 						}
 					}
 				]
@@ -1009,12 +978,17 @@ export function buildPitchReviewCardBlocks(pitch: Pitch, workspaceUrl: string): 
 	return blocks;
 }
 
-export function buildRejectPitchModal(pitch: Pitch, originChannelId: string): ModalView {
+export function buildRejectPitchModal(
+	pitch: Pitch,
+	originChannelId: string,
+	seenVersion: string = pitchVersion(pitch)
+): ModalView {
 	return {
 		type: 'modal',
 		callback_id: PITCH_REJECT_MODAL_CALLBACK_ID,
 		private_metadata: JSON.stringify({
 			pitchId: pitch.id,
+			seenVersion,
 			originChannelId
 		}),
 		title: {

@@ -1,4 +1,5 @@
-import type { Pitch, PitchStatus, ProjectKind } from '@prisma/client';
+import type { Pitch, PitchStatus, Prisma, ProjectKind } from '@prisma/client';
+import { MAX_PITCH_NAME } from '../../pitchPlan.ts';
 import { logEvent } from '../audit.ts';
 import { emitUserEvent } from '../events.ts';
 import { getPrisma } from '../prisma.ts';
@@ -8,7 +9,24 @@ export type PitchProjectCreationResult =
 	| { created: true; projectId: number; name: string }
 	| { created: false; upgraded: true; projectId: number; name: string }
 	| { created: false; reason: 'already_exists'; projectId: number }
-	| { created: false; reason: 'no_user' };
+	/** they never signed in. claimApprovedPitches makes the project when they do */
+	| { created: false; reason: 'no_user' }
+	/** the project an upgrade pitch was for is gone */
+	| { created: false; reason: 'project_deleted' }
+	/** someone took the approval back before the project was made */
+	| { created: false; reason: 'not_approved' };
+
+type Tx = Prisma.TransactionClient;
+
+/** locks the pitch, so an approval cant be taken back halfway through making its project */
+async function lockPitch(
+	tx: Tx,
+	id: number
+): Promise<{ status: PitchStatus; project_id: number | null } | null> {
+	const rows = await tx.$queryRaw<Array<{ status: PitchStatus; project_id: number | null }>>`
+		SELECT status::text AS status, project_id FROM pitches WHERE id = ${id} FOR UPDATE`;
+	return rows[0] ?? null;
+}
 
 /**
  * Handles Tier 4 pitch approval side-effects:
@@ -26,6 +44,9 @@ export async function createProjectFromApprovedPitch(
 	if (pitch.projectId) {
 		const targetProjectId = pitch.projectId;
 		const upgradeResult = await prisma.$transaction(async (tx) => {
+			if ((await lockPitch(tx, pitch.id))?.status !== 'approved') {
+				return { created: false as const, reason: 'not_approved' as const };
+			}
 			const locked = await tx.$queryRaw<
 				Array<{
 					id: number;
@@ -37,7 +58,7 @@ export async function createProjectFromApprovedPitch(
 			>`SELECT id, user_id, name, tier, deleted_at FROM projects WHERE id = ${targetProjectId} FOR UPDATE`;
 			const existingProject = locked[0];
 			if (!existingProject || existingProject.deleted_at) {
-				return { created: false as const, reason: 'already_exists' as const, projectId: targetProjectId };
+				return { created: false as const, reason: 'project_deleted' as const };
 			}
 			if (existingProject.tier === 'tier4') {
 				return { created: false as const, reason: 'already_exists' as const, projectId: targetProjectId };
@@ -94,14 +115,14 @@ export async function createProjectFromApprovedPitch(
 		return { created: false, reason: 'no_user' };
 	}
 
-	const name = (pitch.projectName?.trim() || 'Tier 4 Pitch').slice(0, 80);
+	const name = (pitch.projectName?.trim() || 'Tier 4 Pitch').slice(0, MAX_PITCH_NAME);
 	const kind: ProjectKind = pitch.kind === 'hardware' ? 'hardware' : 'software';
 
 	const result = await prisma.$transaction(async (tx) => {
-		const locked = await tx.$queryRaw<Array<{ id: number; project_id: number | null }>>`
-			SELECT id, project_id FROM pitches WHERE id = ${pitch.id} FOR UPDATE`;
-		const row = locked[0];
-		if (!row) return null;
+		const row = await lockPitch(tx, pitch.id);
+		if (row?.status !== 'approved') {
+			return { created: false as const, reason: 'not_approved' as const };
+		}
 		if (row.project_id) {
 			return { created: false as const, reason: 'already_exists' as const, projectId: row.project_id };
 		}
@@ -158,11 +179,75 @@ export async function createProjectFromApprovedPitch(
 		return { created: true as const, projectId: project.id, name: project.name };
 	});
 
-	if (!result) return { created: false, reason: 'no_user' };
 	if (result.created) {
 		emitUserEvent(user.id, 'shell');
 	}
 	return result;
+}
+
+/**
+ * makes the projects for pitches that were approved before this person ever signed in. runs on
+ * every login and never throws: a problem here shouldnt keep anyone out
+ */
+export async function claimApprovedPitches(slackUserId: string): Promise<void> {
+	try {
+		const waiting = await getPrisma().pitch.findMany({
+			where: { slackUserId, status: 'approved', projectId: null }
+		});
+		for (const pitch of waiting) await createProjectFromApprovedPitch(pitch);
+	} catch (error) {
+		console.error('Failed to make the project for an approved pitch at login:', error);
+	}
+}
+
+/**
+ * undoes what an approval did to the project: back to the tier it had before (none, if the pitch
+ * made it). leaves it alone when the tier changed again since, by the maker or in a ship review.
+ * returns whose project it was, or null when nothing changed
+ */
+async function takeBackTier4(
+	tx: Tx,
+	pitch: Pitch,
+	actorSlackId: string | null
+): Promise<number | null> {
+	if (!pitch.projectId) return null;
+	const rows = await tx.$queryRaw<
+		Array<{ user_id: number; name: string; tier: string | null; deleted_at: Date | null }>
+	>`SELECT user_id, name, tier::text AS tier, deleted_at FROM projects WHERE id = ${pitch.projectId} FOR UPDATE`;
+	const project = rows[0];
+	if (!project || project.deleted_at || project.tier !== 'tier4') return null;
+
+	const last = await tx.auditEvent.findFirst({
+		where: { domain: 'project', action: 'project.tier_change', projectId: pitch.projectId },
+		orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+		select: { details: true }
+	});
+	const details = (last?.details ?? {}) as { pitchId?: number; fromTier?: string | null };
+	if (details.pitchId !== pitch.id) return null;
+	const before = (['tier1', 'tier2', 'tier3'] as const).find((t) => t === details.fromTier) ?? null;
+
+	await tx.project.update({ where: { id: pitch.projectId }, data: { tier: before } });
+	await logEvent(
+		{
+			actorType: 'staff',
+			actorId: actorSlackId ?? 'pitch_review',
+			domain: 'project',
+			action: 'project.tier_change',
+			targetType: 'project',
+			targetId: String(pitch.projectId),
+			projectId: pitch.projectId,
+			affectedUserId: project.user_id,
+			details: {
+				projectName: project.name,
+				fromTier: 'tier4',
+				toTier: before,
+				pitchId: pitch.id,
+				source: 'pitch_undone'
+			}
+		},
+		tx
+	);
+	return project.user_id;
 }
 
 export interface CreatePitchInput {
@@ -190,6 +275,9 @@ export interface PitchDecisionInput {
 	rejectionReason: string | null;
 }
 
+/** the pitch as the caller read it. a write only goes through if its still like that */
+export type PitchExpected = Pick<Pitch, 'status' | 'updatedAt'>;
+
 export interface PitchCounts {
 	all: number;
 	pending: number;
@@ -207,8 +295,9 @@ export interface PitchStore {
 		reviewChannelId: string | null,
 		reviewMessageTs: string | null
 	): Promise<Pitch>;
-	decide(id: number, input: PitchDecisionInput): Promise<Pitch | null>;
-	reopen(id: number): Promise<Pitch | null>;
+	/** null when the pitch changed since expected was read, for this and the next three */
+	decide(id: number, input: PitchDecisionInput, expected: PitchExpected): Promise<Pitch | null>;
+	reopen(id: number, expected: PitchExpected, actorSlackId: string | null): Promise<Pitch | null>;
 	updateContent(
 		id: number,
 		input: {
@@ -220,9 +309,10 @@ export interface PitchStore {
 			extraLinks: string | null;
 			originalText: string;
 			resubmit?: boolean;
-		}
+		},
+		expected: PitchExpected
 	): Promise<Pitch | null>;
-	deleteById(id: number): Promise<boolean>;
+	deleteById(id: number, expected: PitchExpected): Promise<boolean>;
 	list(options?: { status?: PitchStatus; limit?: number; offset?: number }): Promise<Pitch[]>;
 	counts(): Promise<PitchCounts>;
 }
@@ -277,40 +367,53 @@ export class PrismaPitchStore implements PitchStore {
 		});
 	}
 
-	async decide(id: number, input: PitchDecisionInput): Promise<Pitch | null> {
-		try {
-			return await getPrisma().pitch.update({
-				where: { id },
-				data: {
-					status: input.status,
-					decidedBySlackId: input.decidedBySlackId,
-					decidedByName: input.decidedByName,
-					rejectionReason: input.status === 'rejected' ? input.rejectionReason : null,
-					decidedAt: new Date()
-				}
-			});
-		} catch (err) {
-			if ((err as { code?: string })?.code === 'P2025') return null;
-			throw err;
-		}
+	async decide(
+		id: number,
+		input: PitchDecisionInput,
+		expected: PitchExpected
+	): Promise<Pitch | null> {
+		return this.changeStatus(id, expected, input.decidedBySlackId, {
+			status: input.status,
+			decidedBySlackId: input.decidedBySlackId,
+			decidedByName: input.decidedByName,
+			rejectionReason: input.status === 'rejected' ? input.rejectionReason : null,
+			decidedAt: new Date()
+		});
 	}
 
-	async reopen(id: number): Promise<Pitch | null> {
-		try {
-			return await getPrisma().pitch.update({
-				where: { id },
-				data: {
-					status: 'pending',
-					decidedBySlackId: null,
-					decidedByName: null,
-					rejectionReason: null,
-					decidedAt: null
-				}
+	async reopen(
+		id: number,
+		expected: PitchExpected,
+		actorSlackId: string | null
+	): Promise<Pitch | null> {
+		return this.changeStatus(id, expected, actorSlackId, {
+			status: 'pending',
+			decidedBySlackId: null,
+			decidedByName: null,
+			rejectionReason: null,
+			decidedAt: null
+		});
+	}
+
+	/** the status and the projects tier change together, or not at all */
+	private async changeStatus(
+		id: number,
+		expected: PitchExpected,
+		actorSlackId: string | null,
+		data: Prisma.PitchUpdateManyMutationInput & { status: PitchStatus }
+	): Promise<Pitch | null> {
+		const result = await getPrisma().$transaction(async (tx) => {
+			const { count } = await tx.pitch.updateMany({
+				where: { id, status: expected.status, updatedAt: expected.updatedAt },
+				data
 			});
-		} catch (err) {
-			if ((err as { code?: string })?.code === 'P2025') return null;
-			throw err;
-		}
+			if (count === 0) return null;
+			const pitch = await tx.pitch.findUniqueOrThrow({ where: { id } });
+			const undone = expected.status === 'approved' && data.status !== 'approved';
+			return { pitch, ownerId: undone ? await takeBackTier4(tx, pitch, actorSlackId) : null };
+		});
+		if (result?.ownerId) emitUserEvent(result.ownerId, 'shell');
+		return result?.pitch ?? null;
 	}
 
 	async updateContent(
@@ -324,39 +427,54 @@ export class PrismaPitchStore implements PitchStore {
 			extraLinks: string | null;
 			originalText: string;
 			resubmit?: boolean;
-		}
+		},
+		expected: PitchExpected
 	): Promise<Pitch | null> {
-		try {
-			return await getPrisma().pitch.update({
-				where: { id },
-				data: {
-					projectName: input.projectName,
-					kind: input.kind,
-					replacesWhat: input.replacesWhat,
-					scopeSummary: input.scopeSummary,
-					estimateAndPlan: input.estimateAndPlan,
-					extraLinks: input.extraLinks,
-					originalText: input.originalText,
-					...(input.resubmit
-						? {
-								status: 'pending',
-								decidedBySlackId: null,
-								decidedByName: null,
-								rejectionReason: null,
-								decidedAt: null
-							}
-						: {})
-				}
-			});
-		} catch (err) {
-			if ((err as { code?: string })?.code === 'P2025') return null;
-			throw err;
-		}
+		const { count } = await getPrisma().pitch.updateMany({
+			where: { id, status: expected.status, updatedAt: expected.updatedAt },
+			data: {
+				projectName: input.projectName,
+				kind: input.kind,
+				replacesWhat: input.replacesWhat,
+				scopeSummary: input.scopeSummary,
+				estimateAndPlan: input.estimateAndPlan,
+				extraLinks: input.extraLinks,
+				originalText: input.originalText,
+				...(input.resubmit
+					? {
+							status: 'pending' as const,
+							decidedBySlackId: null,
+							decidedByName: null,
+							rejectionReason: null,
+							decidedAt: null
+						}
+					: {})
+			}
+		});
+		return count === 0 ? null : this.findById(id);
 	}
 
-	async deleteById(id: number): Promise<boolean> {
-		const res = await getPrisma().pitch.deleteMany({ where: { id } });
+	async deleteById(id: number, expected: PitchExpected): Promise<boolean> {
+		const res = await getPrisma().pitch.deleteMany({
+			where: { id, status: expected.status, updatedAt: expected.updatedAt }
+		});
 		return res.count > 0;
+	}
+
+	/** what the review page shows: every pitch still waiting, and the newest decided ones */
+	async listForReview(decidedLimit = 100): Promise<Pitch[]> {
+		const orderBy = [{ createdAt: 'desc' as const }, { id: 'desc' as const }];
+		const [pending, decided] = await Promise.all([
+			getPrisma().pitch.findMany({ where: { status: 'pending' }, orderBy }),
+			getPrisma().pitch.findMany({
+				where: { status: { not: 'pending' } },
+				orderBy,
+				take: decidedLimit
+			})
+		]);
+		return [...pending, ...decided].sort(
+			(a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id - a.id
+		);
 	}
 
 	async list(options: { status?: PitchStatus; limit?: number; offset?: number } = {}) {

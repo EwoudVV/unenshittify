@@ -6,6 +6,7 @@
 	import Wobble from '#lib/components/Wobble.svelte';
 	import { waitedText } from '#lib/review.ts';
 	import { formatDate } from '#lib/ships.ts';
+	import { formatUsd, parsePitchPlan, type BomItem } from '#lib/pitchPlan.ts';
 	import Alert from '#ui/Alert.svelte';
 	import Avatar from '#ui/Avatar.svelte';
 	import Badge from '#ui/Badge.svelte';
@@ -99,103 +100,6 @@
 	const hasStructured = (p: (typeof data.pitches)[number]) =>
 		Boolean(p.projectName || p.replacesWhat || p.scopeSummary || p.estimateAndPlan);
 
-	interface BomRow {
-		item: string;
-		cost: string;
-		numericCost: number | null;
-	}
-
-	interface ParsedPlan {
-		hours: string | null;
-		demo: string | null;
-		bom: BomRow[];
-		bomTotal: number | null;
-		notes: string;
-	}
-
-	function parsePlan(raw: string | null): ParsedPlan {
-		if (!raw?.trim()) {
-			return { hours: null, demo: null, bom: [], bomTotal: null, notes: '' };
-		}
-		const lines = raw.split(/\r?\n/);
-		let hours: string | null = null;
-		let demo: string | null = null;
-		const bom: BomRow[] = [];
-		const noteLines: string[] = [];
-		let mode: 'none' | 'bom' | 'skip_milestones' = 'none';
-
-		for (const rawLine of lines) {
-			const line = rawLine.trim();
-			if (!line) continue;
-
-			const hoursMatch = line.match(/^(?:estimated\s+)?hours\s*:\s*(.+)$/i);
-			if (hoursMatch) {
-				hours = hoursMatch[1].trim();
-				mode = 'none';
-				continue;
-			}
-			const demoMatch = line.match(/^demo(?:\s+plan)?\s*:\s*(.+)$/i);
-			if (demoMatch) {
-				demo = demoMatch[1].trim();
-				mode = 'none';
-				continue;
-			}
-			if (/^milestones\s*:/i.test(line)) {
-				mode = 'skip_milestones';
-				continue;
-			}
-			const bomHeader = line.match(/^(?:rough\s+)?bom\s*:\s*(.*)$/i);
-			if (bomHeader) {
-				mode = 'bom';
-				const rest = bomHeader[1].trim();
-				if (rest && rest.includes('|')) {
-					const row = parseBomLine(rest);
-					if (row) bom.push(row);
-				}
-				continue;
-			}
-
-			if (mode === 'bom' || (line.includes('|') && line.split('|').length >= 2)) {
-				const row = parseBomLine(line);
-				if (row) {
-					bom.push(row);
-					mode = 'bom';
-					continue;
-				}
-			}
-
-			if (mode === 'skip_milestones') continue;
-
-			noteLines.push(line);
-		}
-
-		const costValues = bom.map((r) => r.numericCost).filter((n): n is number => n !== null);
-		const bomTotal = costValues.length > 0 ? costValues.reduce((sum, n) => sum + n, 0) : null;
-
-		return {
-			hours,
-			demo,
-			bom,
-			bomTotal,
-			notes: noteLines.join('\n')
-		};
-	}
-
-	function parseBomLine(line: string): BomRow | null {
-		const cleaned = line.replace(/^[-*•|]\s*/, '').replace(/\|\s*$/, '');
-		const cols = cleaned.split('|').map((c) => c.trim());
-		if (cols.length < 2) return null;
-		const item = cols[0];
-		if (/^item$/i.test(item)) return null;
-		if (/^[-:\s]+$/.test(item)) return null;
-
-		// Supports both `Item | $Cost` and legacy `Item | Qty | $Cost`
-		const cost = cols.length >= 3 ? cols[2] || '—' : cols[1] || '—';
-		const numMatch = cost.replace(/,/g, '').match(/(\d+(?:\.\d{1,2})?)/);
-		const numericCost = numMatch ? Number.parseFloat(numMatch[1]) : null;
-		return { item, cost, numericCost };
-	}
-
 	function extractLinks(text: string): { urls: string[]; rest: string } {
 		const urls: string[] = [];
 		const rest = text
@@ -226,15 +130,8 @@
 		{ key: 'cost', label: 'est. cost', align: 'right', numeric: true, sortable: true }
 	];
 
-	function formatUsd(amount: number): string {
-		return `$${amount.toFixed(2).replace(/\.00$/, '')}`;
-	}
-
-	function buildBomRows(bom: BomRow[]): TableRow[] {
-		return bom.map((row) => ({
-			item: row.item,
-			cost: row.cost
-		}));
+	function buildBomRows(bom: BomItem[]): TableRow[] {
+		return bom.map((row) => ({ item: row.item, cost: formatUsd(row.price) }));
 	}
 
 	const selectedPitch = $derived(
@@ -545,6 +442,7 @@
 									}}
 								>
 									<input type="hidden" name="pitchId" value={selectedPitch.id} />
+									<input type="hidden" name="version" value={selectedPitch.version} />
 									<Button
 										type="submit"
 										variant="primary"
@@ -585,6 +483,7 @@
 									}}
 								>
 									<input type="hidden" name="pitchId" value={selectedPitch.id} />
+									<input type="hidden" name="version" value={selectedPitch.version} />
 									<Button
 										type="submit"
 										variant="outline"
@@ -602,7 +501,9 @@
 					</header>
 
 					{#if hasStructured(selectedPitch)}
-						{@const plan = parsePlan(selectedPitch.estimateAndPlan)}
+						{@const plan = parsePitchPlan(selectedPitch.estimateAndPlan)}
+						{@const bomTotal = plan.bom.reduce((sum, row) => sum + row.price, 0)}
+						{@const linkedProject = selectedPitch.projectId ? data.projects[selectedPitch.projectId] : null}
 						{@const parsedLinks = selectedPitch.extraLinks ? extractLinks(selectedPitch.extraLinks) : null}
 						{@const visibleBom = showAllBom ? plan.bom : plan.bom.slice(0, INITIAL_BOM_ROWS)}
 						<div class="pitch-layout">
@@ -621,6 +522,22 @@
 									</Badge>
 								{/if}
 							</div>
+
+							{#if linkedProject && selectedPitch.status !== 'approved'}
+								<Alert variant={linkedProject.deleted ? 'danger' : 'neutral'}>
+									{#if linkedProject.deleted}
+										this was for {linkedProject.name}, which has been deleted. it cant be approved any more.
+									{:else}
+										this moves
+										{#if data.staff.support || data.staff.review || data.staff.admin}
+											<a href="/admin/projects/{selectedPitch.projectId}">{linkedProject.name}</a>
+										{:else}
+											<strong>{linkedProject.name}</strong>
+										{/if}
+										from {linkedProject.tier ? linkedProject.tier.replace('tier', 'tier ') : 'no tier'} to tier 4.
+									{/if}
+								</Alert>
+							{/if}
 
 							{#if selectedPitch.status === 'rejected' && selectedPitch.rejectionReason}
 								<Alert variant="danger" title="Rejection reason">
@@ -736,18 +653,14 @@
 												<span>rough bom</span>
 											</h4>
 											<span class="card-head-meta">
-												{plan.bom.length} items{plan.bomTotal !== null
-													? ` · est. ${formatUsd(plan.bomTotal)}`
-													: ''}
+												{plan.bom.length} items · est. {formatUsd(bomTotal)}
 											</span>
 										</div>
 									{/snippet}
 									<Table
 										columns={bomColumns}
 										rows={buildBomRows(visibleBom)}
-										caption={plan.bomTotal !== null
-											? `Total rough estimate: ${formatUsd(plan.bomTotal)} (excludes shipping/tax)`
-											: 'Rough BOM estimate'}
+										caption={`Total rough estimate: ${formatUsd(bomTotal)} (excludes shipping/tax)`}
 										compact
 										striped
 										label="Rough BOM"
@@ -1082,6 +995,7 @@
 			}}
 		>
 			<input type="hidden" name="pitchId" value={selectedPitch.id} />
+			<input type="hidden" name="version" value={selectedPitch.version} />
 			{#if rejectError}
 				<Alert variant="danger">{rejectError}</Alert>
 			{/if}

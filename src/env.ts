@@ -41,12 +41,12 @@ export const variables = defineEnvVars({
 	},
 	SLACK_PITCHES_CHANNEL_ID: {
 		description:
-			'#unenshittify-pitches channel id where top-level user messages create Tier 4 pitch submissions',
+			'#unenshittify-pitches channel id where tier 4 pitches from slack and the website get posted',
 		schema: optional
 	},
 	SLACK_PITCH_REVIEW_CHANNEL_ID: {
 		description:
-			'optional private channel id where pitch review cards with approve/reject buttons are posted instead of in #unenshittify-pitches',
+			'optional private channel id for pitch review cards with approve/reject buttons. without it, pitches are only reviewed on /review/pitches',
 		schema: optional
 	},
 	SLACK_SHIPLOG_CHANNEL_ID: {

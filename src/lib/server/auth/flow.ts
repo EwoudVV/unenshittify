@@ -3,6 +3,7 @@ import type { Cookies } from '@sveltejs/kit';
 import { grantPasskeyRegProof } from '#lib/server/passkeys.ts';
 import { buildAuthorizeUrl, exchangeCode, fetchUserInfo, HcaError, type HcaConfig } from './hca.ts';
 import { safeNext } from './next.ts';
+import { claimApprovedPitches } from '../pitches/store.ts';
 import { createSession, setSessionCookie, type SessionUser } from './session.ts';
 import { upsertUserFromHca } from './users.ts';
 
@@ -112,6 +113,8 @@ export async function finishLogin(opts: {
 		}
 
 		const user = await upsertUserFromHca(info, { fetchFn: opts.fetchFn });
+		// a tier 4 pitch can be approved before they ever sign in. now it gets its project
+		if (user.slackId) await claimApprovedPitches(user.slackId);
 		const session = await createSession(user.id);
 		setSessionCookie(cookies, session.token, session.expiresAt, secure);
 		return next;

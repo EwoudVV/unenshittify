@@ -24,17 +24,24 @@ import {
 	PITCH_SUBMIT_MODAL_CALLBACK_ID,
 	derivePitchPageUrl,
 	formatEstimateAndPlan,
+	formatStructuredPitchText,
+	MAX_MODAL_METADATA,
+	MAX_PITCH_DEMO,
+	MAX_PITCH_HOURS,
+	MAX_PITCH_NAME,
+	parsePitchActionValue,
 	type BomItem,
 	type PitchSubmitModalMetadata,
 	type StructuredPitchFields
 } from '../pitches/blocks.ts';
-import { PITCH_MESSAGES } from '../pitches/messages.ts';
+import { PITCH_MESSAGES, type PitchReviewProblem } from '../pitches/messages.ts';
 import { PitchService, type PitchSlackClient } from '../pitches/service.ts';
 import {
 	createProjectFromApprovedPitch,
 	PrismaPitchStore,
 	type PitchStore
 } from '../pitches/store.ts';
+import { pitchVersion } from '../pitches/version.ts';
 import { PrismaRoleStore, type RoleStore } from '../roles.ts';
 import { StaffChannel, StaffRoleStore, slackChannelMembers } from '../staff.ts';
 import {
@@ -344,8 +351,9 @@ export async function handlePitchButtonAction(
 		return;
 	}
 
-	const pitchId = Number.parseInt(input.value ?? '', 10);
-	if (!Number.isFinite(pitchId)) return;
+	const target = parsePitchActionValue(input.value);
+	if (!target) return;
+	const { pitchId, seenVersion } = target;
 
 	const pitches = deps.pitches ?? new PrismaPitchStore();
 
@@ -375,7 +383,14 @@ export async function handlePitchButtonAction(
 			return;
 		}
 		if (!input.triggerId) return;
-		await service.openEditModal({ pitchId, triggerId: input.triggerId });
+		if (!(await service.openEditModal({ pitchId, triggerId: input.triggerId }))) {
+			await service.sendEphemeralNotice({
+				channelId: originChannelId,
+				userId: input.actorSlackId,
+				threadTs: inPublicThread ? pitch.threadTs : undefined,
+				text: PITCH_MESSAGES.cannotOpenEditForm(service.editUrl(pitchId))
+			});
+		}
 		return;
 	}
 
@@ -398,7 +413,15 @@ export async function handlePitchButtonAction(
 			});
 			return;
 		}
-		await service.deletePitch({ pitchId, actorSlackId: input.actorSlackId });
+		const res = await service.deletePitch({ pitchId, actorSlackId: input.actorSlackId });
+		if (!res.ok) {
+			await service.sendEphemeralNotice({
+				channelId: originChannelId,
+				userId: input.actorSlackId,
+				threadTs: inPublicThread ? pitch.threadTs : undefined,
+				text: PITCH_MESSAGES.ownerActionProblem(res.reason)
+			});
+		}
 		return;
 	}
 
@@ -422,24 +445,93 @@ export async function handlePitchButtonAction(
 		return;
 	}
 
+	const refused = async (reason: PitchReviewProblem) => {
+		// the card they pressed was out of date, so draw it again
+		if (reason === 'changed') await service.refreshCards(pitchId);
+		await service.sendEphemeralNotice({
+			channelId: originChannelId,
+			userId: input.actorSlackId,
+			threadTs: inPublicThread ? pitch.threadTs : undefined,
+			text: PITCH_MESSAGES.reviewProblem(reason)
+		});
+	};
+
 	if (input.actionId === PITCH_ACTION_IDS.APPROVE) {
-		await service.approvePitch({ pitchId, actorSlackId: input.actorSlackId });
+		const res = await service.approvePitch({
+			pitchId,
+			actorSlackId: input.actorSlackId,
+			seenVersion
+		});
+		if (!res.ok) await refused(res.reason);
 		return;
 	}
 
 	if (input.actionId === PITCH_ACTION_IDS.REOPEN) {
-		await service.reopenPitch({ pitchId, actorSlackId: input.actorSlackId });
+		const res = await service.reopenPitch({
+			pitchId,
+			actorSlackId: input.actorSlackId,
+			seenVersion
+		});
+		if (!res.ok) await refused(res.reason);
 		return;
 	}
 
 	if (input.actionId === PITCH_ACTION_IDS.REJECT) {
 		if (!input.triggerId) return;
+		if (seenVersion && seenVersion !== pitchVersion(pitch)) {
+			await refused('changed');
+			return;
+		}
 		await service.openRejectModal({
 			pitchId,
 			triggerId: input.triggerId,
-			originChannelId
+			originChannelId,
+			seenVersion
 		});
 	}
+}
+
+/**
+ * saves what someone sent from the slack form. the form is already closed by then, so when it
+ * doesnt work wipey says so and gives them their text back
+ */
+export async function savePitchFromModal(
+	input: {
+		channelId: string;
+		editPitchId?: number;
+		fields: StructuredPitchFields;
+		actorSlackId: string;
+	},
+	deps: { service?: PitchService } = {}
+): Promise<boolean> {
+	const service = deps.service ?? getPitchService();
+	let problem: string = PITCH_MESSAGES.pitchNotPosted;
+	try {
+		if (input.editPitchId) {
+			const res = await service.editStructuredPitch({
+				pitchId: input.editPitchId,
+				actorSlackId: input.actorSlackId,
+				fields: input.fields
+			});
+			if (res.ok) return true;
+			problem = PITCH_MESSAGES.ownerActionProblem(res.reason);
+		} else {
+			const pitch = await service.createStructuredPitch({
+				slackUserId: input.actorSlackId,
+				channelId: input.channelId,
+				fields: input.fields
+			});
+			if (pitch) return true;
+		}
+	} catch (error) {
+		console.error('Failed to save a pitch from the slack form:', error);
+	}
+	await service.notifyPerson({
+		channelId: input.channelId,
+		userId: input.actorSlackId,
+		text: PITCH_MESSAGES.pitchNotSaved(problem, formatStructuredPitchText(input.fields))
+	});
+	return false;
 }
 
 export interface PitchSubmitModalInput {
@@ -497,7 +589,15 @@ function parseBomMetadata(raw?: string, fallbackChannelId?: string): PitchSubmit
 		typeof parsed.editPitchId === 'number' && Number.isInteger(parsed.editPitchId)
 			? parsed.editPitchId
 			: undefined;
-	return { channelId, ...(editPitchId ? { editPitchId } : {}), kind, bom, bomSeq };
+	const lockedName = typeof parsed.lockedName === 'string' ? parsed.lockedName : undefined;
+	return {
+		channelId,
+		...(editPitchId ? { editPitchId } : {}),
+		...(lockedName ? { lockedName } : {}),
+		kind,
+		bom,
+		bomSeq
+	};
 }
 
 export function applyBomAddAction(
@@ -518,7 +618,7 @@ export function applyBomAddAction(
 		return { ...metadata, bom, bomSeq, bomError: `Maximum of ${MAX_BOM_ROWS} BOM rows reached.` };
 	}
 	const nextBom = [...bom, { item: item.slice(0, 80), price: Math.round(price * 100) / 100 }];
-	if (JSON.stringify({ ...metadata, bom: nextBom, bomSeq: bomSeq + 1 }).length > 2900) {
+	if (JSON.stringify({ ...metadata, bom: nextBom, bomSeq: bomSeq + 1 }).length > MAX_MODAL_METADATA - 100) {
 		return { ...metadata, bom, bomSeq, bomError: 'BOM list is full for this Slack modal.' };
 	}
 	return { ...metadata, kind: 'hardware', bom: nextBom, bomSeq: bomSeq + 1 };
@@ -537,7 +637,7 @@ export function parsePitchSubmitModalInput(
 	const getText = (field: { blockId: string; actionId: string }) =>
 		(input.values?.[field.blockId]?.[field.actionId]?.value ?? '').trim();
 
-	const projectName = getText(PITCH_SUBMIT_FIELDS.PROJECT_NAME);
+	const projectName = metadata.lockedName ?? getText(PITCH_SUBMIT_FIELDS.PROJECT_NAME);
 	const rawKind =
 		input.values?.[PITCH_SUBMIT_FIELDS.KIND.blockId]?.[PITCH_SUBMIT_FIELDS.KIND.actionId]
 			?.selected_option?.value ?? metadata.kind ?? '';
@@ -591,11 +691,16 @@ export function parsePitchSubmitModalInput(
 		channelId: metadata.channelId,
 		...(metadata.editPitchId ? { editPitchId: metadata.editPitchId } : {}),
 		fields: {
-			projectName: projectName.slice(0, 120),
+			projectName: projectName.slice(0, MAX_PITCH_NAME),
 			kind,
 			replacesWhat: replacesWhat.slice(0, 1000),
 			scopeSummary: scopeSummary.slice(0, 1500),
-			estimateAndPlan: formatEstimateAndPlan({ hours, kind, demo, bom }),
+			estimateAndPlan: formatEstimateAndPlan({
+				hours: hours.slice(0, MAX_PITCH_HOURS),
+				kind,
+				demo: demo.slice(0, MAX_PITCH_DEMO),
+				bom
+			}),
 			extraLinks: extraLinks ? extraLinks.slice(0, 500) : null
 		}
 	};
@@ -611,11 +716,11 @@ export async function parsePitchRejectModalInput(
 	input: PitchRejectModalInput,
 	deps: { service?: PitchService } = {}
 ): Promise<
-	| { ok: true; pitchId: number; reason: string }
+	| { ok: true; pitchId: number; reason: string; seenVersion?: string }
 	| { ok: false; blockError: Record<string, string> }
 	| { ok: false; ignored: true }
 > {
-	let metadata: { pitchId?: number; originChannelId?: string } = {};
+	let metadata: { pitchId?: number; originChannelId?: string; seenVersion?: string } = {};
 	try {
 		metadata = JSON.parse(input.privateMetadata ?? '{}');
 	} catch {
@@ -646,7 +751,12 @@ export async function parsePitchRejectModalInput(
 		};
 	}
 
-	return { ok: true, pitchId, reason };
+	return {
+		ok: true,
+		pitchId,
+		reason,
+		...(metadata.seenVersion ? { seenVersion: metadata.seenVersion } : {})
+	};
 }
 
 export function verifySlackSignature(
@@ -828,19 +938,7 @@ export async function startSlackSocketModeIfConfigured(): Promise<void> {
 				return;
 			}
 			await ack();
-			if (parsed.editPitchId) {
-				await getPitchService().editStructuredPitch({
-					pitchId: parsed.editPitchId,
-					actorSlackId: body.user.id,
-					fields: parsed.fields
-				});
-				return;
-			}
-			await getPitchService().createStructuredPitch({
-				slackUserId: body.user.id,
-				channelId: parsed.channelId,
-				fields: parsed.fields
-			});
+			await savePitchFromModal({ ...parsed, actorSlackId: body.user.id });
 		});
 
 		app.view(PITCH_REJECT_MODAL_CALLBACK_ID, async ({ ack, body, view }) => {
@@ -861,9 +959,11 @@ export async function startSlackSocketModeIfConfigured(): Promise<void> {
 			const res = await getPitchService().rejectPitch({
 				pitchId: parsed.pitchId,
 				actorSlackId: body.user.id,
-				reason: parsed.reason
+				reason: parsed.reason,
+				seenVersion: parsed.seenVersion
 			});
-			if (!res.ok && res.reason === 'self_review') {
+			if (!res.ok) {
+				if (res.reason === 'changed') await getPitchService().refreshCards(parsed.pitchId);
 				let originChannelId = SLACK_PITCH_REVIEW_CHANNEL_ID || SLACK_PITCHES_CHANNEL_ID || '';
 				try {
 					const meta = JSON.parse(view.private_metadata || '{}') as { originChannelId?: string };
@@ -875,7 +975,7 @@ export async function startSlackSocketModeIfConfigured(): Promise<void> {
 					await getPitchService().sendEphemeralNotice({
 						channelId: originChannelId,
 						userId: body.user.id,
-						text: PITCH_MESSAGES.cannotReviewOwnPitch
+						text: PITCH_MESSAGES.reviewProblem(res.reason)
 					});
 				}
 			}

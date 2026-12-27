@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { goto, invalidateAll } from '$app/navigation';
+	import { MAX_BOM_ROWS, MAX_PITCH_DEMO, MAX_PITCH_NAME } from '#lib/pitchPlan.ts';
+	import { takePitchDraft } from '#lib/pitchDraft.ts';
 	import Alert from '#ui/Alert.svelte';
 	import Badge from '#ui/Badge.svelte';
 	import Button from '#ui/Button.svelte';
@@ -11,6 +13,7 @@
 	import Tabs, { type TabItem } from '#ui/Tabs.svelte';
 	import Textarea from '#ui/Textarea.svelte';
 	import '#ui/tokens.css';
+	import { onMount, untrack } from 'svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -45,6 +48,19 @@
 	let submitting = $state(false);
 	let editingPitchId = $state<number | null>(null);
 	let editingStatus = $state<string | null>(null);
+	const locked = $derived(Boolean(editingPitchId && data.editPitch?.locked));
+
+	// what they already typed on /projects/new before picking tier 4 there
+	onMount(() => {
+		if (data.editPitch) return;
+		const draft = takePitchDraft();
+		if (!draft) return;
+		projectName = draft.projectName;
+		kind = draft.kind;
+		replacesWhat = draft.replacesWhat;
+		scopeSummary = draft.scopeSummary;
+		extraLinks = draft.extraLinks;
+	});
 
 	$effect(() => {
 		const ep = data.editPitch;
@@ -53,9 +69,11 @@
 			editingStatus = null;
 			return;
 		}
-		if (editingPitchId === ep.id) return;
-		editingPitchId = ep.id;
 		editingStatus = ep.status;
+		// only fill the form when a different pitch opens. untracked, or clearing the form would
+		// put the old text straight back in as a new pitch
+		if (untrack(() => editingPitchId) === ep.id) return;
+		editingPitchId = ep.id;
 		projectName = ep.projectName;
 		kind = ep.kind;
 		replacesWhat = ep.replacesWhat;
@@ -167,8 +185,8 @@
 			bomInputError = 'enter a valid price in dollars (e.g. 12.50).';
 			return;
 		}
-		if (bomRows.length >= 35) {
-			bomInputError = 'maximum of 35 bom rows.';
+		if (bomRows.length >= MAX_BOM_ROWS) {
+			bomInputError = `maximum of ${MAX_BOM_ROWS} bom rows.`;
 			return;
 		}
 		bomInputError = '';
@@ -246,7 +264,11 @@
 		</p>
 
 		<div class="badge-row">
-			<Tabs items={kindTabs} bind:value={kind} size="sm" wobble="interact" />
+			{#if locked}
+				<Badge variant="outline" size="sm">{kind}</Badge>
+			{:else}
+				<Tabs items={kindTabs} bind:value={kind} size="sm" wobble="interact" />
+			{/if}
 			<Badge variant="outline" size="sm">tier 4 · 7.5 rolls / hr</Badge>
 			{#if editingPitchId && editingStatus}
 				<Badge variant={statusBadgeVariant(editingStatus)} size="sm">{editingStatus}</Badge>
@@ -332,7 +354,7 @@
 			use:enhance={() => {
 				if (kind === 'hardware' && newBomItem.trim() && newBomPrice.trim()) {
 					const priceNum = parsePrice(newBomPrice);
-					if (Number.isFinite(priceNum) && priceNum >= 0 && bomRows.length < 35) {
+					if (Number.isFinite(priceNum) && priceNum >= 0 && bomRows.length < MAX_BOM_ROWS) {
 						bomRows = [
 							...bomRows,
 							{ id: bomSeq++, item: newBomItem.trim(), price: priceNum.toFixed(2) }
@@ -345,10 +367,13 @@
 				return async ({ result, update }) => {
 					submitting = false;
 					if (result.type === 'success') {
-						const wasEdit = Boolean(editingPitchId);
+						if (editingPitchId) {
+							// stay on the saved pitch: the form already shows whats saved
+							await update({ reset: false });
+							return;
+						}
 						resetForm();
 						await update({ reset: true });
-						if (wasEdit) await goto('/projects/pitch/new', { reset: false, replace: true });
 						await invalidateAll();
 					} else {
 						await update({ reset: false });
@@ -373,8 +398,10 @@
 						<Input
 							id="pitch-name"
 							name="projectName"
-							maxlength={120}
+							maxlength={MAX_PITCH_NAME}
 							required
+							readonly={locked}
+							hint={locked ? 'this pitch is for a project you already have, so its name and type stay' : ''}
 							placeholder="e.g. Pocket Logic Analyzer"
 							error={fieldErrors.projectName}
 							bind:value={projectName}
@@ -483,6 +510,7 @@
 									rows={3}
 									maxlength={500}
 									placeholder="repo, mockups, article showing what got worse, or anything else."
+									error={fieldErrors.extraLinks}
 									bind:value={extraLinks}
 								/>
 							</div>
@@ -538,7 +566,7 @@
 							id="pitch-demo"
 							name="demo"
 							rows={3}
-							maxlength={800}
+							maxlength={MAX_PITCH_DEMO}
 							required
 							placeholder="e.g. public hosted link on Nest, GitHub release binary, CLI package, Chrome/Firefox store..."
 							error={fieldErrors.demo}

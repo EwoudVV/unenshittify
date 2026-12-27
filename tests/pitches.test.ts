@@ -10,13 +10,17 @@ import {
 	buildPitchPublicBlocks,
 	buildPitchThreadReplyBlocks,
 	buildSubmitPitchModal,
-	derivePitchPageUrl
+	derivePitchPageUrl,
+	MAX_BOM_ROWS,
+	pitchActionValue,
+	type StructuredPitchFields
 } from '../src/lib/server/pitches/blocks.ts';
 import { PITCH_MESSAGES } from '../src/lib/server/pitches/messages.ts';
 import { PitchService, type PitchSlackClient } from '../src/lib/server/pitches/service.ts';
 import type {
 	CreatePitchInput,
 	PitchDecisionInput,
+	PitchExpected,
 	PitchStore
 } from '../src/lib/server/pitches/store.ts';
 import {
@@ -31,15 +35,34 @@ import {
 	handlePitchButtonAction,
 	handleSlackMessageEvent,
 	parsePitchRejectModalInput,
-	parsePitchSubmitModalInput
+	parsePitchSubmitModalInput,
+	savePitchFromModal
 } from '../src/lib/server/tickets/runtime.ts';
 
 class InMemoryPitchStore implements PitchStore {
 	private rows: Pitch[] = [];
 	private seq = 1;
 
+	// hands out copies, like a real database: a row read earlier doesnt change by itself
 	async findById(id: number): Promise<Pitch | null> {
-		return this.rows.find((r) => r.id === id) ?? null;
+		const row = this.row(id);
+		return row ? { ...row } : null;
+	}
+
+	private row(id: number): Pitch | undefined {
+		return this.rows.find((r) => r.id === id);
+	}
+
+	private expect(id: number, expected: PitchExpected): Pitch | null {
+		const row = this.row(id);
+		if (!row || row.status !== expected.status) return null;
+		return row.updatedAt.getTime() === expected.updatedAt.getTime() ? row : null;
+	}
+
+	private lastStamp = 0;
+	private stamp(): Date {
+		this.lastStamp = Math.max(Date.now(), this.lastStamp + 1);
+		return new Date(this.lastStamp);
 	}
 
 	async findByThreadTs(threadTs: string): Promise<Pitch | null> {
@@ -75,14 +98,14 @@ class InMemoryPitchStore implements PitchStore {
 			updatedAt: now
 		};
 		this.rows.push(row);
-		return row;
+		return { ...row };
 	}
 
 	async setPublicResponseTs(id: number, publicResponseTs: string | null): Promise<Pitch> {
-		const row = (await this.findById(id))!;
+		const row = this.row(id)!;
 		row.publicResponseTs = publicResponseTs;
-		row.updatedAt = new Date();
-		return row;
+		row.updatedAt = this.stamp();
+		return { ...row };
 	}
 
 	async setReviewMessage(
@@ -90,35 +113,39 @@ class InMemoryPitchStore implements PitchStore {
 		reviewChannelId: string | null,
 		reviewMessageTs: string | null
 	): Promise<Pitch> {
-		const row = (await this.findById(id))!;
+		const row = this.row(id)!;
 		row.reviewChannelId = reviewChannelId;
 		row.reviewMessageTs = reviewMessageTs;
-		row.updatedAt = new Date();
-		return row;
+		row.updatedAt = this.stamp();
+		return { ...row };
 	}
 
-	async decide(id: number, input: PitchDecisionInput): Promise<Pitch | null> {
-		const row = await this.findById(id);
+	async decide(
+		id: number,
+		input: PitchDecisionInput,
+		expected: PitchExpected
+	): Promise<Pitch | null> {
+		const row = this.expect(id, expected);
 		if (!row) return null;
 		row.status = input.status;
 		row.decidedBySlackId = input.decidedBySlackId;
 		row.decidedByName = input.decidedByName;
 		row.rejectionReason = input.status === 'rejected' ? input.rejectionReason : null;
 		row.decidedAt = new Date();
-		row.updatedAt = new Date();
-		return row;
+		row.updatedAt = this.stamp();
+		return { ...row };
 	}
 
-	async reopen(id: number): Promise<Pitch | null> {
-		const row = await this.findById(id);
+	async reopen(id: number, expected: PitchExpected): Promise<Pitch | null> {
+		const row = this.expect(id, expected);
 		if (!row) return null;
 		row.status = 'pending';
 		row.decidedBySlackId = null;
 		row.decidedByName = null;
 		row.rejectionReason = null;
 		row.decidedAt = null;
-		row.updatedAt = new Date();
-		return row;
+		row.updatedAt = this.stamp();
+		return { ...row };
 	}
 
 	async updateContent(
@@ -132,9 +159,10 @@ class InMemoryPitchStore implements PitchStore {
 			extraLinks: string | null;
 			originalText: string;
 			resubmit?: boolean;
-		}
+		},
+		expected: PitchExpected
 	): Promise<Pitch | null> {
-		const row = await this.findById(id);
+		const row = this.expect(id, expected);
 		if (!row) return null;
 		row.projectName = input.projectName;
 		row.kind = input.kind;
@@ -150,11 +178,12 @@ class InMemoryPitchStore implements PitchStore {
 			row.rejectionReason = null;
 			row.decidedAt = null;
 		}
-		row.updatedAt = new Date();
-		return row;
+		row.updatedAt = this.stamp();
+		return { ...row };
 	}
 
-	async deleteById(id: number): Promise<boolean> {
+	async deleteById(id: number, expected: PitchExpected): Promise<boolean> {
+		if (!this.expect(id, expected)) return false;
 		const before = this.rows.length;
 		this.rows = this.rows.filter((r) => r.id !== id);
 		return this.rows.length < before;
@@ -218,7 +247,7 @@ function createMockSlack() {
 	const deleteCalls: Array<Record<string, unknown>> = [];
 	const modalCalls: Array<Record<string, unknown>> = [];
 	const pinAddCalls: Array<Record<string, unknown>> = [];
-	let pinnedItems: Array<{ message?: { ts?: string; blocks?: unknown } }> = [];
+	let pinnedItems: Array<{ message?: { ts?: string; text?: string; blocks?: unknown } }> = [];
 
 	const client: PitchSlackClient = {
 		users: {
@@ -289,7 +318,7 @@ function createMockSlack() {
 		reactionsRemoved,
 		modalCalls,
 		pinAddCalls,
-		setPinnedItems(items: Array<{ message?: { ts?: string; blocks?: unknown } }>) {
+		setPinnedItems(items: Array<{ message?: { ts?: string; text?: string; blocks?: unknown } }>) {
 			pinnedItems = items;
 		}
 	};
@@ -1263,5 +1292,246 @@ describe('Tier 4 pitches in #unenshittify-pitches', () => {
 		const reply = slack.postMessageCalls.at(-1)?.text ?? '';
 		expect(reply).toContain('upgrade pitch has been approved');
 		expect(reply).toContain('https://unenshittify.hackclub.com/projects/777');
+	});
+
+	const fields = (over: Partial<StructuredPitchFields> = {}): StructuredPitchFields => ({
+		projectName: 'Offline Notes',
+		kind: 'software',
+		replacesWhat: 'Subscription note apps with lock-in.',
+		scopeSummary: 'Local-first markdown notes app with sync.',
+		estimateAndPlan: 'Hours: 40h\nDemo: Desktop build',
+		extraLinks: null,
+		...over
+	});
+
+	async function setup(config: Record<string, unknown> = {}) {
+		const store = new InMemoryPitchStore();
+		const roles = new InMemoryRoleStore();
+		await roles.upsertMember({ slackUserId: 'U_PITCH_REV', roles: ['pitch_reviewer'] });
+		const slack = createMockSlack();
+		const service = new PitchService(store, roles, slack.client, {
+			workspaceUrl: 'https://hackclub.slack.com',
+			pitchPageUrl: 'https://unenshittify.hackclub.com/projects/pitch/new',
+			...config
+		});
+		const submit = async (over: Partial<StructuredPitchFields> = {}, projectId?: number) =>
+			(await service.createStructuredPitch({
+				slackUserId: 'U_MAKER',
+				channelId: 'C_PITCHES',
+				projectId,
+				fields: fields(over)
+			}))!;
+		return { store, slack, service, submit };
+	}
+
+	it('never lets form text ping people or hide a link in a slack card', async () => {
+		const { slack, service, submit } = await setup({ reviewChannelId: 'C_REVIEW' });
+		const nasty = '<!<!subteam^S1|channel>> <!here> <@U_VICTIM> <https://evil.example|the docs>';
+		const pitch = await submit({
+			projectName: nasty,
+			replacesWhat: nasty,
+			scopeSummary: nasty,
+			estimateAndPlan: `Hours: ${nasty}\nDemo: ${nasty}`,
+			extraLinks: nasty
+		});
+		await service.rejectPitch({ pitchId: pitch.id, actorSlackId: 'U_PITCH_REV', reason: nasty });
+		const sent = JSON.stringify([...slack.postMessageCalls, ...slack.updateCalls]);
+		expect(sent).toContain('&lt;!here&gt;');
+		for (const bad of ['<!', '<@U_VICTIM', '<https://evil']) expect(sent).not.toContain(bad);
+	});
+
+	it('keeps every section of a card inside slacks 3000 characters after escaping', async () => {
+		const { slack, submit } = await setup();
+		await submit({ scopeSummary: '&'.repeat(1500) });
+		const sections = slack.postMessageCalls[0].blocks as Array<{ text?: { text: string } }>;
+		for (const block of sections) expect(block.text?.text.length ?? 0).toBeLessThanOrEqual(3000);
+		// cut between characters, not in the middle of an &amp;
+		const scope = sections.find((block) => block.text?.text.includes('&amp;&amp;'));
+		expect(scope?.text?.text.split('\n')[1]).toMatch(/^(&amp;)+…$/);
+	});
+
+	it('refuses a decision made on something that changed since', async () => {
+		const { store, slack, service, submit } = await setup();
+		const pitch = await submit();
+		const oldButton = pitchActionValue(pitch);
+		const press = (actionId: string, value: string) =>
+			handlePitchButtonAction(
+				{ actionId, value, actorSlackId: 'U_PITCH_REV', triggerId: 'T', originChannelId: 'C_PITCHES' },
+				{ pitches: store, service }
+			);
+
+		// the maker edits it while a reviewer has the old card open
+		const edited = await service.editStructuredPitch({
+			pitchId: pitch.id,
+			actorSlackId: 'U_MAKER',
+			fields: fields({ scopeSummary: 'Something completely different now.' })
+		});
+		expect(edited.ok).toBe(true);
+		await press(PITCH_ACTION_IDS.APPROVE, oldButton);
+		expect((await store.findById(pitch.id))?.status).toBe('pending');
+		expect(slack.ephemeralCalls.at(-1)?.text).toBe(PITCH_MESSAGES.reviewProblem('changed'));
+
+		// the new card works, and then a stale reject on the pending one doesnt undo it
+		const fresh = pitchActionValue((await store.findById(pitch.id))!);
+		await press(PITCH_ACTION_IDS.APPROVE, fresh);
+		expect((await store.findById(pitch.id))?.status).toBe('approved');
+		await press(PITCH_ACTION_IDS.REJECT, fresh);
+		expect(slack.modalCalls).toHaveLength(0);
+		expect(
+			await service.rejectPitch({
+				pitchId: pitch.id,
+				actorSlackId: 'U_PITCH_REV',
+				reason: 'no',
+				seenVersion: fresh.split(':')[1]
+			})
+		).toEqual({ ok: false, reason: 'changed' });
+		expect((await store.findById(pitch.id))?.status).toBe('approved');
+	});
+
+	it('lets only one of two decisions made at the same moment through', async () => {
+		const { store, service, submit } = await setup();
+		const pitch = await submit();
+		const [a, b] = await Promise.all([
+			service.approvePitch({ pitchId: pitch.id, actorSlackId: 'U_PITCH_REV' }),
+			service.rejectPitch({ pitchId: pitch.id, actorSlackId: 'U_PITCH_REV', reason: 'no' })
+		]);
+		expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1);
+		expect((await store.findById(pitch.id))?.status).toBe(a.ok ? 'approved' : 'rejected');
+	});
+
+	it('leaves the pitch waiting when its project cant be made', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const onApproved = vi
+			.fn()
+			.mockRejectedValueOnce(new Error('db down'))
+			.mockResolvedValueOnce({ created: false, reason: 'project_deleted' })
+			.mockResolvedValueOnce({ created: true, projectId: 7, name: 'Offline Notes' });
+		const { store, slack, service, submit } = await setup({ onApproved });
+		const pitch = await submit();
+		const before = slack.postMessageCalls.length;
+		const approve = () => service.approvePitch({ pitchId: pitch.id, actorSlackId: 'U_PITCH_REV' });
+
+		expect(await approve()).toEqual({ ok: false, reason: 'project_failed' });
+		expect(await approve()).toEqual({ ok: false, reason: 'project_deleted' });
+		expect((await store.findById(pitch.id))?.status).toBe('pending');
+		expect(slack.postMessageCalls).toHaveLength(before);
+		expect((await approve()).ok).toBe(true);
+		vi.restoreAllMocks();
+	});
+
+	it('keeps the name and kind of a pitch for a project that already exists', async () => {
+		const { slack, service, submit } = await setup();
+		const pitch = await submit({}, 777);
+		const edited = await service.editStructuredPitch({
+			pitchId: pitch.id,
+			actorSlackId: 'U_MAKER',
+			fields: fields({ projectName: 'Something Else', kind: 'hardware' })
+		});
+		expect(edited.ok && edited.pitch.projectName).toBe('Offline Notes');
+		expect(edited.ok && edited.pitch.kind).toBe('software');
+
+		await service.openEditModal({ pitchId: pitch.id, triggerId: 'T' });
+		const view = slack.modalCalls[0].view as { private_metadata: string; blocks: unknown };
+		expect(JSON.stringify(view.blocks)).not.toContain(PITCH_SUBMIT_FIELDS.PROJECT_NAME.blockId);
+		// without those two inputs the form still sends
+		const value = (field: { actionId: string }, text: string) => ({ [field.actionId]: { value: text } });
+		const parsed = parsePitchSubmitModalInput({
+			privateMetadata: view.private_metadata,
+			values: {
+				[PITCH_SUBMIT_FIELDS.REPLACES.blockId]: value(PITCH_SUBMIT_FIELDS.REPLACES, 'Closed note apps.'),
+				[PITCH_SUBMIT_FIELDS.SCOPE.blockId]: value(PITCH_SUBMIT_FIELDS.SCOPE, 'A local-first notes app.'),
+				[PITCH_SUBMIT_FIELDS.HOURS.blockId]: value(PITCH_SUBMIT_FIELDS.HOURS, '40h'),
+				[PITCH_SUBMIT_FIELDS.DEMO.blockId]: value(PITCH_SUBMIT_FIELDS.DEMO, 'A build')
+			}
+		});
+		expect(parsed.ok && parsed.fields.projectName).toBe('Offline Notes');
+		expect(parsed.ok && parsed.fields.kind).toBe('software');
+	});
+
+	it('deletes a quiet pitch after an edit, with wipeys own notes', async () => {
+		const { slack, service, submit } = await setup();
+		const pitch = await submit();
+		const replies = slack.client.conversations.replies as ReturnType<typeof vi.fn>;
+		const note = { ts: '1700000050.000100', user: 'U_BOT', bot_id: 'B_WIPEY', text: 'updated' };
+		replies.mockResolvedValueOnce({ ok: true, messages: [{ ts: pitch.threadTs }, note] });
+		expect(await service.deletePitch({ pitchId: pitch.id, actorSlackId: 'U_MAKER' })).toEqual({
+			ok: true,
+			deletedMessages: true
+		});
+		expect(slack.deleteCalls).toContainEqual({ channel: 'C_PITCHES', ts: note.ts });
+
+		// a reviewer answering from the website is also posted by wipey, and does count
+		const talked = await submit();
+		replies.mockResolvedValueOnce({
+			ok: true,
+			messages: [
+				{ ts: talked.threadTs },
+				{ ts: '1700000060.000100', bot_id: 'B_WIPEY', username: 'RevSam', text: 'nice' }
+			]
+		});
+		expect(await service.deletePitch({ pitchId: talked.id, actorSlackId: 'U_MAKER' })).toEqual({
+			ok: true,
+			deletedMessages: false
+		});
+	});
+
+	it('gives people their text back when a pitch from slack doesnt save', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { store, slack, service } = await setup();
+		store.create = async () => {
+			throw new Error('db down');
+		};
+		const save = () =>
+			savePitchFromModal(
+				{ channelId: 'C_PITCHES', actorSlackId: 'U_MAKER', fields: fields() },
+				{ service }
+			);
+		expect(await save()).toBe(false);
+		expect(slack.deleteCalls).toHaveLength(1); // no card without a pitch behind it
+		expect(slack.ephemeralCalls[0]).toMatchObject({ channel: 'C_PITCHES', user: 'U_MAKER' });
+		expect(String(slack.ephemeralCalls[0].text)).toContain('Local-first markdown notes app');
+
+		// not in the channel: wipey messages them instead
+		(slack.client.chat.postEphemeral as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+			new Error('user_not_in_channel')
+		);
+		expect(await save()).toBe(false);
+		expect(slack.postMessageCalls.at(-1)?.channel).toBe('U_MAKER');
+		vi.restoreAllMocks();
+	});
+
+	it('sends people to the website when a pitch is too long for the slack edit form', async () => {
+		const { store, slack, submit, service } = await setup();
+		const rows = Array.from({ length: MAX_BOM_ROWS }, (_, i) => `${'x'.repeat(78)}${i} | $1`);
+		const pitch = await submit({
+			kind: 'hardware',
+			estimateAndPlan: `Hours: 40h\nBOM:\n${rows.join('\n')}`
+		});
+		await handlePitchButtonAction(
+			{
+				actionId: PITCH_ACTION_IDS.EDIT,
+				value: String(pitch.id),
+				actorSlackId: 'U_MAKER',
+				triggerId: 'T',
+				originChannelId: 'C_PITCHES'
+			},
+			{ pitches: store, service }
+		);
+		expect(slack.modalCalls).toHaveLength(0);
+		expect(slack.ephemeralCalls[0].text).toContain(`/projects/pitch/new?edit=${pitch.id}`);
+	});
+
+	it('never leaves an unpinned launcher behind, and knows a pinned one by its text', async () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { slack, service } = await setup();
+		(slack.client.pins!.add as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+			new Error('missing_scope')
+		);
+		expect(await service.ensureLauncherMessage('C_PITCHES')).toBe('skipped');
+		expect(slack.deleteCalls).toHaveLength(1);
+
+		slack.setPinnedItems([{ message: { ts: '1.1', text: PITCH_MESSAGES.launcherFallbackText } }]);
+		expect(await service.ensureLauncherMessage('C_PITCHES')).toBe('exists');
+		vi.restoreAllMocks();
 	});
 });

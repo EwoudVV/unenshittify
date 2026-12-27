@@ -72,6 +72,20 @@ export const load: PageServerLoad = async ({ locals }) => {
 		})
 		.filter((item): item is NonNullable<typeof item> => item !== null);
 
+	// a project can be deleted after its pitch, and then theres nothing to open
+	const linkedIds = [...rows, ...tierChanges]
+		.map((row) => row.projectId)
+		.filter((id): id is number => id !== null);
+	const existing =
+		linkedIds.length > 0
+			? await prisma.project.findMany({
+					where: { id: { in: linkedIds }, deletedAt: null },
+					select: { id: true }
+				})
+			: [];
+	const openable = new Set(existing.map((project) => project.id));
+	const openId = (id: number | null) => (id !== null && openable.has(id) ? id : null);
+
 	return {
 		slackLinked: Boolean(user.slackId),
 		pitches: rows.map((p) => ({
@@ -80,11 +94,12 @@ export const load: PageServerLoad = async ({ locals }) => {
 			kind: p.kind,
 			status: p.status,
 			rejectionReason: p.rejectionReason,
-			projectId: p.projectId,
+			projectId: openId(p.projectId),
+			projectDeleted: p.projectId !== null && !openable.has(p.projectId),
 			createdAt: p.createdAt.toISOString(),
 			threadUrl: buildSlackThreadUrl(workspaceUrl, p.channelId, p.threadTs)
 		})),
-		tierChanges
+		tierChanges: tierChanges.map((ev) => ({ ...ev, projectId: openId(ev.projectId) }))
 	};
 };
 
@@ -111,7 +126,7 @@ export const actions: Actions = {
 					? 'that pitch no longer exists.'
 					: res.reason === 'forbidden'
 						? PITCH_MESSAGES.unauthorizedPitchOwnerAction
-						: PITCH_MESSAGES.cannotDeleteDecidedPitch;
+						: PITCH_MESSAGES.ownerActionProblem(res.reason);
 			return fail(status, { problem });
 		}
 		return { ok: true, deleted: true };
