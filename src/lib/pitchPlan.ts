@@ -20,6 +20,16 @@ export const MAX_PITCH_NAME = 80;
 export const MAX_PITCH_HOURS = 80;
 export const MAX_PITCH_DEMO = 800;
 
+export const MAX_PITCH_HOURS_TOTAL = 1000;
+export const PITCH_HOURS_PROBLEM = `enter your estimated hours as one number, like 60 (up to ${MAX_PITCH_HOURS_TOTAL}).`;
+
+/** '60', '~60h' and '60 hours' become '60h'. null for anything that isnt one real amount of hours */
+export function parsePitchHours(raw: string | null | undefined): string | null {
+	const match = (raw ?? '').trim().match(/^~?\s*(\d{1,4}(?:\.\d{1,2})?)\s*(?:h|hrs?|hours?)?$/i);
+	const hours = match ? Number(match[1]) : 0;
+	return hours > 0 && hours <= MAX_PITCH_HOURS_TOTAL ? `${hours}h` : null;
+}
+
 export function formatUsd(amount: number): string {
 	return `$${amount.toFixed(2).replace(/\.00$/, '')}`;
 }

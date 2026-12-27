@@ -40,12 +40,16 @@ export const PITCH_MESSAGES = {
 			? `:pencil2: <@${escapeMrkdwn(actorSlackId)}> updated this pitch and resubmitted it for review.`
 			: `:pencil2: <@${escapeMrkdwn(actorSlackId)}> updated this pitch.`,
 
+	pitchDeletedByTeam: (actorSlackId: string) =>
+		`:no_entry_sign: *Deleted by <@${escapeMrkdwn(actorSlackId)}> from the team*`,
+
 	pitchWithdrawn: (actorSlackId?: string | null) => {
 		const who = actorSlackId ? `<@${escapeMrkdwn(actorSlackId)}>` : 'the maker';
 		return `:no_entry_sign: *Withdrawn by ${who}*`;
 	},
 
-	unauthorizedPitchOwnerAction: 'Only the person who submitted this pitch can edit or delete it.',
+	unauthorizedPitchEdit: 'Only the person who submitted this pitch can edit it.',
+	unauthorizedPitchDelete: 'Only the person who submitted this pitch or the team can delete it.',
 	cannotEditApprovedPitch: 'Approved pitches cannot be edited.',
 	cannotDeleteDecidedPitch: 'Only pending pitches can be deleted.',
 
@@ -54,7 +58,7 @@ export const PITCH_MESSAGES = {
 	) =>
 		({
 			not_found: 'That pitch no longer exists.',
-			forbidden: 'Only the person who submitted this pitch can edit or delete it.',
+			forbidden: 'Only the person who submitted this pitch can edit it.',
 			approved: 'Approved pitches cannot be edited.',
 			not_pending: 'Only pending pitches can be deleted.',
 			changed:

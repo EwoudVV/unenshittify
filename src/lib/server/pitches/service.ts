@@ -275,6 +275,11 @@ export class PitchService {
 		return { ok: true, pitch: latestPitch, resubmitted };
 	}
 
+	/** the maker can delete their own pitch, and anyone in the staff channel can delete any */
+	async canDeletePitch(pitch: Pitch, slackUserId: string): Promise<boolean> {
+		return pitch.slackUserId === slackUserId || this.roles.hasSupportAccess(slackUserId);
+	}
+
 	async deletePitch(input: {
 		pitchId: number;
 		actorSlackId: string;
@@ -284,13 +289,19 @@ export class PitchService {
 	> {
 		const existing = await this.pitches.findById(input.pitchId);
 		if (!existing) return { ok: false, reason: 'not_found' };
-		if (existing.slackUserId !== input.actorSlackId) return { ok: false, reason: 'forbidden' };
+		if (!(await this.canDeletePitch(existing, input.actorSlackId))) {
+			return { ok: false, reason: 'forbidden' };
+		}
 		if (existing.status !== 'pending') return { ok: false, reason: 'not_pending' };
+		const byTeam = existing.slackUserId !== input.actorSlackId;
+		const goneNote = byTeam
+			? PITCH_MESSAGES.pitchDeletedByTeam(input.actorSlackId)
+			: PITCH_MESSAGES.pitchWithdrawn(existing.slackUserId);
 
 		// Same thread-safety rule as tickets: only delete the card if nobody else replied in the thread.
 		const { hasHumanReplies, ownNotes } = await this.readThreadReplies(existing);
 		// the row goes first: if someone approved it just now, slack is left alone
-		if (!(await this.pitches.deleteById(existing.id, existing))) {
+		if (!(await this.pitches.deleteById(existing.id, existing, byTeam ? input.actorSlackId : null))) {
 			return { ok: false, reason: 'changed' };
 		}
 		if (!hasHumanReplies) {
@@ -302,19 +313,20 @@ export class PitchService {
 					? this.slack.chat
 							.delete({ channel: existing.channelId, ts: existing.publicResponseTs })
 							.catch(() => {})
-					: Promise.resolve(),
-				this.slack.chat
-					.delete({ channel: existing.channelId, ts: existing.threadTs })
-					.catch(() => {})
+					: Promise.resolve()
 			]);
+			// the card goes last: slack leaves "this message was deleted" behind if it still has replies
+			await this.slack.chat
+				.delete({ channel: existing.channelId, ts: existing.threadTs })
+				.catch(() => {});
 		} else {
 			await Promise.all([
 				this.slack.chat
 					.update({
 						channel: existing.channelId,
 						ts: existing.threadTs,
-						blocks: buildWithdrawnPitchBlocks(existing),
-						text: PITCH_MESSAGES.pitchWithdrawn(existing.slackUserId)
+						blocks: buildWithdrawnPitchBlocks(existing, goneNote),
+						text: goneNote
 					})
 					.catch(() => {}),
 				existing.publicResponseTs
@@ -328,12 +340,12 @@ export class PitchService {
 										elements: [
 											{
 												type: 'mrkdwn',
-												text: PITCH_MESSAGES.pitchWithdrawn(existing.slackUserId)
+												text: goneNote
 											}
 										]
 									}
 								],
-								text: PITCH_MESSAGES.pitchWithdrawn(existing.slackUserId)
+								text: goneNote
 							})
 							.catch(() => {})
 					: Promise.resolve(),

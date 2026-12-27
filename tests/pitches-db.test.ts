@@ -208,6 +208,34 @@ describe.skipIf(!url)('pitches against a real database', () => {
 		expect((await approve(pitch)).result).toEqual({ created: false, reason: 'project_deleted' });
 	});
 
+	it('keeps a deleted pitch in the log when the team deletes it, not when the maker does', async () => {
+		const logged = (pitch: Pitch) =>
+			getPrisma().auditEvent.findMany({
+				where: { action: 'pitch.delete', targetId: String(pitch.id) }
+			});
+		const pitch = await pitchFor(maker.slackId);
+		expect(await store.deleteById(pitch.id, pitch, reviewer.slackId)).toBe(true);
+		expect(await store.deleteById(pitch.id, pitch, reviewer.slackId)).toBe(false);
+		expect(await store.findById(pitch.id)).toBeNull();
+		expect(await logged(pitch)).toMatchObject([
+			{
+				actorId: reviewer.slackId,
+				affectedUserId: maker.id,
+				details: { projectName: 'Offline Notes', makerSlackId: maker.slackId, text: 'x' }
+			}
+		]);
+
+		const own = await pitchFor(maker.slackId);
+		expect(await store.deleteById(own.id, own)).toBe(true);
+		expect(await logged(own)).toEqual([]);
+
+		// approved in the meantime: nothing is deleted or logged
+		const raced = await pitchFor(maker.slackId);
+		await approve(raced);
+		expect(await store.deleteById(raced.id, raced, reviewer.slackId)).toBe(false);
+		expect(await logged(raced)).toEqual([]);
+	});
+
 	it('shows every waiting pitch to reviewers, however many are decided', async () => {
 		const old = await pitchFor(maker.slackId);
 		for (let i = 0; i < 4; i++) {

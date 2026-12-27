@@ -27,7 +27,6 @@ import {
 	formatStructuredPitchText,
 	MAX_MODAL_METADATA,
 	MAX_PITCH_DEMO,
-	MAX_PITCH_HOURS,
 	MAX_PITCH_NAME,
 	parsePitchActionValue,
 	type BomItem,
@@ -36,6 +35,7 @@ import {
 } from '../pitches/blocks.ts';
 import { PITCH_MESSAGES, type PitchReviewProblem } from '../pitches/messages.ts';
 import { PitchService, type PitchSlackClient } from '../pitches/service.ts';
+import { parsePitchHours, PITCH_HOURS_PROBLEM } from '../../pitchPlan.ts';
 import {
 	createProjectFromApprovedPitch,
 	PrismaPitchStore,
@@ -369,7 +369,7 @@ export async function handlePitchButtonAction(
 				channelId: originChannelId,
 				userId: input.actorSlackId,
 				threadTs: inPublicThread ? pitch.threadTs : undefined,
-				text: PITCH_MESSAGES.unauthorizedPitchOwnerAction
+				text: PITCH_MESSAGES.unauthorizedPitchEdit
 			});
 			return;
 		}
@@ -395,12 +395,12 @@ export async function handlePitchButtonAction(
 	}
 
 	if (input.actionId === PITCH_ACTION_IDS.DELETE) {
-		if (pitch.slackUserId !== input.actorSlackId) {
+		if (!(await service.canDeletePitch(pitch, input.actorSlackId))) {
 			await service.sendEphemeralNotice({
 				channelId: originChannelId,
 				userId: input.actorSlackId,
 				threadTs: inPublicThread ? pitch.threadTs : undefined,
-				text: PITCH_MESSAGES.unauthorizedPitchOwnerAction
+				text: PITCH_MESSAGES.unauthorizedPitchDelete
 			});
 			return;
 		}
@@ -643,7 +643,7 @@ export function parsePitchSubmitModalInput(
 			?.selected_option?.value ?? metadata.kind ?? '';
 	const replacesWhat = getText(PITCH_SUBMIT_FIELDS.REPLACES);
 	const scopeSummary = getText(PITCH_SUBMIT_FIELDS.SCOPE);
-	const hours = getText(PITCH_SUBMIT_FIELDS.HOURS);
+	const hours = parsePitchHours(getText(PITCH_SUBMIT_FIELDS.HOURS));
 	const demo = getText(PITCH_SUBMIT_FIELDS.DEMO);
 	const extraLinks = getText(PITCH_SUBMIT_FIELDS.LINKS) || null;
 
@@ -663,7 +663,7 @@ export function parsePitchSubmitModalInput(
 			"Please describe what you're building and why it's Tier 4 (at least 20 characters).";
 	}
 	if (!hours) {
-		blockErrors[PITCH_SUBMIT_FIELDS.HOURS.blockId] = 'Please enter your estimated hours.';
+		blockErrors[PITCH_SUBMIT_FIELDS.HOURS.blockId] = `Please ${PITCH_HOURS_PROBLEM}`;
 	}
 
 	const bom: BomItem[] = [...(metadata.bom ?? [])];
@@ -681,7 +681,7 @@ export function parsePitchSubmitModalInput(
 		blockErrors[PITCH_SUBMIT_FIELDS.DEMO.blockId] = 'Please explain how you will demo it.';
 	}
 
-	if (Object.keys(blockErrors).length > 0) {
+	if (!hours || Object.keys(blockErrors).length > 0) {
 		return { ok: false, blockErrors };
 	}
 
@@ -696,7 +696,7 @@ export function parsePitchSubmitModalInput(
 			replacesWhat: replacesWhat.slice(0, 1000),
 			scopeSummary: scopeSummary.slice(0, 1500),
 			estimateAndPlan: formatEstimateAndPlan({
-				hours: hours.slice(0, MAX_PITCH_HOURS),
+				hours,
 				kind,
 				demo: demo.slice(0, MAX_PITCH_DEMO),
 				bom

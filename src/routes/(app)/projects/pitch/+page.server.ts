@@ -125,7 +125,7 @@ export const actions: Actions = {
 				res.reason === 'not_found'
 					? 'that pitch no longer exists.'
 					: res.reason === 'forbidden'
-						? PITCH_MESSAGES.unauthorizedPitchOwnerAction
+						? PITCH_MESSAGES.unauthorizedPitchDelete
 						: PITCH_MESSAGES.ownerActionProblem(res.reason);
 			return fail(status, { problem });
 		}

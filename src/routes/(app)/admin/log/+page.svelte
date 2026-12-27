@@ -69,7 +69,7 @@
 		if (action.includes('banner')) return 'megaphone';
 		if (action.includes('revoke')) return 'shield';
 		if (action.startsWith('team.')) return 'users';
-		if (action === 'project.delete') return 'trash';
+		if (action === 'project.delete' || action === 'pitch.delete') return 'trash';
 		if (action === 'project.update') return 'pencil';
 		if (action.startsWith('project.')) return 'folder';
 		if (action.startsWith('ship.') || action.startsWith('review.')) return 'send';
@@ -685,6 +685,16 @@
 				segments: [
 					{ text: 'deleted', tone: 'danger' },
 					...(target ? [{ text: target, tone: 'strong' as const }] : [])
+				]
+			};
+		}
+		if (event.action === 'pitch.delete') {
+			const name = typeof obj?.projectName === 'string' ? obj.projectName : target;
+			return {
+				segments: [
+					{ text: 'deleted', tone: 'danger' },
+					{ text: 'pitch', tone: 'muted' },
+					...(name ? [{ text: `"${name}"`, tone: 'strong' as const }] : [])
 				]
 			};
 		}

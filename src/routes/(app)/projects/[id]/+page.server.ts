@@ -14,6 +14,8 @@ import { getPrecomputedPalette } from '#lib/server/imagePalette.ts';
 import {
 	MAX_BOM_ROWS,
 	formatEstimateAndPlan,
+	parsePitchHours,
+	PITCH_HOURS_PROBLEM,
 	type BomItem
 } from '#lib/pitchPlan.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
@@ -660,11 +662,8 @@ export const actions: Actions = {
 		} else if (scopeSummary.length > 1500) {
 			fieldErrors.scopeSummary = 'keep this under 1500 characters.';
 		}
-		if (!hours) {
-			fieldErrors.hours = 'enter your estimated hours.';
-		} else if (hours.length > 80) {
-			fieldErrors.hours = 'keep estimated hours under 80 characters.';
-		}
+		const plannedHours = parsePitchHours(hours);
+		if (!plannedHours) fieldErrors.hours = PITCH_HOURS_PROBLEM;
 
 		if (extraLinks.length > 500) fieldErrors.extraLinks = 'keep this under 500 characters.';
 
@@ -694,7 +693,7 @@ export const actions: Actions = {
 			}
 		}
 
-		if (Object.keys(fieldErrors).length > 0) {
+		if (!plannedHours || Object.keys(fieldErrors).length > 0) {
 			return fail(400, {
 				pitchFieldErrors: fieldErrors,
 				pitchProblem: 'please fix the highlighted fields before submitting.'
@@ -722,7 +721,7 @@ export const actions: Actions = {
 				scopeSummary,
 				estimateAndPlan: formatEstimateAndPlan({
 					kind: project.kind,
-					hours,
+					hours: plannedHours,
 					demo,
 					bom
 				}),

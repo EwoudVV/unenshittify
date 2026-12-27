@@ -14,7 +14,7 @@ import { buildSlackThreadUrl, sanitizeBroadcastMentions } from '../tickets/block
 import { escapeMrkdwn, PITCH_MESSAGES } from './messages.ts';
 import { pitchVersion } from './version.ts';
 
-export { formatEstimateAndPlan, MAX_BOM_ROWS, MAX_PITCH_DEMO, MAX_PITCH_HOURS, MAX_PITCH_NAME };
+export { formatEstimateAndPlan, MAX_BOM_ROWS, MAX_PITCH_DEMO, MAX_PITCH_NAME };
 export type { BomItem };
 
 export const PITCH_ACTION_IDS = {
@@ -575,7 +575,7 @@ export function buildSubmitPitchModal(
 					: {}),
 				placeholder: {
 					type: 'plain_text',
-					text: 'e.g. ~60h total (or 45h design + 25h build)'
+					text: 'e.g. 60'
 				}
 			}
 		}
@@ -840,7 +840,7 @@ function buildPitchOwnerActionElements(pitch: Pitch) {
 }
 
 /** Displayed on the top-level pitch card when a maker deletes a pitch whose thread has replies. */
-export function buildWithdrawnPitchBlocks(pitch: Pitch): KnownBlock[] {
+export function buildWithdrawnPitchBlocks(pitch: Pitch, note: string): KnownBlock[] {
 	return [
 		buildMakerHeaderBlock(pitch),
 		...(pitch.projectName
@@ -859,7 +859,7 @@ export function buildWithdrawnPitchBlocks(pitch: Pitch): KnownBlock[] {
 			elements: [
 				{
 					type: 'mrkdwn',
-					text: PITCH_MESSAGES.pitchWithdrawn(pitch.slackUserId)
+					text: note
 				}
 			]
 		}

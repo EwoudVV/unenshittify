@@ -4,9 +4,10 @@ import { fail, redirect } from '@sveltejs/kit';
 import {
 	MAX_BOM_ROWS,
 	MAX_PITCH_DEMO,
-	MAX_PITCH_HOURS,
 	MAX_PITCH_NAME,
+	PITCH_HOURS_PROBLEM,
 	formatEstimateAndPlan,
+	parsePitchHours,
 	parsePitchPlan,
 	type BomItem
 } from '#lib/pitchPlan.ts';
@@ -50,7 +51,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 					kind: (editCandidate.kind ?? 'software') as ProjectKind,
 					replacesWhat: editCandidate.replacesWhat ?? '',
 					scopeSummary: editCandidate.scopeSummary ?? '',
-					hours: parts.hours,
+					// older pitches could have any text here. an empty field beats a made up number
+					hours: parsePitchHours(parts.hours) ?? '',
 					demo: parts.demo,
 					bom: parts.bom.map((r) => ({ item: r.item, price: r.price.toFixed(2) })),
 					extraLinks: editCandidate.extraLinks ?? ''
@@ -125,10 +127,8 @@ export const actions: Actions = {
 		} else if (scopeSummary.length > 1500) {
 			fieldErrors.scopeSummary = 'keep this under 1500 characters.';
 		}
-		if (!hours) fieldErrors.hours = 'enter your estimated hours.';
-		else if (hours.length > MAX_PITCH_HOURS) {
-			fieldErrors.hours = `keep estimated hours under ${MAX_PITCH_HOURS} characters.`;
-		}
+		const plannedHours = parsePitchHours(hours);
+		if (!plannedHours) fieldErrors.hours = PITCH_HOURS_PROBLEM;
 		if (rawKind === 'software') {
 			if (!demo) fieldErrors.demo = 'explain how you will demo your project.';
 			else if (demo.length > MAX_PITCH_DEMO) {
@@ -163,7 +163,7 @@ export const actions: Actions = {
 			}
 		}
 
-		if (Object.keys(fieldErrors).length > 0) {
+		if (!plannedHours || Object.keys(fieldErrors).length > 0) {
 			return fail(400, {
 				problem: 'please fix the highlighted fields.',
 				fieldErrors,
@@ -177,7 +177,7 @@ export const actions: Actions = {
 			kind,
 			replacesWhat,
 			scopeSummary,
-			estimateAndPlan: formatEstimateAndPlan({ hours, kind, demo, bom }),
+			estimateAndPlan: formatEstimateAndPlan({ hours: plannedHours, kind, demo, bom }),
 			extraLinks
 		};
 
@@ -193,7 +193,7 @@ export const actions: Actions = {
 					res.reason === 'not_found'
 						? 'that pitch no longer exists.'
 						: res.reason === 'forbidden'
-							? PITCH_MESSAGES.unauthorizedPitchOwnerAction
+							? PITCH_MESSAGES.unauthorizedPitchEdit
 							: PITCH_MESSAGES.ownerActionProblem(res.reason);
 				return fail(status, { problem, values });
 			}
@@ -252,7 +252,7 @@ export const actions: Actions = {
 				res.reason === 'not_found'
 					? 'that pitch no longer exists.'
 					: res.reason === 'forbidden'
-						? PITCH_MESSAGES.unauthorizedPitchOwnerAction
+						? PITCH_MESSAGES.unauthorizedPitchDelete
 						: PITCH_MESSAGES.ownerActionProblem(res.reason);
 			return fail(status, { problem });
 		}

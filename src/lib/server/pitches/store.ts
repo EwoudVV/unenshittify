@@ -312,7 +312,8 @@ export interface PitchStore {
 		},
 		expected: PitchExpected
 	): Promise<Pitch | null>;
-	deleteById(id: number, expected: PitchExpected): Promise<boolean>;
+	/** teamSlackId is set when someone from the team deletes another persons pitch, for the log */
+	deleteById(id: number, expected: PitchExpected, teamSlackId?: string | null): Promise<boolean>;
 	list(options?: { status?: PitchStatus; limit?: number; offset?: number }): Promise<Pitch[]>;
 	counts(): Promise<PitchCounts>;
 }
@@ -454,11 +455,44 @@ export class PrismaPitchStore implements PitchStore {
 		return count === 0 ? null : this.findById(id);
 	}
 
-	async deleteById(id: number, expected: PitchExpected): Promise<boolean> {
-		const res = await getPrisma().pitch.deleteMany({
-			where: { id, status: expected.status, updatedAt: expected.updatedAt }
+	async deleteById(
+		id: number,
+		expected: PitchExpected,
+		teamSlackId: string | null = null
+	): Promise<boolean> {
+		return getPrisma().$transaction(async (tx) => {
+			const pitch = teamSlackId ? await tx.pitch.findUnique({ where: { id } }) : null;
+			const res = await tx.pitch.deleteMany({
+				where: { id, status: expected.status, updatedAt: expected.updatedAt }
+			});
+			if (res.count === 0) return false;
+			if (teamSlackId && pitch) {
+				const owner = await tx.user.findUnique({
+					where: { slackId: pitch.slackUserId },
+					select: { id: true }
+				});
+				await logEvent(
+					{
+						actorType: 'staff',
+						actorId: teamSlackId,
+						domain: 'pitch',
+						action: 'pitch.delete',
+						targetType: 'pitch',
+						targetId: String(id),
+						projectId: pitch.projectId ?? undefined,
+						affectedUserId: owner?.id,
+						// the text stays here, so a pitch deleted by mistake isnt lost
+						details: {
+							projectName: pitch.projectName,
+							makerSlackId: pitch.slackUserId,
+							text: pitch.originalText
+						}
+					},
+					tx
+				);
+			}
+			return true;
 		});
-		return res.count > 0;
 	}
 
 	/** what the review page shows: every pitch still waiting, and the newest decided ones */

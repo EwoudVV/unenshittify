@@ -182,8 +182,11 @@ class InMemoryPitchStore implements PitchStore {
 		return { ...row };
 	}
 
-	async deleteById(id: number, expected: PitchExpected): Promise<boolean> {
+	teamDeletes: Array<{ id: number; by: string }> = [];
+
+	async deleteById(id: number, expected: PitchExpected, teamSlackId?: string | null) {
 		if (!this.expect(id, expected)) return false;
+		if (teamSlackId) this.teamDeletes.push({ id, by: teamSlackId });
 		const before = this.rows.length;
 		this.rows = this.rows.filter((r) => r.id !== id);
 		return this.rows.length < before;
@@ -803,7 +806,7 @@ describe('Tier 4 pitches in #unenshittify-pitches', () => {
 					}
 				},
 				[PITCH_SUBMIT_FIELDS.HOURS.blockId]: {
-					[PITCH_SUBMIT_FIELDS.HOURS.actionId]: { value: '45h design + 25h build' }
+					[PITCH_SUBMIT_FIELDS.HOURS.actionId]: { value: '~70 hours' }
 				},
 				pitch_bom_item_block_1: { pitch_bom_item: { value: 'CNC enclosure' } },
 				pitch_bom_price_block_1: { pitch_bom_price: { value: '25.50' } },
@@ -887,7 +890,7 @@ describe('Tier 4 pitches in #unenshittify-pitches', () => {
 					}
 				},
 				[PITCH_SUBMIT_FIELDS.HOURS.blockId]: {
-					[PITCH_SUBMIT_FIELDS.HOURS.actionId]: { value: '60h total' }
+					[PITCH_SUBMIT_FIELDS.HOURS.actionId]: { value: '60' }
 				},
 				[PITCH_SUBMIT_FIELDS.DEMO.blockId]: {
 					[PITCH_SUBMIT_FIELDS.DEMO.actionId]: { value: ' ' }
@@ -1454,11 +1457,20 @@ describe('Tier 4 pitches in #unenshittify-pitches', () => {
 		const replies = slack.client.conversations.replies as ReturnType<typeof vi.fn>;
 		const note = { ts: '1700000050.000100', user: 'U_BOT', bot_id: 'B_WIPEY', text: 'updated' };
 		replies.mockResolvedValueOnce({ ok: true, messages: [{ ts: pitch.threadTs }, note] });
+		const gone: string[] = [];
+		(slack.client.chat.delete as ReturnType<typeof vi.fn>).mockImplementation(async ({ ts }) => {
+			// slack leaves a "this message was deleted" stub when a card goes before its replies
+			if (ts !== pitch.threadTs) await new Promise((r) => setTimeout(r, 10));
+			gone.push(ts);
+			return { ok: true };
+		});
 		expect(await service.deletePitch({ pitchId: pitch.id, actorSlackId: 'U_MAKER' })).toEqual({
 			ok: true,
 			deletedMessages: true
 		});
-		expect(slack.deleteCalls).toContainEqual({ channel: 'C_PITCHES', ts: note.ts });
+		expect(gone).toContain(note.ts);
+		expect(gone).toHaveLength(3);
+		expect(gone.at(-1)).toBe(pitch.threadTs);
 
 		// a reviewer answering from the website is also posted by wipey, and does count
 		const talked = await submit();
@@ -1473,6 +1485,99 @@ describe('Tier 4 pitches in #unenshittify-pitches', () => {
 			ok: true,
 			deletedMessages: false
 		});
+	});
+
+	it('lets everyone in the staff channel delete a pitch, but only the maker edit it', async () => {
+		const store = new InMemoryPitchStore();
+		const table = new InMemoryRoleStore();
+		const roles = new StaffRoleStore(table, new StaffChannel('C_BTS', async () => ['U_BTS_ONLY']));
+		const slack = createMockSlack();
+		const service = new PitchService(store, roles, slack.client, {
+			workspaceUrl: 'https://hackclub.slack.com'
+		});
+		const submit = async () =>
+			(await service.createStructuredPitch({
+				slackUserId: 'U_MAKER',
+				channelId: 'C_PITCHES',
+				fields: fields()
+			}))!;
+		const press = (pitch: Pitch, actionId: string, actorSlackId: string) =>
+			handlePitchButtonAction(
+				{
+					actionId,
+					value: String(pitch.id),
+					actorSlackId,
+					triggerId: 'T',
+					originChannelId: 'C_PITCHES'
+				},
+				{ service, pitches: store }
+			);
+		const replies = slack.client.conversations.replies as ReturnType<typeof vi.fn>;
+
+		const pitch = await submit();
+		await press(pitch, PITCH_ACTION_IDS.DELETE, 'U_STRANGER');
+		expect(await store.findById(pitch.id)).not.toBeNull();
+		expect(slack.ephemeralCalls.at(-1)?.text).toBe(PITCH_MESSAGES.unauthorizedPitchDelete);
+		await press(pitch, PITCH_ACTION_IDS.EDIT, 'U_BTS_ONLY');
+		expect(slack.modalCalls).toHaveLength(0);
+		expect(slack.ephemeralCalls.at(-1)?.text).toBe(PITCH_MESSAGES.unauthorizedPitchEdit);
+
+		// someone talked in the thread, so the card stays and says who took it down
+		replies.mockResolvedValueOnce({
+			ok: true,
+			messages: [{ ts: pitch.threadTs }, { ts: '1700000070.000100', user: 'U_BTS_ONLY' }]
+		});
+		await press(pitch, PITCH_ACTION_IDS.DELETE, 'U_BTS_ONLY');
+		expect(await store.findById(pitch.id)).toBeNull();
+		expect(store.teamDeletes).toEqual([{ id: pitch.id, by: 'U_BTS_ONLY' }]);
+		const card = slack.updateCalls.filter((u) => u.ts === pitch.threadTs).at(-1);
+		expect(JSON.stringify(card)).toContain('Deleted by <@U_BTS_ONLY>');
+		expect(JSON.stringify(card)).not.toContain('Withdrawn');
+
+		// the maker deleting their own is not a team action
+		const own = await submit();
+		await press(own, PITCH_ACTION_IDS.DELETE, 'U_MAKER');
+		expect(await store.findById(own.id)).toBeNull();
+		expect(store.teamDeletes).toHaveLength(1);
+
+		// a decided pitch stays, for the team too
+		const decided = await submit();
+		await table.upsertMember({ slackUserId: 'U_PITCH_REV', roles: ['pitch_reviewer'] });
+		await service.rejectPitch({ pitchId: decided.id, actorSlackId: 'U_PITCH_REV', reason: 'no' });
+		await press(decided, PITCH_ACTION_IDS.DELETE, 'U_BTS_ONLY');
+		expect(await store.findById(decided.id)).not.toBeNull();
+	});
+
+	it('refuses negative or made up hours in the slack form, also when editing', () => {
+		const send = (hours: string, metadata: object) => {
+			const value = (field: { actionId: string }, text: string) => ({
+				[field.actionId]: { value: text }
+			});
+			return parsePitchSubmitModalInput({
+				privateMetadata: JSON.stringify({ channelId: 'C_PITCHES', bom: [], ...metadata }),
+				values: {
+					[PITCH_SUBMIT_FIELDS.PROJECT_NAME.blockId]: value(PITCH_SUBMIT_FIELDS.PROJECT_NAME, 'Notes'),
+					[PITCH_SUBMIT_FIELDS.KIND.blockId]: {
+						[PITCH_SUBMIT_FIELDS.KIND.actionId]: { selected_option: { value: 'software' } }
+					},
+					[PITCH_SUBMIT_FIELDS.REPLACES.blockId]: value(PITCH_SUBMIT_FIELDS.REPLACES, 'Closed note apps.'),
+					[PITCH_SUBMIT_FIELDS.SCOPE.blockId]: value(PITCH_SUBMIT_FIELDS.SCOPE, 'A local-first notes app.'),
+					[PITCH_SUBMIT_FIELDS.HOURS.blockId]: value(PITCH_SUBMIT_FIELDS.HOURS, hours),
+					[PITCH_SUBMIT_FIELDS.DEMO.blockId]: value(PITCH_SUBMIT_FIELDS.DEMO, 'A build')
+				}
+			});
+		};
+		for (const metadata of [{}, { editPitchId: 7 }]) {
+			for (const hours of ['-1', 'lots', '0']) {
+				const res = send(hours, metadata);
+				expect(res).toMatchObject({ ok: false });
+				expect('blockErrors' in res && Object.keys(res.blockErrors)).toEqual([
+					PITCH_SUBMIT_FIELDS.HOURS.blockId
+				]);
+			}
+			const fine = send('60', metadata);
+			expect(fine.ok && fine.fields.estimateAndPlan).toBe('Hours: 60h\nDemo: A build');
+		}
 	});
 
 	it('gives people their text back when a pitch from slack doesnt save', async () => {
