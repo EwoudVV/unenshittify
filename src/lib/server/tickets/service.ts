@@ -336,6 +336,16 @@ export class TicketService {
 		);
 		if (!ticket) return false;
 		if (isTeamOnlyNote(input.text)) return false;
+		// a resolved card can stay up for what the team said under it. that talk is not for the asker
+		if (ticket.status === 'resolved') {
+			await this.sendEphemeralNotice({
+				channelId: input.ticketsChannelId,
+				userId: input.slackUserId,
+				threadTs: input.ticketsThreadTs,
+				text: TICKET_MESSAGES.relayResolved
+			});
+			return false;
+		}
 
 		const text = sanitizeBroadcastMentions((input.text ?? '').trim());
 		const hasFiles = Boolean(input.files && input.files.length > 0);

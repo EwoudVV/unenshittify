@@ -45,6 +45,8 @@ export const TICKET_MESSAGES = {
 	/** only the staffer sees these, in the ticket thread in #unenshittify-tickets */
 	filesNotRelayed:
 		'files here only show for the team, so they werent sent to the help thread. post them there yourself',
+	relayResolved:
+		'this ticket is resolved, so your reply only shows here for the team. reopen it to answer them',
 	relayFailed: 'that didnt make it to the help thread. try again, or reply there yourself',
 
 	unauthorizedResolve:

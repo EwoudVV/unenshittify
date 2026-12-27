@@ -485,6 +485,18 @@ describe('merged unenshittify tickets + multi-role team permissions', () => {
 			text: ":white_check_mark: Resolved by StaffBob. Here's the help thread: <https://hackclub.slack.com/archives/C_HELP/p1700000007000100|open it>"
 		});
 
+		// what the team says under a resolved card stays with the team
+		const relay = () =>
+			service.relayStaffReply({
+				ticketsChannelId: 'C_TICKETS',
+				ticketsThreadTs: card,
+				slackUserId: 'U_STAFF',
+				text: 'between us, this one was weird'
+			});
+		const beforeRelay = slack.postMessageCalls.length;
+		expect(await relay()).toBe(false);
+		expect(slack.postMessageCalls).toHaveLength(beforeRelay);
+
 		// reopening updates the preserved card in place instead of posting a duplicate
 		const updateBeforeReopen = slack.updateCalls.length;
 		const reopenedTalked = await service.reopenTicket({
@@ -499,6 +511,7 @@ describe('merged unenshittify tickets + multi-role team permissions', () => {
 				text: 'Support question from Alice'
 			})
 		);
+		expect(await relay()).toBe(true);
 
 		// if checking replies fails, keep the card (update it to resolved) rather than risking deletion
 		const failedCheck = await make('1700000008.000100');
