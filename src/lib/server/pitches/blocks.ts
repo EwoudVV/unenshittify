@@ -424,14 +424,6 @@ export function buildPitchLauncherBlocks(pitchPageUrl?: string | null): KnownBlo
 
 	return [
 		{
-			type: 'header',
-			text: {
-				type: 'plain_text',
-				text: PITCH_MESSAGES.launcherHeader,
-				emoji: true
-			}
-		},
-		{
 			type: 'section',
 			text: {
 				type: 'mrkdwn',

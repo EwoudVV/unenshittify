@@ -3,11 +3,9 @@ import { escapeMrkdwn } from '../tickets/messages.ts';
 export { escapeMrkdwn };
 
 export const PITCH_MESSAGES = {
-	launcherHeader: 'Tier 4 Project Pitches',
-
 	launcherBody: [
-		'Thinking of building a *Tier 4* project (7.5 rolls/hr)? Pitch it here *before* you start working!',
-		'Submit right inside Slack or use the website form (easier for hardware BOM tables). Wipey will post your pitch card here so the team can review it and chat with you in the thread.'
+		'Thinking of building a *Tier 4* project (7.5 rolls/hr)? :cat-hmm:',
+		'Pitch it here *before* you start working! Submit right inside Slack or use the website form (easier for hardware BOM tables). Wipey will post your pitch card here so the team can review it and chat with you in the thread :yay:'
 	].join('\n'),
 
 	launcherFallbackText:
