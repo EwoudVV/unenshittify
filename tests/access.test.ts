@@ -8,6 +8,7 @@ import { accessFor } from '../src/lib/server/access.ts';
 const NOTHING = {
 	quickCheck: false,
 	review: false,
+	pitchReview: false,
 	fraud: false,
 	personalInfo: false,
 	fulfillment: false,
@@ -22,6 +23,7 @@ describe('what each role lets someone do', () => {
 		expect(accessFor([])).toMatchObject(NOTHING);
 		expect(accessFor(['support'])).toMatchObject({ ...NOTHING, quickCheck: true });
 		expect(accessFor(['reviewer'])).toMatchObject({ ...NOTHING, quickCheck: true, review: true });
+		expect(accessFor(['pitch_reviewer'])).toMatchObject({ ...NOTHING, pitchReview: true });
 		expect(accessFor(['fraud'])).toMatchObject({ ...NOTHING, quickCheck: true, fraud: true });
 		expect(accessFor(['fulfillment'])).toMatchObject({
 			...NOTHING,

@@ -13,9 +13,11 @@ export interface WorkspaceShellData {
 	rolls: number | null;
 	projectCount: number;
 	reviewCount: number;
+	pitchCount: number;
 	staff: {
 		support: boolean;
 		review: boolean;
+		pitchReview: boolean;
 		fulfillment: boolean;
 		admin: boolean;
 	};
@@ -39,7 +41,14 @@ export async function loadWorkspaceShell(
 			rolls: null,
 			projectCount: 0,
 			reviewCount: 0,
-			staff: { support: false, review: false, fulfillment: false, admin: false },
+			pitchCount: 0,
+			staff: {
+				support: false,
+				review: false,
+				pitchReview: false,
+				fulfillment: false,
+				admin: false
+			},
 			isTrueAdmin: false,
 			viewAsMaker: false,
 			siteBanner
@@ -49,6 +58,7 @@ export async function loadWorkspaceShell(
 	let rolls = 0;
 	let projectCount = 0;
 	let reviewCount = 0;
+	let pitchCount = 0;
 	let slackUsername = user.slackUsername;
 	let slackAvatarUrl = user.slackAvatarUrl;
 	const hasDb = hasDatabase();
@@ -74,11 +84,20 @@ export async function loadWorkspaceShell(
 	if (prisma) {
 		rolls = balance ? Number(balance.balance) : 0;
 		projectCount = projects;
-		reviewCount = access?.quickCheck
-			? await prisma.ship.count({
-					where: { status: 'pending', project: { isHidden: false, deletedAt: null } }
-				})
-			: 0;
+		const [rc, pc] = await Promise.all([
+			access?.quickCheck
+				? prisma.ship.count({
+						where: { status: 'pending', project: { isHidden: false, deletedAt: null } }
+					})
+				: Promise.resolve(0),
+			access?.pitchReview
+				? prisma.pitch.count({
+						where: { status: 'pending' }
+					})
+				: Promise.resolve(0)
+		]);
+		reviewCount = rc;
+		pitchCount = pc;
 	}
 
 	if (needsProfileBackfill && user.slackId && hasDatabase()) {
@@ -117,11 +136,19 @@ export async function loadWorkspaceShell(
 		rolls,
 		projectCount,
 		reviewCount,
+		pitchCount,
 		staff: viewAsMaker
-			? { support: false, review: false, fulfillment: false, admin: false }
+			? {
+					support: false,
+					review: false,
+					pitchReview: false,
+					fulfillment: false,
+					admin: false
+				}
 			: {
 					support: Boolean(access?.quickCheck),
 					review: Boolean(access?.review),
+					pitchReview: Boolean(access?.pitchReview),
 					fulfillment: Boolean(access?.fulfillment),
 					admin: Boolean(access?.admin)
 				},

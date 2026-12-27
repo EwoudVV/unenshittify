@@ -3,6 +3,8 @@
 	import { goto } from '$app/navigation';
 	import EmojiInlineInput from '#lib/components/EmojiInlineInput.svelte';
 	import EmojiText from '#lib/components/EmojiText.svelte';
+	import { savePitchDraft } from '#lib/pitchDraft.ts';
+	import { TIERS, type TierNumber } from '#lib/review.ts';
 	import { formatDuration } from '#lib/time.ts';
 	import Alert from '#ui/Alert.svelte';
 	import Badge from '#ui/Badge.svelte';
@@ -21,6 +23,7 @@
 
 	let name = $state('');
 	let kind = $state<'software' | 'hardware'>('software');
+	let tier = $state<'' | 'tier1' | 'tier2' | 'tier3'>('');
 	let description = $state('');
 	let replacesWhat = $state('');
 	let whatGotWorse = $state('');
@@ -38,6 +41,7 @@
 		if (v) {
 			name = v.name ?? '';
 			kind = v.kind === 'hardware' ? 'hardware' : 'software';
+			tier = v.tier === 'tier1' || v.tier === 'tier2' || v.tier === 'tier3' ? v.tier : '';
 			description = v.description ?? '';
 			replacesWhat = v.replacesWhat ?? '';
 			whatGotWorse = v.whatGotWorse ?? '';
@@ -61,6 +65,12 @@
 	let sourceDraftUrl = $state('');
 	let hackatimeOverlayOpen = $state(false);
 	let hackatimeFilter = $state('');
+	let tierOverlayOpen = $state(false);
+
+	const TIER_NUMBERS: TierNumber[] = [1, 2, 3, 4];
+	const selectedTierNumber = $derived<TierNumber | null>(
+		tier ? (Number(tier.replace('tier', '')) as TierNumber) : null
+	);
 
 	// First-visitor tip flyout for switching software/hardware
 	const KIND_TIP_KEY = 'unenshittify:seen-kind-tip';
@@ -576,6 +586,92 @@
 					</div>
 				{/if}
 			</div>
+
+			<Popover bind:open={tierOverlayOpen} placement="bottom" align="start" torn>
+				{#snippet trigger({ open, controls })}
+					<button
+						type="button"
+						class="kind-toggle-pill"
+						aria-expanded={open}
+						aria-controls={controls}
+						onclick={() => (tierOverlayOpen = !tierOverlayOpen)}
+					>
+						{#if selectedTierNumber}
+							<Badge variant="outline" size="sm">tier {selectedTierNumber}</Badge>
+						{:else}
+							<span class="skel-pill tier-empty-pill">
+								<Icon name="label" size={12} />
+								<span>pick tier</span>
+							</span>
+						{/if}
+					</button>
+				{/snippet}
+				<div class="flyout-form tier-flyout">
+					<span class="flyout-label">target tier</span>
+					<div class="tier-list">
+						{#each TIER_NUMBERS as n (n)}
+							{#if n === 4}
+								<a
+									href="/projects/pitch/new"
+									class="tier-opt"
+									onclick={() => {
+										tierOverlayOpen = false;
+										savePitchDraft({
+											name,
+											kind,
+											description,
+											replacesWhat,
+											whatGotWorse,
+											links: [gotWorseLink, repoUrl, demoUrl]
+										});
+									}}
+								>
+									<span class="tier-opt-top">
+										<span class="tier-opt-name">tier 4</span>
+										<span class="tier-opt-rate">{TIERS[n].rate} rolls/hr →</span>
+									</span>
+									<span class="tier-opt-hint">
+										{TIERS[n].hint} · opens the pitch page with what you typed
+									</span>
+								</a>
+							{:else}
+								{@const value = `tier${n}` as 'tier1' | 'tier2' | 'tier3'}
+								<button
+									type="button"
+									class="tier-opt"
+									class:is-selected={tier === value}
+									onclick={() => {
+										tier = value;
+										tierOverlayOpen = false;
+									}}
+								>
+									<span class="tier-opt-top">
+										<span class="tier-opt-name">tier {n}</span>
+										<span class="tier-opt-rate">{TIERS[n].rate} rolls/hr</span>
+									</span>
+									<span class="tier-opt-hint">{TIERS[n].hint}</span>
+								</button>
+							{/if}
+						{/each}
+					</div>
+					<span class="flyout-hint">reviewers confirm the tier when you ship</span>
+					{#if tier}
+						<div class="flyout-actions">
+							<Button
+								variant="outline"
+								size="sm"
+								onclick={() => {
+									tier = '';
+									tierOverlayOpen = false;
+								}}
+							>
+								clear
+							</Button>
+						</div>
+					{/if}
+				</div>
+			</Popover>
+
 			<span class="skel-pill">not shipped yet</span>
 		</div>
 
@@ -755,6 +851,7 @@
 					>
 						<input type="hidden" name="name" value={name} />
 						<input type="hidden" name="kind" value={kind} />
+						<input type="hidden" name="tier" value={tier} />
 						<input type="hidden" name="description" value={description} />
 						<input type="hidden" name="replacesWhat" value={replacesWhat} />
 						<input type="hidden" name="whatGotWorse" value={whatGotWorse} />
@@ -785,6 +882,12 @@
 							<li class:is-done={Boolean(repoUrl.trim())}>
 								<Icon name={repoUrl.trim() ? 'check' : 'link'} size={14} />
 								<span>repository link</span>
+							</li>
+							<li class:is-done={Boolean(tier)}>
+								<Icon name={tier ? 'check' : 'label'} size={14} />
+								<span>
+									{selectedTierNumber ? `target tier (tier ${selectedTierNumber})` : 'target tier'}
+								</span>
 							</li>
 						</ul>
 
@@ -1159,6 +1262,7 @@
 	.skel-pill {
 		display: inline-flex;
 		align-items: center;
+		gap: 4px;
 		padding: 2px 9px;
 		border-radius: var(--ui-radius-pill, 9999px);
 		border: 1.5px dashed var(--ui-border-soft, #d5c6bd);
@@ -1166,6 +1270,75 @@
 		color: var(--ui-muted);
 		font-size: 0.78rem;
 		opacity: 0.7;
+	}
+
+	.tier-empty-pill {
+		opacity: 0.9;
+		transition:
+			border-color 0.14s ease,
+			color 0.14s ease;
+	}
+
+	.kind-toggle-pill:hover .tier-empty-pill,
+	.kind-toggle-pill:focus-visible .tier-empty-pill {
+		border-color: var(--ui-border, #230b47);
+		color: var(--ui-ink, #2b0f54);
+	}
+
+	.tier-flyout {
+		min-width: 280px;
+		max-width: 320px;
+	}
+
+	.tier-list {
+		display: grid;
+		gap: 4px;
+	}
+
+	.tier-opt {
+		display: grid;
+		gap: 2px;
+		width: 100%;
+		padding: 7px 9px;
+		border: 1.5px solid transparent;
+		border-radius: 6px;
+		background: transparent;
+		color: var(--ui-ink, #2b0f54);
+		font-family: var(--ui-font);
+		text-align: left;
+		text-decoration: none;
+		cursor: pointer;
+	}
+
+	.tier-opt:hover,
+	.tier-opt.is-selected {
+		background: var(--ui-selected-bg, color-mix(in srgb, var(--ui-accent) 25%, #ffffff));
+		border-color: var(--ui-border-soft, #d5c6bd);
+	}
+
+	.tier-opt-top {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 8px;
+	}
+
+	.tier-opt-name {
+		font-family: var(--ui-font-heading);
+		font-size: 0.88rem;
+		color: var(--ui-ink, #2b0f54);
+	}
+
+	.tier-opt-rate {
+		flex: none;
+		font-size: 0.76rem;
+		color: var(--ui-muted);
+	}
+
+	.tier-opt-hint {
+		font-size: 0.75rem;
+		line-height: 1.35;
+		color: var(--ui-muted);
 	}
 
 	.skel-bar {

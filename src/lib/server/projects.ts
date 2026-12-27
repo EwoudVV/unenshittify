@@ -42,6 +42,11 @@ const optionalText = (max: number) =>
 export const projectSchema = z.object({
 	name: z.string().trim().min(1, 'give it a name').max(80, 'keep it under 80 characters'),
 	kind: z.enum(['software', 'hardware'], { message: 'pick software or hardware' }),
+	// not tier 4: that only comes from an approved pitch
+	tier: z
+		.enum(['', 'tier1', 'tier2', 'tier3'], { message: 'pick tier 1, 2 or 3. tier 4 needs a pitch' })
+		.optional()
+		.transform((value) => value || null),
 	hackatimeProject: optionalText(200),
 	replacesWhat: optionalText(80),
 	whatGotWorse: optionalText(500),
@@ -327,9 +332,12 @@ export class ProjectLockedError extends Error {
  */
 export async function deleteProject(userId: number, projectId: number): Promise<void> {
 	await getPrisma().$transaction(async (tx) => {
-		const locked = await tx.$queryRaw<{ id: number }[]>`
-			SELECT id FROM projects WHERE id = ${projectId} AND user_id = ${userId} AND deleted_at IS NULL FOR UPDATE`;
+		const locked = await tx.$queryRaw<{ id: number; tier: string | null }[]>`
+			SELECT id, tier FROM projects WHERE id = ${projectId} AND user_id = ${userId} AND deleted_at IS NULL FOR UPDATE`;
 		if (locked.length === 0) return;
+		if (locked[0].tier === 'tier4') {
+			throw new ProjectLockedError('tier 4 projects cannot be deleted.');
+		}
 		const ships = await tx.ship.count({ where: { projectId } });
 		if (ships > 0) throw new ProjectLockedError('this project has ships');
 		await tx.project.update({ where: { id: projectId }, data: { deletedAt: new Date() } });

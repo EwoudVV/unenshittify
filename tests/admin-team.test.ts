@@ -164,6 +164,7 @@ describe('who can hand out what', () => {
 		expect(grantableRoles(['admin'])).toEqual([
 			'support',
 			'reviewer',
+			'pitch_reviewer',
 			'fraud',
 			'fulfillment',
 			'log',
@@ -357,7 +358,16 @@ describe('/admin/team', () => {
 		const data = await load(event(ADMIN));
 		expect(data).toEqual({
 			me: ADMIN,
-			grantable: ['support', 'reviewer', 'fraud', 'fulfillment', 'log', 'team', 'admin'],
+			grantable: [
+				'support',
+				'reviewer',
+				'pitch_reviewer',
+				'fraud',
+				'fulfillment',
+				'log',
+				'team',
+				'admin'
+			],
 			members: [
 				{
 					slackId: SAM,

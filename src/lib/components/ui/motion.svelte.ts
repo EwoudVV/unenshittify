@@ -97,6 +97,87 @@ export function animateElementHeight(
 }
 
 /**
+ * Watches an inner content element with a ResizeObserver and smoothly slides the outer wrapper's
+ * height whenever content is added, removed, or toggled (e.g. BOM rows or tab panels), matching
+ * the toilet paper roll transition. Respects reduced motion and skips initial mount.
+ */
+export function observeSmoothHeight(
+	container: HTMLElement,
+	contentEl: HTMLElement,
+	durationMs = 280
+): () => void {
+	if (typeof ResizeObserver === 'undefined') return () => {};
+	let lastHeight = Math.ceil(contentEl.offsetHeight);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let animating = false;
+
+	const finish = () => {
+		if (!animating) return;
+		animating = false;
+		if (timer) {
+			clearTimeout(timer);
+			timer = undefined;
+		}
+		container.style.height = '';
+		container.style.transition = '';
+		container.style.overflow = '';
+		lastHeight = Math.ceil(contentEl.offsetHeight);
+	};
+
+	const onTransitionEnd = (e: TransitionEvent) => {
+		if (e.target === container && e.propertyName === 'height') {
+			finish();
+		}
+	};
+	container.addEventListener('transitionend', onTransitionEnd);
+
+	const ro = new ResizeObserver(() => {
+		const dur = motionMs(durationMs);
+		const next = Math.ceil(contentEl.offsetHeight);
+		if (next <= 0 || dur <= 0) {
+			lastHeight = next;
+			return;
+		}
+		if (container.closest('.roll-main.is-rolling')) {
+			finish();
+			lastHeight = next;
+			return;
+		}
+		if (lastHeight <= 0) {
+			lastHeight = next;
+			return;
+		}
+		if (Math.abs(next - lastHeight) < 4) {
+			if (!animating) lastHeight = next;
+			return;
+		}
+
+		const from = animating ? Math.ceil(container.offsetHeight) : lastHeight;
+		lastHeight = next;
+		animating = true;
+		container.style.overflow = 'hidden';
+		container.style.transition = 'none';
+		container.style.height = `${from}px`;
+		void container.offsetHeight;
+		container.style.transition = `height ${dur}ms cubic-bezier(0.45, 0, 0.55, 1)`;
+		container.style.height = `${next}px`;
+		if (timer) clearTimeout(timer);
+		timer = setTimeout(finish, dur + 100);
+	});
+
+	ro.observe(contentEl);
+
+	return () => {
+		ro.disconnect();
+		container.removeEventListener('transitionend', onTransitionEnd);
+		if (timer) clearTimeout(timer);
+		container.style.height = '';
+		container.style.transition = '';
+		container.style.overflow = '';
+	};
+}
+
+/**
  * Smoothly interpolates numeric progress values (such as 0..100 jumps) with cubic
  * ease-in-out while keeping tiny auto-increment ticks flowing continuously.
  */

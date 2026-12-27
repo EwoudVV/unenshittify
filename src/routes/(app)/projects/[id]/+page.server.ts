@@ -1,4 +1,4 @@
-import { CDN_API_KEY, CDN_URL, HACKATIME_URL } from '$app/env/private';
+import { CDN_API_KEY, CDN_URL, HACKATIME_URL, SLACK_PITCHES_CHANNEL_ID, SLACK_WORKSPACE_URL } from '$app/env/private';
 import { error, fail, redirect } from '@sveltejs/kit';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -11,8 +11,15 @@ import {
 import { resolveMarkdownEmojis } from '#lib/server/emojis.ts';
 import { fetchHackatimeProjects } from '#lib/server/hackatime.ts';
 import { getPrecomputedPalette } from '#lib/server/imagePalette.ts';
+import {
+	MAX_BOM_ROWS,
+	formatEstimateAndPlan,
+	type BomItem
+} from '#lib/pitchPlan.ts';
 import { getPrisma } from '#lib/server/prisma.ts';
 import { CLAIM_MINUTES } from '#lib/server/review.ts';
+import { buildSlackThreadUrl } from '#lib/server/tickets/blocks.ts';
+import { getPitchService } from '#lib/server/tickets/runtime.ts';
 import { logEvent } from '#lib/server/audit.ts';
 import {
 	JOURNAL_MAX_HOURS,
@@ -168,6 +175,13 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		loggedAt: entry.loggedAt.toISOString()
 	}));
 
+	const pendingUpgradeRow = await getPrisma().pitch.findFirst({
+		where: { projectId: project.id, status: 'pending' },
+		orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+		select: { id: true, channelId: true, threadTs: true, status: true }
+	});
+	const workspaceUrl = (SLACK_WORKSPACE_URL || 'https://hackclub.slack.com').trim();
+
 	return {
 		project: {
 			id: project.id,
@@ -185,6 +199,18 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			coverImage,
 			paletteBottom: dual?.bottom ?? null
 		},
+		pendingUpgradePitch: pendingUpgradeRow
+			? {
+					id: pendingUpgradeRow.id,
+					status: pendingUpgradeRow.status,
+					threadUrl: buildSlackThreadUrl(
+						workspaceUrl,
+						pendingUpgradeRow.channelId,
+						pendingUpgradeRow.threadTs
+					)
+				}
+			: null,
+		pitchSlackConfigured: Boolean(SLACK_PITCHES_CHANNEL_ID),
 		ships,
 		journalEntries,
 		hasMoreJournals,
@@ -438,6 +464,12 @@ export const actions: Actions = {
 		}
 
 		const key = field as EditableField;
+		if (project.tier === 'tier4' && key === 'name') {
+			return fail(409, { fieldError: 'tier 4 project titles cannot be edited.' });
+		}
+		if (project.tier === 'tier4' && key === 'kind') {
+			return fail(409, { fieldError: 'tier 4 project type cannot be changed.' });
+		}
 		if (key === 'kind' && project.ships.length > 0) {
 			return fail(409, { fieldError: 'software or hardware cant change once it has ships.' });
 		}
@@ -543,11 +575,187 @@ export const actions: Actions = {
 		return { journalDeleted: true };
 	},
 
+	setTier: async ({ locals, params, request }) => {
+		const gate = await requireMutableProject(locals.user, params.id);
+		if (!gate.ok) return gate.response;
+		const { projectId, userId, project } = gate;
+
+		const form = await request.formData();
+		const rawTier = String(form.get('tier') ?? '').trim();
+		if (rawTier === 'tier4') {
+			return fail(400, {
+				tierError: 'moving to tier 4 requires submitting a tier 4 upgrade pitch for review.'
+			});
+		}
+		const validTiers = ['', 'tier1', 'tier2', 'tier3'] as const;
+		if (!validTiers.includes(rawTier as (typeof validTiers)[number])) {
+			return fail(400, { tierError: 'pick a valid tier.' });
+		}
+		const nextTier = rawTier ? (rawTier as 'tier1' | 'tier2' | 'tier3') : null;
+		const prevTier = project.tier;
+		if (prevTier === nextTier) {
+			return { tierUpdated: true, tier: nextTier };
+		}
+
+		await getPrisma().project.update({
+			where: { id: projectId },
+			data: { tier: nextTier }
+		});
+
+		await logEvent({
+			actorType: 'user',
+			actorId: String(userId),
+			domain: 'project',
+			action: 'project.tier_change',
+			targetType: 'project',
+			targetId: String(projectId),
+			projectId,
+			affectedUserId: userId,
+			details: {
+				projectName: project.name,
+				fromTier: prevTier,
+				toTier: nextTier,
+				source: prevTier === 'tier4' ? 'tier4_downgrade' : 'owner_change'
+			}
+		});
+
+		return { tierUpdated: true, tier: nextTier, downgradedFromTier4: prevTier === 'tier4' };
+	},
+
+	submitTier4Pitch: async ({ locals, params, request }) => {
+		const gate = await requireMutableProject(locals.user, params.id);
+		if (!gate.ok) return gate.response;
+		const { project } = gate;
+		if (project.tier === 'tier4') {
+			return fail(400, { pitchProblem: 'this project is already tier 4.' });
+		}
+		if (!locals.user?.slackId) {
+			return fail(400, {
+				pitchProblem: 'your account needs a linked slack id before submitting a pitch.'
+			});
+		}
+		if (!SLACK_PITCHES_CHANNEL_ID) {
+			return fail(503, {
+				pitchProblem:
+					'this server does not have SLACK_PITCHES_CHANNEL_ID configured yet.'
+			});
+		}
+
+		const form = await request.formData();
+		const replacesWhat = String(form.get('replacesWhat') ?? '').trim();
+		const scopeSummary = String(form.get('scopeSummary') ?? '').trim();
+		const hours = String(form.get('hours') ?? '').trim();
+		const demo = String(form.get('demo') ?? '').trim();
+		const extraLinks = String(form.get('extraLinks') ?? '').trim();
+		const rawBom = String(form.get('bomJson') ?? '[]');
+
+		const fieldErrors: Record<string, string> = {};
+		if (replacesWhat.length < 10) {
+			fieldErrors.replacesWhat = 'write at least 10 characters about what it replaces.';
+		} else if (replacesWhat.length > 1000) {
+			fieldErrors.replacesWhat = 'keep this under 1000 characters.';
+		}
+		if (scopeSummary.length < 20) {
+			fieldErrors.scopeSummary = 'write at least 20 characters about why it is tier 4.';
+		} else if (scopeSummary.length > 1500) {
+			fieldErrors.scopeSummary = 'keep this under 1500 characters.';
+		}
+		if (!hours) {
+			fieldErrors.hours = 'enter your estimated hours.';
+		} else if (hours.length > 80) {
+			fieldErrors.hours = 'keep estimated hours under 80 characters.';
+		}
+
+		if (extraLinks.length > 500) fieldErrors.extraLinks = 'keep this under 500 characters.';
+
+		let bom: BomItem[] = [];
+		if (project.kind === 'software') {
+			if (!demo) fieldErrors.demo = 'describe how reviewers will demo your project.';
+			else if (demo.length > 800) fieldErrors.demo = 'keep the demo plan under 800 characters.';
+		} else {
+			try {
+				const parsed = JSON.parse(rawBom);
+				if (!Array.isArray(parsed)) throw new Error('bad');
+				bom = parsed
+					.map((row) => {
+						if (!row || typeof row !== 'object') return null;
+						const item = String((row as { item?: unknown }).item ?? '').trim().slice(0, 80);
+						const price = Number((row as { price?: unknown }).price);
+						if (!item || !Number.isFinite(price) || price < 0) return null;
+						return { item, price: Math.round(price * 100) / 100 };
+					})
+					.filter((r): r is BomItem => r !== null)
+					.slice(0, MAX_BOM_ROWS);
+			} catch {
+				fieldErrors.bom = 'could not read your bom rows.';
+			}
+			if (bom.length === 0 && !fieldErrors.bom) {
+				fieldErrors.bom = 'add at least one rough bom item.';
+			}
+		}
+
+		if (Object.keys(fieldErrors).length > 0) {
+			return fail(400, {
+				pitchFieldErrors: fieldErrors,
+				pitchProblem: 'please fix the highlighted fields before submitting.'
+			});
+		}
+
+		const existingPending = await getPrisma().pitch.findFirst({
+			where: { projectId: project.id, status: 'pending' },
+			select: { id: true }
+		});
+		if (existingPending) {
+			return fail(409, {
+				pitchProblem: `this project already has a pending tier 4 upgrade pitch (#${existingPending.id}).`
+			});
+		}
+
+		const pitch = await getPitchService().createStructuredPitch({
+			slackUserId: locals.user.slackId,
+			channelId: SLACK_PITCHES_CHANNEL_ID,
+			projectId: project.id,
+			fields: {
+				projectName: project.name,
+				kind: project.kind,
+				replacesWhat,
+				scopeSummary,
+				estimateAndPlan: formatEstimateAndPlan({
+					kind: project.kind,
+					hours,
+					demo,
+					bom
+				}),
+				extraLinks: extraLinks || null
+			}
+		});
+
+		if (!pitch) {
+			return fail(502, {
+				pitchProblem: 'could not post your upgrade pitch to slack right now — try again.'
+			});
+		}
+
+		return {
+			upgradePitchSubmitted: {
+				id: pitch.id,
+				threadUrl: buildSlackThreadUrl(
+					(SLACK_WORKSPACE_URL || 'https://hackclub.slack.com').trim(),
+					pitch.channelId,
+					pitch.threadTs
+				)
+			}
+		};
+	},
+
 	deleteProject: async ({ locals, params, cookies }) => {
 		const gate = await requireMutableProject(locals.user, params.id);
 		if (!gate.ok) return gate.response;
 		const { project, userId } = gate;
 
+		if (project.tier === 'tier4') {
+			return fail(409, { deleteError: 'tier 4 projects cannot be deleted.' });
+		}
 		if (project.ships.length > 0) {
 			return fail(409, { deleteError: 'it already shipped, so it cant be deleted.' });
 		}

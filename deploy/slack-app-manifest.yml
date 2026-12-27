@@ -25,6 +25,9 @@ oauth_config:
       # read replies in the private #unenshittify-tickets channel
       - groups:history
       - reactions:write
+      # find and pin the submit button in #unenshittify-pitches
+      - pins:read
+      - pins:write
 settings:
   org_deploy_enabled: false
   # production runs in socket mode: the bot connects out to slack with SLACK_APP_TOKEN

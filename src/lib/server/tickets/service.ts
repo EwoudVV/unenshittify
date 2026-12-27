@@ -62,6 +62,21 @@ export interface SlackApiClient {
 				text?: string;
 				user?: string;
 				bot_id?: string;
+				username?: string;
+				icons?: {
+					image_36?: string;
+					image_48?: string;
+					image_72?: string;
+					image_192?: string;
+				};
+				bot_profile?: {
+					name?: string;
+					icons?: {
+						image_36?: string;
+						image_48?: string;
+						image_72?: string;
+					};
+				};
 				ts?: string;
 				files?: Array<{
 					id?: string;
@@ -108,6 +123,82 @@ export interface ThreadMessage {
 	isBot: boolean;
 	createdAt: string;
 	files?: ThreadAttachment[];
+}
+
+export interface SlackThreadAuthorFields {
+	user?: string;
+	bot_id?: string;
+	username?: string;
+	icons?: {
+		image_36?: string;
+		image_48?: string;
+		image_72?: string;
+		image_192?: string;
+	};
+	bot_profile?: {
+		name?: string;
+		icons?: {
+			image_36?: string;
+			image_48?: string;
+			image_72?: string;
+		};
+	};
+}
+
+/**
+ * Resolves the display author for a Slack thread reply. Relayed staff replies posted via
+ * `chat:write.customize` carry `bot_id` with a custom `username` (and `icons`) rather than `user`,
+ * so we show the real sender instead of "Bot".
+ */
+export function resolveSlackReplyAuthor(
+	msg: SlackThreadAuthorFields,
+	profileMap: ReadonlyMap<string, SlackUserProfile>
+): { displayName: string; avatarUrl: string | null; isBot: boolean } {
+	const userId = msg.user ?? null;
+	const profile = userId ? profileMap.get(userId) : undefined;
+	const hasBotId = Boolean(msg.bot_id);
+
+	if (userId && !hasBotId) {
+		return {
+			displayName: profile?.displayName ?? 'Unknown',
+			avatarUrl: profile?.avatarUrl ?? null,
+			isBot: false
+		};
+	}
+
+	const customUsername = msg.username?.trim() || null;
+	const botProfileName = msg.bot_profile?.name?.trim() || null;
+	const customAvatar =
+		msg.icons?.image_192 ||
+		msg.icons?.image_72 ||
+		msg.icons?.image_48 ||
+		msg.icons?.image_36 ||
+		null;
+	const botAvatar =
+		msg.bot_profile?.icons?.image_72 ||
+		msg.bot_profile?.icons?.image_48 ||
+		msg.bot_profile?.icons?.image_36 ||
+		null;
+
+	const matchesBotName =
+		!customUsername ||
+		(botProfileName !== null && customUsername.toLowerCase() === botProfileName.toLowerCase()) ||
+		(profile?.displayName !== undefined &&
+			customUsername.toLowerCase() === profile.displayName.toLowerCase());
+
+	if (customUsername && !matchesBotName) {
+		return {
+			displayName: customUsername,
+			avatarUrl: customAvatar,
+			isBot: false
+		};
+	}
+
+	return {
+		displayName: profile?.displayName ?? customUsername ?? botProfileName ?? 'Bot',
+		avatarUrl: profile?.avatarUrl ?? customAvatar ?? botAvatar,
+		isBot: hasBotId || !userId
+	};
 }
 
 export interface TicketServiceConfig {
@@ -245,6 +336,16 @@ export class TicketService {
 		);
 		if (!ticket) return false;
 		if (isTeamOnlyNote(input.text)) return false;
+		// a resolved card can stay up for what the team said under it. that talk is not for the asker
+		if (ticket.status === 'resolved') {
+			await this.sendEphemeralNotice({
+				channelId: input.ticketsChannelId,
+				userId: input.slackUserId,
+				threadTs: input.ticketsThreadTs,
+				text: TICKET_MESSAGES.relayResolved
+			});
+			return false;
+		}
 
 		const text = sanitizeBroadcastMentions((input.text ?? '').trim());
 		const hasFiles = Boolean(input.files && input.files.length > 0);
@@ -438,11 +539,7 @@ export class TicketService {
 
 			for (const msg of result.messages) {
 				const userId = msg.user ?? null;
-				const profile: SlackUserProfile =
-					(userId ? profileCache.get(userId) : undefined) ?? {
-						displayName: 'Bot',
-						avatarUrl: null
-					};
+				const author = resolveSlackReplyAuthor(msg, profileCache);
 
 				const ts = msg.ts ?? '';
 				const epochMs = Number.parseFloat(ts) * 1000;
@@ -478,11 +575,11 @@ export class TicketService {
 
 				messages.push({
 					text: msg.text ?? '',
-					user: userId,
-					displayName: profile.displayName,
-					avatarUrl: profile.avatarUrl,
+					user: author.isBot ? userId : userId && !msg.bot_id ? userId : null,
+					displayName: author.displayName,
+					avatarUrl: author.avatarUrl,
 					ts,
-					isBot: Boolean(msg.bot_id),
+					isBot: author.isBot,
 					createdAt,
 					...(files.length > 0 ? { files } : {})
 				});
@@ -525,9 +622,16 @@ export class TicketService {
 	private async deleteTicketsChannelMessage(ticket: Ticket): Promise<Ticket> {
 		if (!ticket.ticketsMessageTs) return ticket;
 
-		// the card goes away, but if the team talked under it, that thread stays. leave the help
-		// thread's link there so the talk can still be found
-		await this.linkHelpThreadUnderCard(ticket, ticket.ticketsMessageTs);
+		// if the team talked under the card (or we can't verify safely), keep the card so their
+		// discussion isn't lost: update it to resolved and leave the help thread's link when replies exist
+		const replyState = await this.ticketsCardReplyState(ticket, ticket.ticketsMessageTs);
+		if (replyState !== 'none') {
+			await this.updateTicketsChannelCard(ticket, ticket.ticketsMessageTs);
+			if (replyState === 'has_replies') {
+				await this.postHelpThreadLinkUnderCard(ticket, ticket.ticketsMessageTs);
+			}
+			return ticket;
+		}
 
 		try {
 			await this.slack.chat.delete({
@@ -541,14 +645,43 @@ export class TicketService {
 		}
 	}
 
-	private async linkHelpThreadUnderCard(ticket: Ticket, cardTs: string): Promise<void> {
+	private async ticketsCardReplyState(
+		ticket: Ticket,
+		cardTs: string
+	): Promise<'none' | 'has_replies' | 'unknown'> {
 		try {
 			const result = await this.slack.conversations.replies({
 				channel: ticket.ticketsChannelId,
 				ts: cardTs,
 				limit: 2
 			});
-			if (!result.ok || (result.messages?.length ?? 0) < 2) return;
+			if (!result.ok) return 'unknown';
+			return (result.messages?.length ?? 0) >= 2 ? 'has_replies' : 'none';
+		} catch (error) {
+			console.error('Failed to check replies under the ticket card:', error);
+			return 'unknown';
+		}
+	}
+
+	private async updateTicketsChannelCard(ticket: Ticket, cardTs: string): Promise<void> {
+		try {
+			const statusText =
+				ticket.status === 'resolved'
+					? `Resolved support question from ${escapeMrkdwn(ticket.slackDisplayName)}`
+					: `Support question from ${escapeMrkdwn(ticket.slackDisplayName)}`;
+			await this.slack.chat.update({
+				channel: ticket.ticketsChannelId,
+				ts: cardTs,
+				blocks: buildTicketsChannelBlocks(ticket, this.config.workspaceUrl),
+				text: statusText
+			});
+		} catch (error) {
+			console.error('Failed to update #unenshittify-tickets card:', error);
+		}
+	}
+
+	private async postHelpThreadLinkUnderCard(ticket: Ticket, cardTs: string): Promise<void> {
+		try {
 			const url = buildSlackThreadUrl(this.config.workspaceUrl, ticket.channelId, ticket.threadTs);
 			if (!url) return;
 			await this.slack.chat.postMessage({
@@ -562,7 +695,11 @@ export class TicketService {
 	}
 
 	private async recreateTicketsChannelMessage(ticket: Ticket): Promise<Ticket> {
-		if (ticket.ticketsMessageTs || !ticket.ticketsChannelId) return ticket;
+		if (!ticket.ticketsChannelId) return ticket;
+		if (ticket.ticketsMessageTs) {
+			await this.updateTicketsChannelCard(ticket, ticket.ticketsMessageTs);
+			return ticket;
+		}
 
 		try {
 			const result = await this.slack.chat.postMessage({

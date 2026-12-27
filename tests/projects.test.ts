@@ -37,6 +37,7 @@ describe('starting a project', () => {
 		expect(parsed.data).toEqual({
 			name: 'sims 4 /j',
 			kind: 'software',
+			tier: null,
 			hackatimeProject: null,
 			replacesWhat: null,
 			whatGotWorse: null,
@@ -45,6 +46,21 @@ describe('starting a project', () => {
 			demoUrl: null,
 			description: ''
 		});
+	});
+
+	it('accepts an optional valid target tier and rejects invalid values', () => {
+		const empty = parseForm(projectSchema, formOf({ name: 'x', kind: 'software', tier: '' }));
+		expect(empty.ok && empty.data.tier).toBeNull();
+		const valid = parseForm(projectSchema, formOf({ name: 'x', kind: 'hardware', tier: 'tier3' }));
+		expect(valid.ok && valid.data.tier).toBe('tier3');
+		// tier 4 only comes from an approved pitch
+		const skipped = parseForm(
+			projectSchema,
+			formOf({ name: 'x', kind: 'software', tier: 'tier4' })
+		);
+		expect(!skipped.ok && skipped.errors.tier).toContain('pitch');
+		const bad = parseForm(projectSchema, formOf({ name: 'x', kind: 'software', tier: 'tier9' }));
+		expect(!bad.ok && bad.errors.tier).toBeTruthy();
 	});
 
 	it('still refuses a link thats not a link, when one is given', () => {

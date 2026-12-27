@@ -14,6 +14,7 @@ function table(supportIds: string[]): RoleStore {
 		({ slackUserId, roles: ['support'] as Role[] }) as unknown as TeamMember;
 	return {
 		hasSupportAccess: async (slackUserId) => supportIds.includes(slackUserId),
+		hasPitchReviewAccess: async () => false,
 		getMember: async (slackUserId) =>
 			supportIds.includes(slackUserId) ? member(slackUserId) : null,
 		listMembers: async () => supportIds.map(member),

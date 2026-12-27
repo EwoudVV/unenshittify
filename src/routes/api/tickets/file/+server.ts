@@ -1,6 +1,6 @@
 import { SLACK_BOT_TOKEN } from '$app/env/private';
 import { error } from '@sveltejs/kit';
-import { requireStaff } from '#lib/server/access.ts';
+import { staffAccess } from '#lib/server/access.ts';
 import type { RequestHandler } from './$types';
 
 function isAllowedSlackFileUrl(parsed: URL): boolean {
@@ -10,7 +10,10 @@ function isAllowedSlackFileUrl(parsed: URL): boolean {
 }
 
 export const GET: RequestHandler = async ({ locals, url }) => {
-	await requireStaff(locals, 'support');
+	const user = locals.user;
+	if (!user) throw error(404, 'Not found');
+	const access = await staffAccess(user);
+	if (!access.support && !access.pitchReview) throw error(404, 'Not found');
 
 	const rawUrl = url.searchParams.get('url')?.trim() ?? '';
 	if (!rawUrl) throw error(400, 'missing file url');

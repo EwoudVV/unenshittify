@@ -5,6 +5,7 @@ import { getPrisma } from './prisma.ts';
 export const ALL_ROLES = [
 	'support',
 	'reviewer',
+	'pitch_reviewer',
 	'fraud',
 	'fulfillment',
 	'log',
@@ -15,6 +16,12 @@ export const ALL_ROLES = [
 /** Roles allowed to resolve/reopen support tickets on behalf of the team. */
 export const SUPPORT_CAPABLE_ROLES: ReadonlySet<Role> = new Set<Role>(['support', 'admin']);
 
+/** Roles allowed to approve, reject, or reopen Tier 4 pitches. */
+export const PITCH_REVIEW_CAPABLE_ROLES: ReadonlySet<Role> = new Set<Role>([
+	'pitch_reviewer',
+	'admin'
+]);
+
 export function normalizeRoles(roles: Role[]): Role[] {
 	return [...new Set(roles)];
 }
@@ -24,8 +31,14 @@ export function memberHasSupportAccess(member: Pick<TeamMember, 'roles'> | null)
 	return member.roles.some((role) => SUPPORT_CAPABLE_ROLES.has(role));
 }
 
+export function memberHasPitchReviewAccess(member: Pick<TeamMember, 'roles'> | null): boolean {
+	if (!member) return false;
+	return member.roles.some((role) => PITCH_REVIEW_CAPABLE_ROLES.has(role));
+}
+
 export interface RoleStore {
 	hasSupportAccess(slackUserId: string): Promise<boolean>;
+	hasPitchReviewAccess(slackUserId: string): Promise<boolean>;
 	getMember(slackUserId: string): Promise<TeamMember | null>;
 	listMembers(roleFilter?: Role): Promise<TeamMember[]>;
 	upsertMember(input: { slackUserId: string; roles: Role[] }): Promise<TeamMember>;
@@ -40,6 +53,11 @@ export class PrismaRoleStore implements RoleStore {
 	async hasSupportAccess(slackUserId: string): Promise<boolean> {
 		const member = await this.getMember(slackUserId);
 		return memberHasSupportAccess(member);
+	}
+
+	async hasPitchReviewAccess(slackUserId: string): Promise<boolean> {
+		const member = await this.getMember(slackUserId);
+		return memberHasPitchReviewAccess(member);
 	}
 
 	async listMembers(roleFilter?: Role): Promise<TeamMember[]> {

@@ -166,7 +166,11 @@
 				page.url.pathname
 			)
 	);
-	const isSplitSheet = $derived(!page.error && page.url.pathname.startsWith('/support/tickets'));
+	const isSplitSheet = $derived(
+		!page.error &&
+			(page.url.pathname.startsWith('/support/tickets') ||
+				page.url.pathname.startsWith('/review/pitches'))
+	);
 	const pageTransitionKey = $derived(
 		page.url.pathname.startsWith('/settings') ? '/settings' : page.url.pathname
 	);
