@@ -136,6 +136,11 @@ export class StaffRoleStore implements RoleStore {
 		return (await this.table.hasSupportAccess(slackUserId)) || this.channel.has(slackUserId);
 	}
 
+	async hasPitchReviewAccess(slackUserId: string): Promise<boolean> {
+		// pitch review access is role-gated in team_members only, never granted by staff channel membership
+		return this.table.hasPitchReviewAccess(slackUserId);
+	}
+
 	getMember(slackUserId: string): Promise<TeamMember | null> {
 		return this.table.getMember(slackUserId);
 	}

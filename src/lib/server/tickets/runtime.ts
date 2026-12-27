@@ -6,11 +6,31 @@ import {
 	SLACK_APP_TOKEN,
 	SLACK_BOT_TOKEN,
 	SLACK_HELP_CHANNEL_ID,
+	SLACK_PITCH_REVIEW_CHANNEL_ID,
+	SLACK_PITCHES_CHANNEL_ID,
 	SLACK_SIGNING_SECRET,
 	SLACK_STAFF_CHANNEL_ID,
 	SLACK_TICKETS_CHANNEL_ID,
 	SLACK_WORKSPACE_URL
 } from '$app/env/private';
+import type { ProjectKind } from '@prisma/client';
+import {
+	MAX_BOM_ROWS,
+	PITCH_ACTION_IDS,
+	PITCH_REJECT_MODAL_CALLBACK_ID,
+	PITCH_REJECT_REASON_ACTION_ID,
+	PITCH_REJECT_REASON_BLOCK_ID,
+	PITCH_SUBMIT_FIELDS,
+	PITCH_SUBMIT_MODAL_CALLBACK_ID,
+	derivePitchPageUrl,
+	formatEstimateAndPlan,
+	type BomItem,
+	type PitchSubmitModalMetadata,
+	type StructuredPitchFields
+} from '../pitches/blocks.ts';
+import { PITCH_MESSAGES } from '../pitches/messages.ts';
+import { PitchService, type PitchSlackClient } from '../pitches/service.ts';
+import { PrismaPitchStore, type PitchStore } from '../pitches/store.ts';
 import { PrismaRoleStore, type RoleStore } from '../roles.ts';
 import { StaffChannel, StaffRoleStore, slackChannelMembers } from '../staff.ts';
 import {
@@ -55,6 +75,7 @@ const globalForSlack = globalThis as typeof globalThis & {
 	slackSocketStarted?: boolean;
 	staffChannel?: StaffChannel;
 	ticketService?: TicketService;
+	pitchService?: PitchService;
 };
 
 export function getSlackWebClient(): WebClient {
@@ -96,6 +117,22 @@ export function getTicketService(): TicketService {
 	return globalForSlack.ticketService;
 }
 
+export function getPitchService(): PitchService {
+	if (!globalForSlack.pitchService) {
+		globalForSlack.pitchService = new PitchService(
+			new PrismaPitchStore(),
+			getStaffRoles(),
+			getSlackWebClient() as unknown as PitchSlackClient,
+			{
+				reviewChannelId: SLACK_PITCH_REVIEW_CHANNEL_ID,
+				workspaceUrl: SLACK_WORKSPACE_URL,
+				pitchPageUrl: derivePitchPageUrl(DOCS_URL)
+			}
+		);
+	}
+	return globalForSlack.pitchService;
+}
+
 export interface SlackMessageEventPayload {
 	type?: string;
 	channel?: string;
@@ -114,7 +151,9 @@ export async function handleSlackMessageEvent(
 	deps: {
 		helpChannelId?: string;
 		ticketsChannelId?: string;
+		pitchesChannelId?: string;
 		service?: TicketService;
+		pitchService?: PitchService;
 		roles?: RoleStore;
 	} = {}
 ): Promise<boolean> {
@@ -123,6 +162,11 @@ export async function handleSlackMessageEvent(
 	const ticketsChannelId = deps.ticketsChannelId ?? SLACK_TICKETS_CHANNEL_ID;
 	if (ticketsChannelId && msg.channel === ticketsChannelId) {
 		return relayTicketThreadReply(msg, ticketsChannelId, deps.service);
+	}
+
+	const pitchesChannelId = deps.pitchesChannelId ?? SLACK_PITCHES_CHANNEL_ID;
+	if (pitchesChannelId && msg.channel === pitchesChannelId) {
+		return handlePitchChannelMessage(msg, deps.pitchService, deps.roles);
 	}
 
 	const helpChannelId = deps.helpChannelId ?? SLACK_HELP_CHANNEL_ID;
@@ -154,6 +198,40 @@ export async function handleSlackMessageEvent(
 		files: msg.files
 	});
 	return true;
+}
+
+/**
+ * In `#unenshittify-pitches`, pitches come from the pinned modal button. If posting isn't locked
+ * in Slack yet, stray top-level messages from non-staff get a gentle ephemeral nudge.
+ */
+async function handlePitchChannelMessage(
+	msg: SlackMessageEventPayload,
+	pitchService?: PitchService,
+	roles?: RoleStore
+): Promise<boolean> {
+	if (msg.type && msg.type !== 'message') return false;
+	if (!msg.channel) return false;
+	if (msg.bot_id) return false;
+	if (msg.thread_ts) return false;
+	if (!msg.user || !msg.ts) return false;
+	if (msg.subtype && msg.subtype !== 'file_share') return false;
+	if (containsBroadcastMention(msg.text)) return false;
+
+	const store = roles ?? getStaffRoles();
+	if ((await store.hasPitchReviewAccess(msg.user)) || (await store.hasSupportAccess(msg.user))) {
+		return false;
+	}
+	if (startsWithStaffSkipPrefix(msg.text)) {
+		return false;
+	}
+
+	const service = pitchService ?? getPitchService();
+	await service.sendEphemeralNotice({
+		channelId: msg.channel,
+		userId: msg.user,
+		text: PITCH_MESSAGES.useSubmitButton
+	});
+	return false;
 }
 
 /** a staff reply under a ticket card goes to the askers help thread */
@@ -239,6 +317,271 @@ export async function handleTicketButtonAction(
 	}
 }
 
+export async function handlePitchButtonAction(
+	input: {
+		actionId: string;
+		value?: string;
+		actorSlackId: string;
+		triggerId?: string;
+		originChannelId?: string;
+	},
+	deps: {
+		pitches?: PitchStore;
+		service?: PitchService;
+	} = {}
+): Promise<void> {
+	const service = deps.service ?? getPitchService();
+
+	if (input.actionId === PITCH_ACTION_IDS.OPEN_SUBMIT_MODAL) {
+		if (!input.triggerId) return;
+		const channelId = input.originChannelId || SLACK_PITCHES_CHANNEL_ID || '';
+		await service.openSubmitModal({ triggerId: input.triggerId, channelId });
+		return;
+	}
+
+	const pitchId = Number.parseInt(input.value ?? '', 10);
+	if (!Number.isFinite(pitchId)) return;
+
+	const pitches = deps.pitches ?? new PrismaPitchStore();
+
+	const pitch = await pitches.findById(pitchId);
+	if (!pitch) return;
+
+	const originChannelId = input.originChannelId || pitch.channelId;
+	const inPublicThread = originChannelId === pitch.channelId;
+
+	if (!(await service.canReviewPitch(input.actorSlackId))) {
+		await service.sendEphemeralNotice({
+			channelId: originChannelId,
+			userId: input.actorSlackId,
+			threadTs: inPublicThread ? pitch.threadTs : undefined,
+			text: PITCH_MESSAGES.unauthorizedPitchAction
+		});
+		return;
+	}
+
+	if (input.actionId === PITCH_ACTION_IDS.APPROVE) {
+		await service.approvePitch({ pitchId, actorSlackId: input.actorSlackId });
+		return;
+	}
+
+	if (input.actionId === PITCH_ACTION_IDS.REOPEN) {
+		await service.reopenPitch({ pitchId, actorSlackId: input.actorSlackId });
+		return;
+	}
+
+	if (input.actionId === PITCH_ACTION_IDS.REJECT) {
+		if (!input.triggerId) return;
+		await service.openRejectModal({
+			pitchId,
+			triggerId: input.triggerId,
+			originChannelId
+		});
+	}
+}
+
+export interface PitchSubmitModalInput {
+	privateMetadata?: string;
+	values?: Record<
+		string,
+		| Record<
+				string,
+				{ value?: string | null; selected_option?: { value?: string | null } | null } | undefined
+		  >
+		| undefined
+	>;
+}
+
+function readBomInputsFromValues(
+	values?: PitchSubmitModalInput['values']
+): { item: string; priceRaw: string } {
+	let item = '';
+	let priceRaw = '';
+	if (!values) return { item, priceRaw };
+	for (const [blockId, blockVal] of Object.entries(values)) {
+		if (!blockVal) continue;
+		if (blockId.startsWith(PITCH_SUBMIT_FIELDS.BOM_ITEM.blockIdPrefix)) {
+			item = (blockVal[PITCH_SUBMIT_FIELDS.BOM_ITEM.actionId]?.value ?? '').trim();
+		} else if (blockId.startsWith(PITCH_SUBMIT_FIELDS.BOM_PRICE.blockIdPrefix)) {
+			priceRaw = (blockVal[PITCH_SUBMIT_FIELDS.BOM_PRICE.actionId]?.value ?? '').trim();
+		}
+	}
+	return { item, priceRaw };
+}
+
+function parseBomMetadata(raw?: string, fallbackChannelId?: string): PitchSubmitModalMetadata | null {
+	let parsed: Partial<PitchSubmitModalMetadata> = {};
+	try {
+		parsed = JSON.parse(raw ?? '{}');
+	} catch {
+		return null;
+	}
+	const channelId = parsed.channelId || fallbackChannelId || '';
+	if (!channelId) return null;
+	const kind =
+		parsed.kind === 'hardware' || parsed.kind === 'software' ? parsed.kind : undefined;
+	const bom: BomItem[] = Array.isArray(parsed.bom)
+		? parsed.bom.filter(
+				(r): r is BomItem =>
+					Boolean(r) &&
+					typeof r.item === 'string' &&
+					typeof r.price === 'number' &&
+					Number.isFinite(r.price) &&
+					r.price >= 0
+			)
+		: [];
+	const bomSeq = Number.isInteger(parsed.bomSeq) ? (parsed.bomSeq as number) : 0;
+	return { channelId, kind, bom, bomSeq };
+}
+
+export function applyBomAddAction(
+	metadata: PitchSubmitModalMetadata,
+	values?: PitchSubmitModalInput['values']
+): PitchSubmitModalMetadata {
+	const bom = [...(metadata.bom ?? [])];
+	const bomSeq = metadata.bomSeq ?? 0;
+	const { item, priceRaw } = readBomInputsFromValues(values);
+	if (!item) {
+		return { ...metadata, bom, bomSeq, bomError: 'Enter a BOM item name before clicking Add.' };
+	}
+	const price = Number.parseFloat(priceRaw);
+	if (!priceRaw || !Number.isFinite(price) || price < 0) {
+		return { ...metadata, bom, bomSeq, bomError: 'Enter a valid price in USD (e.g. 12.50).' };
+	}
+	if (bom.length >= MAX_BOM_ROWS) {
+		return { ...metadata, bom, bomSeq, bomError: `Maximum of ${MAX_BOM_ROWS} BOM rows reached.` };
+	}
+	const nextBom = [...bom, { item: item.slice(0, 80), price: Math.round(price * 100) / 100 }];
+	if (JSON.stringify({ ...metadata, bom: nextBom, bomSeq: bomSeq + 1 }).length > 2900) {
+		return { ...metadata, bom, bomSeq, bomError: 'BOM list is full for this Slack modal.' };
+	}
+	return { ...metadata, kind: 'hardware', bom: nextBom, bomSeq: bomSeq + 1 };
+}
+
+export function parsePitchSubmitModalInput(
+	input: PitchSubmitModalInput,
+	fallbackChannelId?: string
+):
+	| { ok: true; channelId: string; fields: StructuredPitchFields }
+	| { ok: false; blockErrors: Record<string, string> }
+	| { ok: false; ignored: true } {
+	const metadata = parseBomMetadata(input.privateMetadata, fallbackChannelId);
+	if (!metadata) return { ok: false, ignored: true };
+
+	const getText = (field: { blockId: string; actionId: string }) =>
+		(input.values?.[field.blockId]?.[field.actionId]?.value ?? '').trim();
+
+	const projectName = getText(PITCH_SUBMIT_FIELDS.PROJECT_NAME);
+	const rawKind =
+		input.values?.[PITCH_SUBMIT_FIELDS.KIND.blockId]?.[PITCH_SUBMIT_FIELDS.KIND.actionId]
+			?.selected_option?.value ?? metadata.kind ?? '';
+	const replacesWhat = getText(PITCH_SUBMIT_FIELDS.REPLACES);
+	const scopeSummary = getText(PITCH_SUBMIT_FIELDS.SCOPE);
+	const hours = getText(PITCH_SUBMIT_FIELDS.HOURS);
+	const demo = getText(PITCH_SUBMIT_FIELDS.DEMO);
+	const extraLinks = getText(PITCH_SUBMIT_FIELDS.LINKS) || null;
+
+	const blockErrors: Record<string, string> = {};
+	if (!projectName) {
+		blockErrors[PITCH_SUBMIT_FIELDS.PROJECT_NAME.blockId] = 'Please enter a project name.';
+	}
+	if (rawKind !== 'software' && rawKind !== 'hardware') {
+		blockErrors[PITCH_SUBMIT_FIELDS.KIND.blockId] = 'Please choose software or hardware.';
+	}
+	if (replacesWhat.length < 10) {
+		blockErrors[PITCH_SUBMIT_FIELDS.REPLACES.blockId] =
+			'Please explain what it replaces and how it got worse (at least 10 characters).';
+	}
+	if (scopeSummary.length < 20) {
+		blockErrors[PITCH_SUBMIT_FIELDS.SCOPE.blockId] =
+			"Please describe what you're building and why it's Tier 4 (at least 20 characters).";
+	}
+	if (!hours) {
+		blockErrors[PITCH_SUBMIT_FIELDS.HOURS.blockId] = 'Please enter your estimated hours.';
+	}
+
+	const bom: BomItem[] = [...(metadata.bom ?? [])];
+	if (rawKind === 'hardware') {
+		const pending = readBomInputsFromValues(input.values);
+		if (pending.item || pending.priceRaw) {
+			const price = Number.parseFloat(pending.priceRaw);
+			if (pending.item && Number.isFinite(price) && price >= 0 && bom.length < MAX_BOM_ROWS) {
+				bom.push({ item: pending.item.slice(0, 80), price: Math.round(price * 100) / 100 });
+			}
+		}
+	}
+
+	if (rawKind === 'software' && !demo) {
+		blockErrors[PITCH_SUBMIT_FIELDS.DEMO.blockId] = 'Please explain how you will demo it.';
+	}
+
+	if (Object.keys(blockErrors).length > 0) {
+		return { ok: false, blockErrors };
+	}
+
+	const kind = rawKind as ProjectKind;
+	return {
+		ok: true,
+		channelId: metadata.channelId,
+		fields: {
+			projectName: projectName.slice(0, 120),
+			kind,
+			replacesWhat: replacesWhat.slice(0, 1000),
+			scopeSummary: scopeSummary.slice(0, 1500),
+			estimateAndPlan: formatEstimateAndPlan({ hours, kind, demo, bom }),
+			extraLinks: extraLinks ? extraLinks.slice(0, 500) : null
+		}
+	};
+}
+
+export interface PitchRejectModalInput {
+	privateMetadata?: string;
+	actorSlackId: string;
+	values?: Record<string, Record<string, { value?: string | null } | undefined> | undefined>;
+}
+
+export async function parsePitchRejectModalInput(
+	input: PitchRejectModalInput,
+	deps: { service?: PitchService } = {}
+): Promise<
+	| { ok: true; pitchId: number; reason: string }
+	| { ok: false; blockError: Record<string, string> }
+	| { ok: false; ignored: true }
+> {
+	let metadata: { pitchId?: number; originChannelId?: string } = {};
+	try {
+		metadata = JSON.parse(input.privateMetadata ?? '{}');
+	} catch {
+		return { ok: false, ignored: true };
+	}
+	const pitchId = Number(metadata.pitchId);
+	if (!Number.isFinite(pitchId)) return { ok: false, ignored: true };
+
+	const service = deps.service ?? getPitchService();
+	if (!(await service.canReviewPitch(input.actorSlackId))) {
+		return {
+			ok: false,
+			blockError: {
+				[PITCH_REJECT_REASON_BLOCK_ID]: PITCH_MESSAGES.unauthorizedPitchAction
+			}
+		};
+	}
+
+	const rawReason =
+		input.values?.[PITCH_REJECT_REASON_BLOCK_ID]?.[PITCH_REJECT_REASON_ACTION_ID]?.value ?? '';
+	const reason = rawReason.trim();
+	if (!reason) {
+		return {
+			ok: false,
+			blockError: {
+				[PITCH_REJECT_REASON_BLOCK_ID]: PITCH_MESSAGES.missingRejectionReason
+			}
+		};
+	}
+
+	return { ok: true, pitchId, reason };
+}
+
 export function verifySlackSignature(
 	rawBody: string,
 	timestampHeader: string | null,
@@ -267,9 +610,9 @@ export function verifySlackSignature(
 export async function startSlackSocketModeIfConfigured(): Promise<void> {
 	if (globalForSlack.slackSocketStarted) return;
 	if (!SLACK_APP_TOKEN || !SLACK_BOT_TOKEN) return;
-	if (!SLACK_HELP_CHANNEL_ID) {
+	if (!SLACK_HELP_CHANNEL_ID && !SLACK_PITCHES_CHANNEL_ID) {
 		console.warn(
-			'SLACK_APP_TOKEN is set, but SLACK_HELP_CHANNEL_ID is missing; skipping Socket Mode.'
+			'SLACK_APP_TOKEN is set, but neither SLACK_HELP_CHANNEL_ID nor SLACK_PITCHES_CHANNEL_ID is set; skipping Socket Mode.'
 		);
 		return;
 	}
@@ -305,12 +648,155 @@ export async function startSlackSocketModeIfConfigured(): Promise<void> {
 			});
 		}
 
+		for (const actionId of [
+			PITCH_ACTION_IDS.OPEN_SUBMIT_MODAL,
+			PITCH_ACTION_IDS.APPROVE,
+			PITCH_ACTION_IDS.REJECT,
+			PITCH_ACTION_IDS.REOPEN
+		]) {
+			app.action(actionId, async ({ ack, action, body }) => {
+				await ack();
+				const button = action as { value?: string };
+				const actionBody = body as {
+					trigger_id?: string;
+					channel?: { id?: string };
+					user: { id: string };
+				};
+				await handlePitchButtonAction({
+					actionId,
+					value: button.value,
+					actorSlackId: actionBody.user.id,
+					triggerId: actionBody.trigger_id,
+					originChannelId: actionBody.channel?.id
+				});
+			});
+		}
+
+		// Live-switch Software (demo plan) <-> Hardware (interactive BOM table) inside the submit modal
+		app.action(PITCH_SUBMIT_FIELDS.KIND.actionId, async ({ ack, action, body }) => {
+			await ack();
+			const viewBody = body as { view?: { id?: string; private_metadata?: string } };
+			const viewId = viewBody.view?.id;
+			const meta = parseBomMetadata(viewBody.view?.private_metadata, SLACK_PITCHES_CHANNEL_ID);
+			const selected = (action as { selected_option?: { value?: string } }).selected_option?.value;
+			if (!viewId || !meta || (selected !== 'software' && selected !== 'hardware')) return;
+			await getPitchService().updateSubmitModal({
+				viewId,
+				metadata: { ...meta, kind: selected, bomError: undefined }
+			});
+		});
+
+		app.action(PITCH_ACTION_IDS.BOM_ADD_ROW, async ({ ack, body }) => {
+			await ack();
+			const viewBody = body as {
+				view?: {
+					id?: string;
+					private_metadata?: string;
+					state?: { values?: PitchSubmitModalInput['values'] };
+				};
+			};
+			const viewId = viewBody.view?.id;
+			const meta = parseBomMetadata(viewBody.view?.private_metadata, SLACK_PITCHES_CHANNEL_ID);
+			if (!viewId || !meta) return;
+			await getPitchService().updateSubmitModal({
+				viewId,
+				metadata: applyBomAddAction(meta, viewBody.view?.state?.values)
+			});
+		});
+
+		app.action(PITCH_ACTION_IDS.BOM_REMOVE_LAST, async ({ ack, body }) => {
+			await ack();
+			const viewBody = body as { view?: { id?: string; private_metadata?: string } };
+			const viewId = viewBody.view?.id;
+			const meta = parseBomMetadata(viewBody.view?.private_metadata, SLACK_PITCHES_CHANNEL_ID);
+			if (!viewId || !meta) return;
+			const bom = (meta.bom ?? []).slice(0, -1);
+			await getPitchService().updateSubmitModal({
+				viewId,
+				metadata: { ...meta, kind: 'hardware', bom, bomError: undefined }
+			});
+		});
+
+		app.action('pitch_open_website', async ({ ack }) => {
+			await ack();
+		});
+
+		app.action(PITCH_ACTION_IDS.BOM_REMOVE_AT, async ({ ack, action, body }) => {
+			await ack();
+			const viewBody = body as { view?: { id?: string; private_metadata?: string } };
+			const viewId = viewBody.view?.id;
+			const meta = parseBomMetadata(viewBody.view?.private_metadata, SLACK_PITCHES_CHANNEL_ID);
+			const rawIdx = (action as { selected_option?: { value?: string } }).selected_option?.value;
+			const idx = Number.parseInt(rawIdx ?? '', 10);
+			if (!viewId || !meta || !Number.isInteger(idx)) return;
+			const bom = (meta.bom ?? []).filter((_, i) => i !== idx);
+			await getPitchService().updateSubmitModal({
+				viewId,
+				metadata: {
+					...meta,
+					kind: 'hardware',
+					bom,
+					bomSeq: (meta.bomSeq ?? 0) + 1,
+					bomError: undefined
+				}
+			});
+		});
+
+		app.view(PITCH_SUBMIT_MODAL_CALLBACK_ID, async ({ ack, body, view }) => {
+			const parsed = parsePitchSubmitModalInput(
+				{
+					privateMetadata: view.private_metadata,
+					values: view.state.values
+				},
+				SLACK_PITCHES_CHANNEL_ID
+			);
+			if (!parsed.ok) {
+				if ('blockErrors' in parsed) {
+					await ack({ response_action: 'errors', errors: parsed.blockErrors });
+					return;
+				}
+				await ack();
+				return;
+			}
+			await ack();
+			await getPitchService().createStructuredPitch({
+				slackUserId: body.user.id,
+				channelId: parsed.channelId,
+				fields: parsed.fields
+			});
+		});
+
+		app.view(PITCH_REJECT_MODAL_CALLBACK_ID, async ({ ack, body, view }) => {
+			const parsed = await parsePitchRejectModalInput({
+				privateMetadata: view.private_metadata,
+				actorSlackId: body.user.id,
+				values: view.state.values
+			});
+			if (!parsed.ok) {
+				if ('blockError' in parsed) {
+					await ack({ response_action: 'errors', errors: parsed.blockError });
+					return;
+				}
+				await ack();
+				return;
+			}
+			await ack();
+			await getPitchService().rejectPitch({
+				pitchId: parsed.pitchId,
+				actorSlackId: body.user.id,
+				reason: parsed.reason
+			});
+		});
+
 		await app.init();
 		await app.start();
 		globalForSlack.slackBoltApp = app;
 		console.log('Wipey Slack bot connected via Socket Mode');
 		// look the staff channel up once now, so a missing scope or invite shows in the log right away
 		void getStaffChannel().warm();
+		if (SLACK_PITCHES_CHANNEL_ID) {
+			void getPitchService().ensureLauncherMessage(SLACK_PITCHES_CHANNEL_ID);
+		}
 	} catch (error) {
 		globalForSlack.slackSocketStarted = false;
 		console.error('Failed to start Slack Socket Mode:', error);

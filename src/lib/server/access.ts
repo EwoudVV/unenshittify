@@ -12,6 +12,8 @@ export interface StaffAccess {
 	support: boolean;
 	/** reviewers and admins: real reviews */
 	review: boolean;
+	/** pitch_reviewer and admins: Tier 4 pitch review queue */
+	pitchReview: boolean;
 	/** fraud and admins: hiding fraud or test projects */
 	fraud: boolean;
 	/** fulfillment and admins: addresses and birthdays */
@@ -38,6 +40,7 @@ export function accessFor(roles: readonly Role[]): StaffAccess {
 		quickCheck: has('support') || has('reviewer') || has('fraud'),
 		support: has('support'),
 		review: has('reviewer'),
+		pitchReview: has('pitch_reviewer'),
 		fraud: has('fraud'),
 		personalInfo: has('fulfillment'),
 		log: has('log'),

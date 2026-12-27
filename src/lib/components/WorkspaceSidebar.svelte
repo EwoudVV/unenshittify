@@ -36,6 +36,8 @@
 		if (path === '/support/tickets' || path.startsWith('/support/tickets/'))
 			return 'support-tickets';
 		if (path === '/support' || path.startsWith('/support/')) return 'support';
+		if (path === '/review/pitches' || path.startsWith('/review/pitches/'))
+			return 'review-pitches';
 		if (path === '/review' || path.startsWith('/review/')) return 'review';
 		if (path === '/fulfillment/items' || path.startsWith('/fulfillment/items/'))
 			return 'fulfillment-items';
@@ -107,20 +109,35 @@
 					}
 				]
 			: []),
-		...(data.staff.review
+		...(data.staff.review || data.staff.pitchReview
 			? [
 					{
 						id: 'reviewer',
 						roleLabel: 'reviewer',
 						seed: 853,
 						items: [
-							{
-								id: 'review',
-								label: 'Review Queue',
-								href: '/review',
-								icon: 'clipboard' as const,
-								badge: data.reviewCount > 0 ? String(data.reviewCount) : undefined
-							}
+							...(data.staff.review
+								? [
+										{
+											id: 'review',
+											label: 'Review Queue',
+											href: '/review',
+											icon: 'clipboard' as const,
+											badge: data.reviewCount > 0 ? String(data.reviewCount) : undefined
+										}
+									]
+								: []),
+							...(data.staff.pitchReview
+								? [
+										{
+											id: 'review-pitches',
+											label: 'Pitches',
+											href: '/review/pitches',
+											icon: 'lightbulb' as const,
+											badge: data.pitchCount > 0 ? String(data.pitchCount) : undefined
+										}
+									]
+								: [])
 						]
 					}
 				]

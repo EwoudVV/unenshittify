@@ -35,7 +35,7 @@ export const TICKET_MESSAGES = {
 
 	/**
 	 * Posted under a resolved ticket's card in `#unenshittify-tickets` when the team replied there,
-	 * since the card itself gets deleted.
+	 * since the card is kept so their thread isn't lost.
 	 */
 	ticketsThreadResolved: (helpThreadUrl: string, resolverName?: string | null) => {
 		const who = resolverName?.trim() ? ` by ${escapeMrkdwn(resolverName.trim())}` : '';

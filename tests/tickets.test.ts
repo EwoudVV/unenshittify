@@ -1,6 +1,11 @@
 import type { Role, TeamMember, Ticket, TicketStatus } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
-import { memberHasSupportAccess, normalizeRoles, type RoleStore } from '../src/lib/server/roles.ts';
+import {
+	memberHasPitchReviewAccess,
+	memberHasSupportAccess,
+	normalizeRoles,
+	type RoleStore
+} from '../src/lib/server/roles.ts';
 import {
 	ACTION_IDS,
 	buildTicketsChannelBlocks,
@@ -127,6 +132,10 @@ class InMemoryRoleStore implements RoleStore {
 
 	async hasSupportAccess(slackUserId: string): Promise<boolean> {
 		return memberHasSupportAccess(await this.getMember(slackUserId));
+	}
+
+	async hasPitchReviewAccess(slackUserId: string): Promise<boolean> {
+		return memberHasPitchReviewAccess(await this.getMember(slackUserId));
 	}
 
 	async listMembers(roleFilter?: Role): Promise<TeamMember[]> {
@@ -417,7 +426,7 @@ describe('merged unenshittify tickets + multi-role team permissions', () => {
 		);
 	});
 
-	it('links the help thread under a resolved card if the team replied there', async () => {
+	it('keeps a resolved card with replies (updating it in place) and deletes quiet ones', async () => {
 		const ticketStore = new InMemoryTicketStore();
 		const slack = createMockSlack();
 		const service = new TicketService(ticketStore, new InMemoryRoleStore(), slack, {
@@ -433,13 +442,19 @@ describe('merged unenshittify tickets + multi-role team permissions', () => {
 				text: 'help'
 			});
 
-		// nobody replied under the card: no link
+		// nobody replied under the card: no link, card deleted
 		const quiet = await make('1700000006.000100');
+		const quietCard = quiet.ticketsMessageTs!;
 		let before = slack.postMessageCalls.length;
-		await service.resolveTicket({ ticketId: quiet.id, actorSlackId: 'U_STAFF' });
+		const resolvedQuiet = await service.resolveTicket({ ticketId: quiet.id, actorSlackId: 'U_STAFF' });
 		expect(slack.postMessageCalls.slice(before).map((c) => c.channel)).toEqual(['C_HELP']);
+		expect(slack.deleteCalls).toContainEqual({
+			channel: 'C_TICKETS',
+			ts: quietCard
+		});
+		expect(resolvedQuiet.ok && resolvedQuiet.ticket.ticketsMessageTs).toBeNull();
 
-		// the team talked under the card: the link goes there before the card is deleted
+		// the team talked under the card: keep it, update it to resolved, and post the link
 		const talked = await make('1700000007.000100');
 		const card = talked.ticketsMessageTs!;
 		(slack.conversations.replies as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
@@ -450,12 +465,103 @@ describe('merged unenshittify tickets + multi-role team permissions', () => {
 			]
 		});
 		before = slack.postMessageCalls.length;
-		await service.resolveTicket({ ticketId: talked.id, actorSlackId: 'U_STAFF' });
+		const deleteBefore = slack.deleteCalls.length;
+		const resolvedTalked = await service.resolveTicket({
+			ticketId: talked.id,
+			actorSlackId: 'U_STAFF'
+		});
+		expect(resolvedTalked.ok && resolvedTalked.ticket.ticketsMessageTs).toBe(card);
+		expect(slack.deleteCalls).toHaveLength(deleteBefore);
+		expect(slack.updateCalls).toContainEqual(
+			expect.objectContaining({
+				channel: 'C_TICKETS',
+				ts: card,
+				text: 'Resolved support question from Alice'
+			})
+		);
 		expect(slack.postMessageCalls.slice(before)).toContainEqual({
 			channel: 'C_TICKETS',
 			thread_ts: card,
 			text: ":white_check_mark: Resolved by StaffBob. Here's the help thread: <https://hackclub.slack.com/archives/C_HELP/p1700000007000100|open it>"
 		});
-		expect(slack.deleteCalls.at(-1)).toEqual({ channel: 'C_TICKETS', ts: card });
+
+		// reopening updates the preserved card in place instead of posting a duplicate
+		const updateBeforeReopen = slack.updateCalls.length;
+		const reopenedTalked = await service.reopenTicket({
+			ticketId: talked.id,
+			actorSlackId: 'U_CREATOR'
+		});
+		expect(reopenedTalked.ok && reopenedTalked.ticket.ticketsMessageTs).toBe(card);
+		expect(slack.updateCalls.slice(updateBeforeReopen)).toContainEqual(
+			expect.objectContaining({
+				channel: 'C_TICKETS',
+				ts: card,
+				text: 'Support question from Alice'
+			})
+		);
+
+		// if checking replies fails, keep the card (update it to resolved) rather than risking deletion
+		const failedCheck = await make('1700000008.000100');
+		const failedCard = failedCheck.ticketsMessageTs!;
+		(slack.conversations.replies as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ok: false });
+		const deleteBeforeFailed = slack.deleteCalls.length;
+		const resolvedFailed = await service.resolveTicket({
+			ticketId: failedCheck.id,
+			actorSlackId: 'U_STAFF'
+		});
+		expect(resolvedFailed.ok && resolvedFailed.ticket.ticketsMessageTs).toBe(failedCard);
+		expect(slack.deleteCalls).toHaveLength(deleteBeforeFailed);
+		expect(slack.updateCalls).toContainEqual(
+			expect.objectContaining({
+				channel: 'C_TICKETS',
+				ts: failedCard,
+				text: 'Resolved support question from Alice'
+			})
+		);
+	});
+
+	it('shows the real sender name and avatar for relayed staff replies instead of Bot', async () => {
+		const ticketStore = new InMemoryTicketStore();
+		const slack = createMockSlack();
+		const service = new TicketService(ticketStore, new InMemoryRoleStore(), slack, {
+			ticketsChannelId: 'C_TICKETS',
+			workspaceUrl: 'https://hackclub.slack.com',
+			docsUrl: 'https://unenshittify.hackclub.com/docs'
+		});
+		const ticket = await service.createTicketFromMessage({
+			slackUserId: 'U_CREATOR',
+			channelId: 'C_HELP',
+			messageTs: '1700000009.000100',
+			text: 'hello'
+		});
+
+		(slack.conversations.replies as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+			ok: true,
+			messages: [
+				{ ts: '1700000009.000100', user: 'U_CREATOR', text: 'hello' },
+				{
+					ts: '1700000009.000200',
+					bot_id: 'B_WIPEY',
+					bot_profile: { name: 'unenshittify' },
+					text: 'Yallo!'
+				},
+				{
+					ts: '1700000009.000300',
+					bot_id: 'B_WIPEY',
+					username: 'StaffBob',
+					icons: { image_48: 'https://example.com/bob.png' },
+					bot_profile: { name: 'unenshittify' },
+					text: 'How fun'
+				}
+			]
+		});
+
+		const msgs = await service.fetchThreadMessages(ticket);
+		expect(msgs[1]).toMatchObject({ displayName: 'unenshittify', isBot: true });
+		expect(msgs[2]).toMatchObject({
+			displayName: 'StaffBob',
+			avatarUrl: 'https://example.com/bob.png',
+			isBot: false
+		});
 	});
 });
