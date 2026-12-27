@@ -99,11 +99,13 @@
 									second look
 								</Badge>{/if}
 						</p>
-						{#if ship.quickCheckedBy || ship.reviewedBy}
+						{#if ship.reviewedBy || ship.secondPassReviewedBy}
 							<p class="small">
-								{#if ship.quickCheckedBy}quick check: {ship.quickCheckedBy}.{/if}
 								{#if ship.reviewedBy}review: {ship.reviewedBy}{#if ship.reviewedAt}, {formatDate(
 											ship.reviewedAt
+										)}{/if}.{/if}
+								{#if ship.secondPassReviewedBy}2nd pass: {ship.secondPassReviewedBy}{#if ship.secondPassReviewedAt}, {formatDate(
+											ship.secondPassReviewedAt
 										)}{/if}.{/if}
 							</p>
 						{/if}

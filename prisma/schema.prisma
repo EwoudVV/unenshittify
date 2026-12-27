@@ -122,6 +122,11 @@ enum ShipStatus {
   rejected
 }
 
+enum ShipReviewStage {
+  first_pass
+  second_pass
+}
+
 enum ShopRegion {
   us
   eu
@@ -191,9 +196,10 @@ model User {
   rollsLedger    RollsLedger[]
   sessions       Session[]
   passkeys       Passkey[]
-  quickChecks    Ship[]         @relation("QuickChecks")
-  reviews        Ship[]         @relation("Reviews")
-  reviewClaims   ReviewClaim[]
+  secondPassReviews Ship[]            @relation("SecondPassReviews")
+  reviews           Ship[]            @relation("Reviews")
+  reviewEvents      ShipReviewEvent[]
+  reviewClaims      ReviewClaim[]
 
   @@index([email])
   @@map("users")
@@ -257,6 +263,7 @@ model Project {
   // parts money orders for this project (hardware)
   shopOrders     ShopOrder[]
   grantRequests  GrantRequest[]
+  reviewEvents   ShipReviewEvent[]
 
   @@index([userId])
   @@index([userId, deletedAt, createdAt(sort: Desc)])
@@ -298,26 +305,55 @@ model Ship {
   duplicateJustification         String?      @map("duplicate_justification")
   ageOverrideJustification       String?      @map("age_override_justification")
   airtableId                     String?      @unique @map("airtable_id")
-  quickCheckedAt                 DateTime?    @map("quick_checked_at")
-  quickCheckedById               Int?         @map("quick_checked_by_id")
-  reviewedAt                     DateTime?    @map("reviewed_at")
-  reviewedById                   Int?         @map("reviewed_by_id")
-  claimedHours                   Decimal?     @map("claimed_hours") @db.Decimal(8, 2)
-  tierAtReview                   ProjectTier? @map("tier_at_review")
-  internalNotes                  String?      @map("internal_notes")
-  createdAt                      DateTime     @default(now()) @map("created_at")
-  updatedAt                      DateTime     @updatedAt @map("updated_at")
+  reviewedAt                     DateTime?        @map("reviewed_at")
+  reviewedById                   Int?             @map("reviewed_by_id")
+  secondPassReviewedAt           DateTime?        @map("second_pass_reviewed_at")
+  secondPassReviewedById         Int?             @map("second_pass_reviewed_by_id")
+  projectVersion                 Int              @default(1) @map("project_version")
+  reviewStage                    ShipReviewStage? @map("review_stage")
+  claimedHours                   Decimal?         @map("claimed_hours") @db.Decimal(8, 2)
+  tierAtReview                   ProjectTier?     @map("tier_at_review")
+  internalNotes                  String?          @map("internal_notes")
+  createdAt                      DateTime         @default(now()) @map("created_at")
+  updatedAt                      DateTime         @updatedAt @map("updated_at")
 
-  project        Project      @relation(fields: [projectId], references: [id])
-  quickCheckedBy User?        @relation("QuickChecks", fields: [quickCheckedById], references: [id])
-  reviewedBy     User?        @relation("Reviews", fields: [reviewedById], references: [id])
-  claim          ReviewClaim?
+  project              Project           @relation(fields: [projectId], references: [id])
+  reviewedBy           User?             @relation("Reviews", fields: [reviewedById], references: [id])
+  secondPassReviewedBy User?             @relation("SecondPassReviews", fields: [secondPassReviewedById], references: [id])
+  reviewEvents         ShipReviewEvent[]
+  claim                ReviewClaim?
 
   @@index([projectId, createdAt(sort: Desc)])
   @@index([status, createdAt])
   @@index([shipType, status])
   @@index([reviewedAt])
+  @@index([secondPassReviewedAt])
   @@map("ships")
+}
+
+model ShipReviewEvent {
+  id                     Int             @id @default(autoincrement())
+  shipId                 Int             @map("ship_id")
+  projectId              Int             @map("project_id")
+  projectVersion         Int             @map("project_version")
+  stage                  ShipReviewStage
+  outcome                ShipStatus
+  reviewerId             Int             @map("reviewer_id")
+  loggedHours            Decimal?        @map("logged_hours") @db.Decimal(8, 2)
+  approvedHours          Decimal?        @map("approved_hours") @db.Decimal(8, 2)
+  noteToMaker            String          @default("") @map("note_to_maker")
+  justification          String?
+  deflationJustification String?         @map("deflation_justification")
+  technicalFeatures      String?         @map("technical_features")
+  createdAt              DateTime        @default(now()) @map("created_at")
+
+  ship     Ship    @relation(fields: [shipId], references: [id], onDelete: Cascade)
+  project  Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  reviewer User    @relation(fields: [reviewerId], references: [id])
+
+  @@index([projectId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([shipId, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("ship_review_events")
 }
 
 model Payout {

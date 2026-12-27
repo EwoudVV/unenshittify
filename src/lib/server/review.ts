@@ -36,7 +36,8 @@ export async function loadQueue() {
 		select: {
 			id: true,
 			createdAt: true,
-			quickCheckedAt: true,
+			reviewedAt: true,
+			secondPassReviewedAt: true,
 			shipType: true,
 			project: {
 				select: {
@@ -135,7 +136,9 @@ type Tx = Prisma.TransactionClient;
 
 interface LockedShip {
 	status: string;
-	quick_checked_at: Date | null;
+	reviewed_at: Date | null;
+	second_pass_reviewed_at: Date | null;
+	project_version: number;
 	created_at: Date;
 	owner_id: number;
 	project_id: number;
@@ -147,7 +150,8 @@ interface LockedShip {
  */
 async function lockShip(tx: Tx, shipId: number, staff: Staff): Promise<LockedShip> {
 	const rows = await tx.$queryRaw<LockedShip[]>`
-		SELECT s.status::text AS status, s.quick_checked_at, s.created_at,
+		SELECT s.status::text AS status, s.reviewed_at, s.second_pass_reviewed_at,
+			s.project_version, s.created_at,
 			p.user_id AS owner_id, p.id AS project_id
 		FROM ships s JOIN projects p ON p.id = s.project_id
 		WHERE s.id = ${shipId} AND p.deleted_at IS NULL
@@ -173,10 +177,24 @@ export function missingQuickChecks(form: FormData): string[] {
 export async function passQuickCheck(shipId: number, staff: Staff): Promise<void> {
 	await getPrisma().$transaction(async (tx) => {
 		const ship = await lockShip(tx, shipId, staff);
-		if (ship.quick_checked_at) throw new ReviewProblem('already_checked');
+		if (ship.reviewed_at) throw new ReviewProblem('already_checked');
 		await tx.ship.update({
 			where: { id: shipId },
-			data: { quickCheckedAt: new Date(), quickCheckedById: staff.userId }
+			data: {
+				reviewedAt: new Date(),
+				reviewedById: staff.userId,
+				reviewStage: 'first_pass'
+			}
+		});
+		await tx.shipReviewEvent.create({
+			data: {
+				shipId,
+				projectId: ship.project_id,
+				projectVersion: ship.project_version,
+				stage: 'first_pass',
+				outcome: 'approved',
+				reviewerId: staff.userId
+			}
 		});
 		await logEvent(
 			{
@@ -345,14 +363,26 @@ export async function sendBackFromQuickCheck(
 ): Promise<ReviewOutcome> {
 	return getPrisma().$transaction(async (tx) => {
 		const ship = await lockShip(tx, shipId, staff);
-		if (ship.quick_checked_at) throw new ReviewProblem('already_checked');
+		if (ship.reviewed_at) throw new ReviewProblem('already_checked');
 		await tx.ship.update({
 			where: { id: shipId },
 			data: {
 				status: 'sent_back',
 				noteToMaker: note,
-				quickCheckedAt: new Date(),
-				quickCheckedById: staff.userId
+				reviewedAt: new Date(),
+				reviewedById: staff.userId,
+				reviewStage: 'first_pass'
+			}
+		});
+		await tx.shipReviewEvent.create({
+			data: {
+				shipId,
+				projectId: ship.project_id,
+				projectVersion: ship.project_version,
+				stage: 'first_pass',
+				outcome: 'sent_back',
+				reviewerId: staff.userId,
+				noteToMaker: note
 			}
 		});
 		await logEvent(
@@ -381,7 +411,7 @@ export async function submitReview(
 ): Promise<ReviewOutcome> {
 	return getPrisma().$transaction(async (tx) => {
 		const ship = await lockShip(tx, shipId, staff);
-		if (!ship.quick_checked_at) throw new ReviewProblem('not_ready');
+		if (!ship.reviewed_at) throw new ReviewProblem('not_ready');
 
 		const approve = input.decision === 'approve';
 		const cut =
@@ -398,6 +428,7 @@ export async function submitReview(
 				: 'rejected';
 		const flags = [...(input.fraud ? ['fraud'] : []), ...(input.secondLook ? ['second_look'] : [])];
 
+		// Preserve 1st-pass (main) reviewer in reviewedAt/reviewedById; record 2nd-pass QA separately
 		await tx.ship.update({
 			where: { id: shipId },
 			data: {
@@ -405,12 +436,27 @@ export async function submitReview(
 				claimedHours: input.claimedHours,
 				approvedHours: approve ? input.approvedHours : null,
 				tierAtReview: input.tier ? `tier${input.tier}` : null,
-				reviewedAt: new Date(),
-				reviewedById: staff.userId,
+				secondPassReviewedAt: new Date(),
+				secondPassReviewedById: staff.userId,
+				reviewStage: 'second_pass',
 				noteToMaker: input.noteToMaker,
 				internalNotes: input.internalNotes,
 				flags,
 				duplicateCheckConfirmed: input.checkedDuplicates
+			}
+		});
+		await tx.shipReviewEvent.create({
+			data: {
+				shipId,
+				projectId: ship.project_id,
+				projectVersion: ship.project_version,
+				stage: 'second_pass',
+				outcome: status,
+				reviewerId: staff.userId,
+				loggedHours: input.claimedHours,
+				approvedHours: approve ? input.approvedHours : null,
+				noteToMaker: input.noteToMaker ?? '',
+				justification: input.internalNotes
 			}
 		});
 

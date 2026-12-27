@@ -37,7 +37,8 @@ function loadShip(id: number) {
 	return getPrisma().ship.findUnique({
 		where: { id },
 		include: {
-			quickCheckedBy: { select: { firstName: true } },
+			reviewedBy: { select: { firstName: true } },
+			secondPassReviewedBy: { select: { firstName: true } },
 			project: {
 				include: {
 					user: {
@@ -53,7 +54,7 @@ function loadShip(id: number) {
 						orderBy: { createdAt: 'desc' },
 						include: {
 							reviewedBy: { select: { firstName: true } },
-							quickCheckedBy: { select: { firstName: true } }
+							secondPassReviewedBy: { select: { firstName: true } }
 						}
 					}
 				}
@@ -69,8 +70,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 
 	const own = ship.project.userId === user.id;
 	const waiting = ship.status === 'pending';
-	// reviewers only open quick-checked ships, support only the quick check
-	const stage = !waiting ? 'decided' : ship.quickCheckedAt ? 'review' : 'quick_check';
+	// 1st-pass reviewers fill the initial review; 2nd-pass QA finalizes it
+	const stage = !waiting ? 'decided' : ship.reviewedAt ? 'review' : 'quick_check';
 	const canAct = waiting && !own && (stage === 'quick_check' || access.review);
 
 	// opening a ship claims it, so two people dont review the same one
@@ -97,7 +98,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			usedAi: ship.usedAi,
 			aiUsageDetails: ship.aiUsageDetails,
 			makerNotes: ship.makerNotes,
-			quickCheckedBy: ship.quickCheckedBy?.firstName ?? null
+			reviewedBy: ship.reviewedBy?.firstName ?? null,
+			secondPassReviewedBy: ship.secondPassReviewedBy?.firstName ?? null
 		},
 		project: {
 			id: ship.project.id,
@@ -123,7 +125,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 				tier: s.tierAtReview ? Number(s.tierAtReview.replace('tier', '')) : null,
 				noteToMaker: s.noteToMaker,
 				internalNotes: s.internalNotes,
-				reviewedBy: s.reviewedBy?.firstName ?? s.quickCheckedBy?.firstName ?? null
+				reviewedBy: s.reviewedBy?.firstName ?? s.secondPassReviewedBy?.firstName ?? null
 			})),
 		hours:
 			hours === null

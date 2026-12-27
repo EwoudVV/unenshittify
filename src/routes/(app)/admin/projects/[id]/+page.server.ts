@@ -24,8 +24,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			ships: {
 				orderBy: { createdAt: 'desc' },
 				include: {
-					quickCheckedBy: { select: { firstName: true } },
-					reviewedBy: { select: { firstName: true } }
+					reviewedBy: { select: { firstName: true } },
+					secondPassReviewedBy: { select: { firstName: true } }
 				}
 			}
 		}
@@ -57,9 +57,10 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			status: ship.status,
 			createdAt: ship.createdAt.toISOString(),
 			shipType: ship.shipType,
-			quickCheckedBy: ship.quickCheckedBy?.firstName ?? null,
 			reviewedBy: ship.reviewedBy?.firstName ?? null,
 			reviewedAt: ship.reviewedAt?.toISOString() ?? null,
+			secondPassReviewedBy: ship.secondPassReviewedBy?.firstName ?? null,
+			secondPassReviewedAt: ship.secondPassReviewedAt?.toISOString() ?? null,
 			claimedHours: num(ship.claimedHours),
 			approvedHours: num(ship.approvedHours),
 			// where the software hours came from: 'hackatime' or 'kairos'. null for hardware

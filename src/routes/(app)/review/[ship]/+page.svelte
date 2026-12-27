@@ -192,8 +192,8 @@
 					you were away too long and someone else opened it. reload before deciding.
 				</Alert>
 			</div>
-		{:else if ship.quickCheckedBy}
-			<p class="note">passed the quick check ({ship.quickCheckedBy}).</p>
+		{:else if ship.reviewedBy}
+			<p class="note">1st pass done ({ship.reviewedBy}).</p>
 		{/if}
 		{#if data.canAct && data.claim?.mine && !lostClaim}
 			<!-- opening it claimed it. say so, and give a way to let go -->

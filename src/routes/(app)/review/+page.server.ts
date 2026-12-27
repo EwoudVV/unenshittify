@@ -17,14 +17,14 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			maker: ship.project.user.firstName,
 			hidden: ship.project.isHidden,
 			createdAt: ship.createdAt.toISOString(),
-			quickChecked: ship.quickCheckedAt !== null,
+			firstPassDone: ship.reviewedAt !== null && ship.secondPassReviewedAt === null,
 			claimedBy: fresh ? ship.claim!.user.firstName || 'someone' : null
 		};
 	});
 
 	return {
-		quickCheck: rows.filter((row) => !row.quickChecked),
-		ready: rows.filter((row) => row.quickChecked),
+		quickCheck: rows.filter((row) => !row.firstPassDone),
+		ready: rows.filter((row) => row.firstPassDone),
 		canReview: access.review,
 		stats: {
 			waiting: stats.waiting,
