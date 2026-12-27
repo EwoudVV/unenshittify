@@ -8,6 +8,8 @@ export const PITCH_ACTION_IDS = {
 	BOM_ADD_ROW: 'pitch_bom_add_row',
 	BOM_REMOVE_LAST: 'pitch_bom_remove_last',
 	BOM_REMOVE_AT: 'pitch_bom_remove_at',
+	EDIT: 'pitch_edit',
+	DELETE: 'pitch_delete',
 	APPROVE: 'pitch_approve',
 	REJECT: 'pitch_reject',
 	REOPEN: 'pitch_reopen'
@@ -39,10 +41,44 @@ export interface BomItem {
 
 export interface PitchSubmitModalMetadata {
 	channelId: string;
+	editPitchId?: number;
 	kind?: ProjectKind;
 	bom?: BomItem[];
 	bomSeq?: number;
 	bomError?: string;
+}
+
+export interface PitchModalInitialValues {
+	projectName?: string;
+	replacesWhat?: string;
+	scopeSummary?: string;
+	hours?: string;
+	demo?: string;
+	extraLinks?: string;
+}
+
+export function parseEstimateParts(raw: string | null | undefined): {
+	hours: string;
+	demo: string;
+	bom: BomItem[];
+} {
+	if (!raw?.trim()) return { hours: '', demo: '', bom: [] };
+	let hours = '';
+	let demo = '';
+	for (const rawLine of raw.split(/\r?\n/)) {
+		const line = rawLine.trim();
+		if (!line) continue;
+		const hMatch = line.match(/^(?:estimated\s+)?hours\s*:\s*(.+)$/i);
+		if (hMatch) {
+			hours = hMatch[1].trim();
+			continue;
+		}
+		const dMatch = line.match(/^demo(?:\s+plan)?\s*:\s*(.+)$/i);
+		if (dMatch) {
+			demo = dMatch[1].trim();
+		}
+	}
+	return { hours, demo, bom: parseBomFromEstimate(raw) };
 }
 
 export interface StructuredPitchFields {
@@ -344,7 +380,7 @@ export function derivePitchPageUrl(docsUrl?: string | null): string | null {
 	const raw = docsUrl?.trim();
 	if (!raw) return null;
 	try {
-		return new URL('/pitch', raw).toString();
+		return new URL('/projects/pitch/new', raw).toString();
 	} catch {
 		return null;
 	}
@@ -426,14 +462,17 @@ export function blocksContainPitchLauncher(blocks: unknown): boolean {
 
 export function buildSubmitPitchModal(
 	channelId: string,
-	state: Partial<PitchSubmitModalMetadata> = {}
+	state: Partial<PitchSubmitModalMetadata> = {},
+	initialValues: PitchModalInitialValues = {}
 ): ModalView {
 	const kind: ProjectKind | undefined =
 		state.kind === 'hardware' || state.kind === 'software' ? state.kind : undefined;
 	const bom: BomItem[] = Array.isArray(state.bom) ? state.bom : [];
 	const bomSeq = Number.isInteger(state.bomSeq) ? (state.bomSeq as number) : 0;
+	const isEdit = Boolean(state.editPitchId);
 	const metadata: PitchSubmitModalMetadata = {
 		channelId,
+		...(state.editPitchId ? { editPitchId: state.editPitchId } : {}),
 		...(kind ? { kind } : {}),
 		bom,
 		bomSeq
@@ -445,7 +484,9 @@ export function buildSubmitPitchModal(
 			elements: [
 				{
 					type: 'mrkdwn',
-					text: 'Wait until your pitch is *approved* before starting work. Reviewers may follow up in the thread.'
+					text: isEdit
+						? 'Update your pitch details below. Saving updates your card in `#unenshittify-pitches`.'
+						: 'Wait until your pitch is *approved* before starting work. Reviewers may follow up in the thread.'
 				}
 			]
 		},
@@ -462,6 +503,7 @@ export function buildSubmitPitchModal(
 				type: 'plain_text_input',
 				action_id: PITCH_SUBMIT_FIELDS.PROJECT_NAME.actionId,
 				max_length: 120,
+				...(initialValues.projectName ? { initial_value: initialValues.projectName } : {}),
 				placeholder: {
 					type: 'plain_text',
 					text: 'e.g. Pocket Logic Analyzer'
@@ -524,6 +566,7 @@ export function buildSubmitPitchModal(
 				multiline: true,
 				min_length: 10,
 				max_length: 1000,
+				...(initialValues.replacesWhat ? { initial_value: initialValues.replacesWhat } : {}),
 				placeholder: {
 					type: 'plain_text',
 					text: 'Name the app/product and explain its ads, tracking, paywalls, or lock-in.'
@@ -545,6 +588,7 @@ export function buildSubmitPitchModal(
 				multiline: true,
 				min_length: 20,
 				max_length: 1500,
+				...(initialValues.scopeSummary ? { initial_value: initialValues.scopeSummary } : {}),
 				placeholder: {
 					type: 'plain_text',
 					text: 'Core features, architecture, and how it stays unenshittified (e.g. data export).'
@@ -564,6 +608,7 @@ export function buildSubmitPitchModal(
 				type: 'plain_text_input',
 				action_id: PITCH_SUBMIT_FIELDS.HOURS.actionId,
 				max_length: 80,
+				...(initialValues.hours ? { initial_value: initialValues.hours } : {}),
 				placeholder: {
 					type: 'plain_text',
 					text: 'e.g. ~60h total (or 45h design + 25h build)'
@@ -587,6 +632,7 @@ export function buildSubmitPitchModal(
 				action_id: PITCH_SUBMIT_FIELDS.DEMO.actionId,
 				multiline: true,
 				max_length: 800,
+				...(initialValues.demo ? { initial_value: initialValues.demo } : {}),
 				placeholder: {
 					type: 'plain_text',
 					text: 'e.g. hosted demo on Nest, desktop release, CLI package, Chrome store...'
@@ -712,6 +758,7 @@ export function buildSubmitPitchModal(
 			action_id: PITCH_SUBMIT_FIELDS.LINKS.actionId,
 			multiline: true,
 			max_length: 500,
+			...(initialValues.extraLinks ? { initial_value: initialValues.extraLinks } : {}),
 			placeholder: {
 				type: 'plain_text',
 				text: 'Repo, mockups, article showing what got worse, or anything else.'
@@ -725,12 +772,12 @@ export function buildSubmitPitchModal(
 		private_metadata: JSON.stringify(metadata),
 		title: {
 			type: 'plain_text',
-			text: 'Submit Tier 4 Pitch',
+			text: isEdit ? 'Edit Tier 4 Pitch' : 'Submit Tier 4 Pitch',
 			emoji: true
 		},
 		submit: {
 			type: 'plain_text',
-			text: 'Submit Pitch',
+			text: isEdit ? 'Save Changes' : 'Submit Pitch',
 			emoji: true
 		},
 		close: {
@@ -755,7 +802,7 @@ export function buildPitchPublicBlocks(
 					type: 'section',
 					text: {
 						type: 'mrkdwn',
-						text: PITCH_MESSAGES.pitchReceived
+						text: PITCH_MESSAGES.pitchReceived(pitch.slackUserId)
 					}
 				}
 			];
@@ -792,25 +839,97 @@ export function buildPitchPublicBlocks(
 	return blocks;
 }
 
-/** Thread reply under a pitch card containing the `:wavey:` receipt message and reviewer buttons. */
+function buildPitchOwnerActionElements(pitch: Pitch) {
+	const value = String(pitch.id);
+	const elements: Array<Record<string, unknown>> = [];
+	if (pitch.status === 'pending' || pitch.status === 'rejected') {
+		elements.push({
+			type: 'button',
+			text: { type: 'plain_text', text: 'Edit pitch', emoji: true },
+			action_id: PITCH_ACTION_IDS.EDIT,
+			value
+		});
+	}
+	if (pitch.status === 'pending') {
+		elements.push({
+			type: 'button',
+			text: { type: 'plain_text', text: 'Delete pitch', emoji: true },
+			style: 'danger',
+			action_id: PITCH_ACTION_IDS.DELETE,
+			value,
+			confirm: {
+				title: { type: 'plain_text', text: 'Delete this pitch?' },
+				text: {
+					type: 'mrkdwn',
+					text: 'If nobody has replied yet, the pitch card will be deleted. If reviewers already commented, it will be marked withdrawn.'
+				},
+				confirm: { type: 'plain_text', text: 'Delete' },
+				deny: { type: 'plain_text', text: 'Cancel' }
+			}
+		});
+	}
+	return elements;
+}
+
+/** Displayed on the top-level pitch card when a maker deletes a pitch whose thread has replies. */
+export function buildWithdrawnPitchBlocks(pitch: Pitch): KnownBlock[] {
+	return [
+		buildMakerHeaderBlock(pitch),
+		...(pitch.projectName
+			? [
+					{
+						type: 'section' as const,
+						text: {
+							type: 'mrkdwn' as const,
+							text: `*${escapeMrkdwn(sanitizeBroadcastMentions(pitch.projectName)).slice(0, 200)}*`
+						}
+					}
+				]
+			: []),
+		{
+			type: 'context',
+			elements: [
+				{
+					type: 'mrkdwn',
+					text: PITCH_MESSAGES.pitchWithdrawn(pitch.slackUserId)
+				}
+			]
+		}
+	];
+}
+
+/** Thread reply under a pitch card containing `:wavey:`, optional private review link, and maker edit/delete buttons. */
 export function buildPitchThreadReplyBlocks(
 	pitch: Pitch,
-	options: { showActions?: boolean } = {}
+	options: {
+		showOwnerActions?: boolean;
+		reviewUrl?: string | null;
+	} = {}
 ): KnownBlock[] {
-	const showActions = options.showActions ?? true;
-	const bodyText = showActions
-		? `${PITCH_MESSAGES.pitchReceived}\n\n${PITCH_MESSAGES.pitchReviewButtonsNote}`
-		: PITCH_MESSAGES.pitchReceived;
+	const showOwnerActions = options.showOwnerActions ?? true;
+	const reviewUrl = options.reviewUrl ?? null;
 
 	const blocks: KnownBlock[] = [
 		{
 			type: 'section',
 			text: {
 				type: 'mrkdwn',
-				text: bodyText
+				text: PITCH_MESSAGES.pitchReceived(pitch.slackUserId)
 			}
 		}
 	];
+
+	if (reviewUrl) {
+		blocks.push({
+			type: 'context',
+			elements: [
+				{
+					type: 'mrkdwn',
+					text: PITCH_MESSAGES.pitchPrivateReviewLink(reviewUrl)
+				}
+			]
+		});
+	}
 
 	if (pitch.status !== 'pending') {
 		blocks.push({
@@ -834,11 +953,14 @@ export function buildPitchThreadReplyBlocks(
 		});
 	}
 
-	if (showActions) {
-		blocks.push({
-			type: 'actions',
-			elements: buildPitchActionElements(pitch)
-		});
+	if (showOwnerActions) {
+		const ownerElements = buildPitchOwnerActionElements(pitch);
+		if (ownerElements.length > 0) {
+			blocks.push({
+				type: 'actions',
+				elements: ownerElements as unknown as never[]
+			});
+		}
 	}
 
 	return blocks;

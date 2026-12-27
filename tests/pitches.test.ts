@@ -70,6 +70,7 @@ class InMemoryPitchStore implements PitchStore {
 			decidedBySlackId: null,
 			decidedByName: null,
 			decidedAt: null,
+			projectId: input.projectId ?? null,
 			createdAt: now,
 			updatedAt: now
 		};
@@ -118,6 +119,45 @@ class InMemoryPitchStore implements PitchStore {
 		row.decidedAt = null;
 		row.updatedAt = new Date();
 		return row;
+	}
+
+	async updateContent(
+		id: number,
+		input: {
+			projectName: string;
+			kind: 'software' | 'hardware';
+			replacesWhat: string;
+			scopeSummary: string;
+			estimateAndPlan: string;
+			extraLinks: string | null;
+			originalText: string;
+			resubmit?: boolean;
+		}
+	): Promise<Pitch | null> {
+		const row = await this.findById(id);
+		if (!row) return null;
+		row.projectName = input.projectName;
+		row.kind = input.kind;
+		row.replacesWhat = input.replacesWhat;
+		row.scopeSummary = input.scopeSummary;
+		row.estimateAndPlan = input.estimateAndPlan;
+		row.extraLinks = input.extraLinks;
+		row.originalText = input.originalText;
+		if (input.resubmit) {
+			row.status = 'pending';
+			row.decidedBySlackId = null;
+			row.decidedByName = null;
+			row.rejectionReason = null;
+			row.decidedAt = null;
+		}
+		row.updatedAt = new Date();
+		return row;
+	}
+
+	async deleteById(id: number): Promise<boolean> {
+		const before = this.rows.length;
+		this.rows = this.rows.filter((r) => r.id !== id);
+		return this.rows.length < before;
 	}
 
 	async list(options?: { status?: PitchStatus; limit?: number; offset?: number }) {
@@ -175,6 +215,7 @@ function createMockSlack() {
 	const ephemeralCalls: Array<Record<string, unknown>> = [];
 	const reactionsAdded: Array<Record<string, unknown>> = [];
 	const reactionsRemoved: Array<Record<string, unknown>> = [];
+	const deleteCalls: Array<Record<string, unknown>> = [];
 	const modalCalls: Array<Record<string, unknown>> = [];
 	const pinAddCalls: Array<Record<string, unknown>> = [];
 	let pinnedItems: Array<{ message?: { ts?: string; blocks?: unknown } }> = [];
@@ -201,7 +242,10 @@ function createMockSlack() {
 				updateCalls.push(args);
 				return { ok: true };
 			}),
-			delete: vi.fn(async () => ({ ok: true })),
+			delete: vi.fn(async (args) => {
+				deleteCalls.push(args);
+				return { ok: true };
+			}),
 			postEphemeral: vi.fn(async (args) => {
 				ephemeralCalls.push(args);
 				return { ok: true };
@@ -239,6 +283,7 @@ function createMockSlack() {
 		client,
 		postMessageCalls,
 		updateCalls,
+		deleteCalls,
 		ephemeralCalls,
 		reactionsAdded,
 		reactionsRemoved,
@@ -280,15 +325,14 @@ describe('Tier 4 pitches in #unenshittify-pitches', () => {
 			name: 'thinking_face'
 		});
 
-		const actionsBlock = (
+		const actionBlocks = (
 			slack.postMessageCalls[0].blocks as Array<{
 				type: string;
 				elements?: Array<{ action_id: string }>;
 			}>
-		).find((b) => b.type === 'actions');
-		expect(actionsBlock?.elements?.map((e) => e.action_id)).toEqual([
-			PITCH_ACTION_IDS.APPROVE,
-			PITCH_ACTION_IDS.REJECT
+		).filter((b) => b.type === 'actions');
+		expect(actionBlocks.map((b) => b.elements?.map((e) => e.action_id))).toEqual([
+			[PITCH_ACTION_IDS.EDIT, PITCH_ACTION_IDS.DELETE]
 		]);
 	});
 
@@ -312,8 +356,14 @@ describe('Tier 4 pitches in #unenshittify-pitches', () => {
 		expect(pitch.reviewMessageTs).toBeTruthy();
 		expect(slack.postMessageCalls).toHaveLength(2);
 
-		const publicBlocks = slack.postMessageCalls[0].blocks as Array<{ type: string }>;
-		expect(publicBlocks.some((b) => b.type === 'actions')).toBe(false);
+		const publicBlocks = slack.postMessageCalls[0].blocks as Array<{
+			type: string;
+			elements?: Array<{ action_id: string }>;
+		}>;
+		const publicActionIds = publicBlocks
+			.filter((b) => b.type === 'actions')
+			.flatMap((b) => b.elements?.map((e) => e.action_id) ?? []);
+		expect(publicActionIds).toEqual([PITCH_ACTION_IDS.EDIT, PITCH_ACTION_IDS.DELETE]);
 
 		const reviewBlocks = slack.postMessageCalls[1].blocks as Array<{
 			type: string;
@@ -400,10 +450,10 @@ describe('Tier 4 pitches in #unenshittify-pitches', () => {
 		expect(approved.ok && approved.pitch.status).toBe('approved');
 		expect(slack.reactionsAdded.at(-1)).toMatchObject({ name: 'white_check_mark' });
 		expect(
-			buildPitchThreadReplyBlocks(approved.ok ? approved.pitch : pitch)
-				.find((b) => b.type === 'actions')
-				?.['elements' as keyof object]
-		).toHaveLength(2);
+			buildPitchThreadReplyBlocks(approved.ok ? approved.pitch : pitch).some(
+				(b) => b.type === 'actions'
+			)
+		).toBe(false);
 
 		// Click Reject opens modal instead of rejecting directly
 		await handlePitchButtonAction(
@@ -591,9 +641,11 @@ describe('Tier 4 pitches in #unenshittify-pitches', () => {
 
 		// First boot posts and pins the launcher with both Slack and website options
 		expect(derivePitchPageUrl('https://unenshittify.duck.hackclub.app/docs')).toBe(
-			'https://unenshittify.duck.hackclub.app/pitch'
+			'https://unenshittify.duck.hackclub.app/projects/pitch/new'
 		);
-		const dualLauncher = buildPitchLauncherBlocks('https://unenshittify.duck.hackclub.app/pitch');
+		const dualLauncher = buildPitchLauncherBlocks(
+			'https://unenshittify.duck.hackclub.app/projects/pitch/new'
+		);
 		const launcherActions = (
 			dualLauncher.find((b) => b.type === 'actions') as {
 				elements: Array<{ action_id: string; url?: string }>;
@@ -603,7 +655,7 @@ describe('Tier 4 pitches in #unenshittify-pitches', () => {
 			PITCH_ACTION_IDS.OPEN_SUBMIT_MODAL,
 			'pitch_open_website'
 		]);
-		expect(launcherActions[1].url).toBe('https://unenshittify.duck.hackclub.app/pitch');
+		expect(launcherActions[1].url).toBe('https://unenshittify.duck.hackclub.app/projects/pitch/new');
 
 		expect(await service.ensureLauncherMessage('C_PITCHES')).toBe('posted');
 		expect(slack.pinAddCalls).toHaveLength(1);
@@ -763,7 +815,7 @@ describe('Tier 4 pitches in #unenshittify-pitches', () => {
 			).toBe(false);
 			expect(JSON.stringify(cardPost?.blocks)).not.toContain('Pending review');
 
-			// Thread reply carries :wavey:, the review-team ignore note, and the Approve/Reject buttons
+			// Thread reply carries :wavey: and only maker Edit/Delete buttons (no inline reviewer buttons)
 			const replyPost = slack.postMessageCalls.find((c) => c.thread_ts === pitch?.threadTs);
 			expect(replyPost).toBeDefined();
 			expect(JSON.stringify(replyPost?.blocks)).not.toContain('Pending review');
@@ -773,10 +825,10 @@ describe('Tier 4 pitches in #unenshittify-pitches', () => {
 				elements?: Array<{ action_id?: string }>;
 			}>;
 			expect(replyBlocks[0]?.text?.text).toContain(':wavey:');
-			expect(replyBlocks[0]?.text?.text).toContain(PITCH_MESSAGES.pitchReviewButtonsNote);
-			expect(replyBlocks.find((b) => b.type === 'actions')?.elements?.map((e) => e.action_id)).toEqual(
-				[PITCH_ACTION_IDS.APPROVE, PITCH_ACTION_IDS.REJECT]
-			);
+			const actionLists = replyBlocks
+				.filter((b) => b.type === 'actions')
+				.flatMap((b) => b.elements?.map((e) => e.action_id) ?? []);
+			expect(actionLists).toEqual([PITCH_ACTION_IDS.EDIT, PITCH_ACTION_IDS.DELETE]);
 
 			expect(slack.reactionsAdded.at(-1)).toMatchObject({
 				channel: 'C_PITCHES',
@@ -873,5 +925,343 @@ describe('Tier 4 pitches in #unenshittify-pitches', () => {
 		expect(thread).toHaveLength(2);
 		expect(thread[0].displayName).toBe('MakerMia');
 		expect(thread[1].displayName).toBe('RevSam');
+	});
+
+	it('links private review channel in public reply (with only maker Edit/Delete buttons) and enforces owner edit/delete rules', async () => {
+		const store = new InMemoryPitchStore();
+		const roles = new InMemoryRoleStore();
+		await roles.upsertMember({ slackUserId: 'U_PITCH_REV', roles: ['pitch_reviewer'] });
+		const slack = createMockSlack();
+		const service = new PitchService(store, roles, slack.client, {
+			reviewChannelId: 'C_PITCH_REVIEW',
+			workspaceUrl: 'https://hackclub.slack.com'
+		});
+
+		const pitch = await service.createStructuredPitch({
+			slackUserId: 'U_MAKER',
+			channelId: 'C_PITCHES',
+			fields: {
+				projectName: 'Pocket Synth',
+				kind: 'hardware',
+				replacesWhat: 'Closed hardware synths with proprietary editor apps.',
+				scopeSummary: 'Open RP2040 wavetable synth with MIDI, OLED, and open PCB.',
+				estimateAndPlan: 'Hours: 50h\nBOM:\nRP2040 | $4',
+				extraLinks: null
+			}
+		});
+		expect(pitch).not.toBeNull();
+		const p = pitch!;
+
+		// Public thread reply links to the private review card and shows ONLY Edit/Delete buttons
+		const publicReply = slack.postMessageCalls.find(
+			(c) => c.channel === 'C_PITCHES' && c.thread_ts === p.threadTs
+		);
+		const replyJson = JSON.stringify(publicReply?.blocks);
+		expect(replyJson).toContain('<@U_MAKER>');
+		expect(replyJson).toContain(`/archives/C_PITCH_REVIEW/p${p.reviewMessageTs?.replace('.', '')}`);
+		expect(replyJson).toContain('Show pitch');
+		expect(replyJson).toContain('ignore this link');
+		const replyActionIds = (
+			publicReply?.blocks as Array<{
+				type: string;
+				elements?: Array<{ action_id?: string }>;
+			}>
+		)
+			.filter((b) => b.type === 'actions')
+			.flatMap((b) => b.elements?.map((e) => e.action_id) ?? []);
+		expect(replyActionIds).toEqual([PITCH_ACTION_IDS.EDIT, PITCH_ACTION_IDS.DELETE]);
+
+		// Non-owner cannot edit or delete via Slack buttons
+		await handlePitchButtonAction(
+			{
+				actionId: PITCH_ACTION_IDS.EDIT,
+				value: String(p.id),
+				actorSlackId: 'U_OTHER',
+				triggerId: 'TRG_BAD',
+				originChannelId: 'C_PITCHES'
+			},
+			{ pitches: store, service }
+		);
+		await handlePitchButtonAction(
+			{
+				actionId: PITCH_ACTION_IDS.DELETE,
+				value: String(p.id),
+				actorSlackId: 'U_OTHER',
+				originChannelId: 'C_PITCHES'
+			},
+			{ pitches: store, service }
+		);
+		expect(slack.ephemeralCalls).toHaveLength(2);
+		expect(slack.modalCalls).toHaveLength(0);
+		expect(await store.findById(p.id)).not.toBeNull();
+
+		// Owner opens prefilled Edit modal
+		await handlePitchButtonAction(
+			{
+				actionId: PITCH_ACTION_IDS.EDIT,
+				value: String(p.id),
+				actorSlackId: 'U_MAKER',
+				triggerId: 'TRG_EDIT',
+				originChannelId: 'C_PITCHES'
+			},
+			{ pitches: store, service }
+		);
+		expect(slack.modalCalls).toHaveLength(1);
+		expect(
+			JSON.parse(String((slack.modalCalls[0].view as { private_metadata?: string }).private_metadata))
+				.editPitchId
+		).toBe(p.id);
+
+		// Reject -> owner edits -> resubmits back to pending & bubbles private review card to latest
+		const oldReviewTs = p.reviewMessageTs;
+		await service.rejectPitch({ pitchId: p.id, actorSlackId: 'U_PITCH_REV', reason: 'Add BOM' });
+		const edited = await service.editStructuredPitch({
+			pitchId: p.id,
+			actorSlackId: 'U_MAKER',
+			fields: {
+				projectName: 'Pocket Synth v2',
+				kind: 'hardware',
+				replacesWhat: 'Closed hardware synths with proprietary editor apps.',
+				scopeSummary: 'Open RP2040 wavetable synth with MIDI, OLED, and full BOM.',
+				estimateAndPlan: 'Hours: 55h\nBOM:\nRP2040 | $4\nDAC | $6',
+				extraLinks: null
+			}
+		});
+		expect(edited.ok && edited.resubmitted).toBe(true);
+		expect(edited.ok && edited.pitch.status).toBe('pending');
+		expect(edited.ok && edited.pitch.rejectionReason).toBeNull();
+		expect(edited.ok && edited.pitch.reviewMessageTs).not.toBe(oldReviewTs);
+		expect(slack.deleteCalls).toContainEqual({ channel: 'C_PITCH_REVIEW', ts: oldReviewTs });
+		const updatedPublicReply = slack.updateCalls
+			.filter((u) => u.ts === p.publicResponseTs)
+			.at(-1);
+		expect(JSON.stringify(updatedPublicReply?.blocks)).toContain(
+			`/archives/C_PITCH_REVIEW/p${(edited.ok ? edited.pitch.reviewMessageTs : '')?.replace('.', '')}`
+		);
+
+		// Deleting a quiet pending pitch deletes card, reply, private card, and DB row
+		(slack.client.conversations.replies as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+			ok: true,
+			messages: [{ ts: p.threadTs }, { ts: p.publicResponseTs }]
+		});
+		const delQuiet = await service.deletePitch({ pitchId: p.id, actorSlackId: 'U_MAKER' });
+		expect(delQuiet).toEqual({ ok: true, deletedMessages: true });
+		expect(await store.findById(p.id)).toBeNull();
+		expect(slack.deleteCalls.length).toBeGreaterThanOrEqual(3);
+
+		// Deleting a pitch with reviewer replies marks card withdrawn instead of deleting it
+		const p2 = (await service.createStructuredPitch({
+			slackUserId: 'U_MAKER',
+			channelId: 'C_PITCHES',
+			fields: {
+				projectName: 'Talked Synth',
+				kind: 'software',
+				replacesWhat: 'Closed DAW plugins with DRM subscriptions.',
+				scopeSummary: 'Open-source VST3 wavetable synthesizer with preset export.',
+				estimateAndPlan: 'Hours: 40h\nDemo: GitHub release VST3',
+				extraLinks: null
+			}
+		}))!;
+		(slack.client.conversations.replies as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+			ok: true,
+			messages: [{ ts: p2.threadTs }, { ts: p2.publicResponseTs }, { ts: '1700000099.000100' }]
+		});
+		const delBefore = slack.deleteCalls.length;
+		const delTalked = await service.deletePitch({ pitchId: p2.id, actorSlackId: 'U_MAKER' });
+		expect(delTalked).toEqual({ ok: true, deletedMessages: false });
+		expect(await store.findById(p2.id)).toBeNull();
+		// Only the private review card is deleted; public card is updated to Withdrawn
+		expect(slack.deleteCalls.slice(delBefore)).toEqual([
+			{ channel: 'C_PITCH_REVIEW', ts: p2.reviewMessageTs }
+		]);
+		expect(slack.updateCalls.some((u) => u.ts === p2.threadTs && String(u.text).includes('Withdrawn'))).toBe(
+			true
+		);
+	});
+
+	it('auto-creates a Tier 4 project on approval and handles no-user / already-exists cleanly', async () => {
+		const store = new InMemoryPitchStore();
+		const roles = new InMemoryRoleStore();
+		await roles.upsertMember({ slackUserId: 'U_PITCH_REV', roles: ['pitch_reviewer'] });
+		const slack = createMockSlack();
+
+		const onApproved = vi
+			.fn()
+			.mockResolvedValueOnce({ created: true, projectId: 4242, name: 'Pocket Synth' })
+			.mockResolvedValueOnce({ created: false, reason: 'already_exists', projectId: 4242 })
+			.mockResolvedValueOnce({ created: false, reason: 'no_user' });
+
+		const service = new PitchService(store, roles, slack.client, {
+			workspaceUrl: 'https://hackclub.slack.com',
+			pitchPageUrl: 'https://unenshittify.hackclub.com/projects/pitch/new',
+			onApproved
+		});
+
+		const pitch = (await service.createStructuredPitch({
+			slackUserId: 'U_MAKER',
+			channelId: 'C_PITCHES',
+			fields: {
+				projectName: 'Pocket Synth',
+				kind: 'hardware',
+				replacesWhat: 'Closed synths with proprietary editor apps.',
+				scopeSummary: 'Open RP2040 wavetable synth with MIDI and OLED.',
+				estimateAndPlan: 'Hours: 50h\nBOM:\nRP2040 | $4',
+				extraLinks: 'https://github.com/maker/pocket-synth'
+			}
+		}))!;
+
+		const firstApprove = await service.approvePitch({
+			pitchId: pitch.id,
+			actorSlackId: 'U_PITCH_REV'
+		});
+		expect(onApproved).toHaveBeenCalledTimes(1);
+		expect(firstApprove.ok && firstApprove.pitch.projectId).toBe(4242);
+		const createdReply = slack.postMessageCalls.at(-1)?.text ?? '';
+		expect(createdReply).toContain('Pocket Synth');
+		expect(createdReply).toContain('https://unenshittify.hackclub.com/projects/4242');
+
+		// Flip to rejected -> re-approve -> links existing project without creating a duplicate
+		await service.rejectPitch({ pitchId: pitch.id, actorSlackId: 'U_PITCH_REV', reason: 'Wait' });
+		const reApprove = await service.approvePitch({
+			pitchId: pitch.id,
+			actorSlackId: 'U_PITCH_REV'
+		});
+		expect(reApprove.ok && reApprove.pitch.projectId).toBe(4242);
+		expect(slack.postMessageCalls.at(-1)?.text ?? '').toContain(
+			'https://unenshittify.hackclub.com/projects/4242'
+		);
+
+		// Maker without a website account yet gets a gentle sign-in hint instead of crashing
+		const pitch2 = (await service.createStructuredPitch({
+			slackUserId: 'U_NEW_USER',
+			channelId: 'C_PITCHES',
+			fields: {
+				projectName: 'Offline Notes',
+				kind: 'software',
+				replacesWhat: 'Subscription note apps with lock-in.',
+				scopeSummary: 'Local-first markdown notes app with sync.',
+				estimateAndPlan: 'Hours: 40h\nDemo: Desktop build',
+				extraLinks: null
+			}
+		}))!;
+		const noUserApprove = await service.approvePitch({
+			pitchId: pitch2.id,
+			actorSlackId: 'U_PITCH_REV'
+		});
+		expect(noUserApprove.ok && noUserApprove.pitch.status).toBe('approved');
+		expect(slack.postMessageCalls.at(-1)?.text ?? '').toContain('Sign in on the website');
+	});
+
+	it('prevents pitch reviewers and admins from reviewing their own pitch', async () => {
+		const store = new InMemoryPitchStore();
+		const roles = new InMemoryRoleStore();
+		await roles.upsertMember({ slackUserId: 'U_SELF_REV', roles: ['pitch_reviewer', 'admin'] });
+		await roles.upsertMember({ slackUserId: 'U_OTHER_REV', roles: ['pitch_reviewer'] });
+		const slack = createMockSlack();
+		const service = new PitchService(store, roles, slack.client, {
+			reviewChannelId: 'C_PITCH_REVIEW',
+			workspaceUrl: 'https://hackclub.slack.com'
+		});
+
+		const pitch = (await service.createStructuredPitch({
+			slackUserId: 'U_SELF_REV',
+			channelId: 'C_PITCHES',
+			fields: {
+				projectName: 'Self Pitch',
+				kind: 'software',
+				replacesWhat: 'Closed tools with aggressive paywalls.',
+				scopeSummary: 'Open local-first alternative with clean exports.',
+				estimateAndPlan: 'Hours: 45h\nDemo: Public hosted demo',
+				extraLinks: null
+			}
+		}))!;
+
+		expect(await service.approvePitch({ pitchId: pitch.id, actorSlackId: 'U_SELF_REV' })).toEqual({
+			ok: false,
+			reason: 'self_review'
+		});
+		expect(
+			await service.rejectPitch({ pitchId: pitch.id, actorSlackId: 'U_SELF_REV', reason: 'nope' })
+		).toEqual({
+			ok: false,
+			reason: 'self_review'
+		});
+
+		// Slack buttons also refuse self-review with an ephemeral notice
+		await handlePitchButtonAction(
+			{
+				actionId: PITCH_ACTION_IDS.APPROVE,
+				value: String(pitch.id),
+				actorSlackId: 'U_SELF_REV',
+				originChannelId: 'C_PITCH_REVIEW'
+			},
+			{ pitches: store, service }
+		);
+		await handlePitchButtonAction(
+			{
+				actionId: PITCH_ACTION_IDS.REJECT,
+				value: String(pitch.id),
+				actorSlackId: 'U_SELF_REV',
+				triggerId: 'TRG_SELF',
+				originChannelId: 'C_PITCH_REVIEW'
+			},
+			{ pitches: store, service }
+		);
+		expect(slack.ephemeralCalls).toHaveLength(2);
+		expect(slack.ephemeralCalls[0].text).toBe(PITCH_MESSAGES.cannotReviewOwnPitch);
+		expect(slack.modalCalls).toHaveLength(0);
+		expect((await store.findById(pitch.id))?.status).toBe('pending');
+
+		// Another reviewer approves it normally, and author still cannot reopen it
+		expect(
+			(await service.approvePitch({ pitchId: pitch.id, actorSlackId: 'U_OTHER_REV' })).ok
+		).toBe(true);
+		expect(await service.reopenPitch({ pitchId: pitch.id, actorSlackId: 'U_SELF_REV' })).toEqual({
+			ok: false,
+			reason: 'self_review'
+		});
+	});
+
+	it('upgrades an existing project to tier4 on upgrade-pitch approval without creating a new project', async () => {
+		const store = new InMemoryPitchStore();
+		const roles = new InMemoryRoleStore();
+		await roles.upsertMember({ slackUserId: 'U_PITCH_REV', roles: ['pitch_reviewer'] });
+		const slack = createMockSlack();
+
+		const onApproved = vi.fn().mockResolvedValueOnce({
+			created: false,
+			upgraded: true,
+			projectId: 777,
+			name: 'Existing Macropad'
+		});
+		const service = new PitchService(store, roles, slack.client, {
+			workspaceUrl: 'https://hackclub.slack.com',
+			pitchPageUrl: 'https://unenshittify.hackclub.com/projects/pitch/new',
+			onApproved
+		});
+
+		const pitch = (await service.createStructuredPitch({
+			slackUserId: 'U_MAKER',
+			channelId: 'C_PITCHES',
+			projectId: 777,
+			fields: {
+				projectName: 'Existing Macropad',
+				kind: 'hardware',
+				replacesWhat: 'Closed macropads requiring cloud accounts.',
+				scopeSummary: 'Open QMK macropad upgraded with OLED screen and WebHID export.',
+				estimateAndPlan: 'Hours: 55h\nBOM:\nRP2040 | $4',
+				extraLinks: null
+			}
+		}))!;
+
+		expect(pitch.projectId).toBe(777);
+		const approved = await service.approvePitch({
+			pitchId: pitch.id,
+			actorSlackId: 'U_PITCH_REV'
+		});
+		expect(approved.ok && approved.pitch.projectId).toBe(777);
+		const reply = slack.postMessageCalls.at(-1)?.text ?? '';
+		expect(reply).toContain('upgrade pitch has been approved');
+		expect(reply).toContain('https://unenshittify.hackclub.com/projects/777');
 	});
 });

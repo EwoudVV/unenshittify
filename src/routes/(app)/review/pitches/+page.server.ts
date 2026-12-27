@@ -217,6 +217,38 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		? `${workspaceUrl}/archives/${selectedPitch.channelId}/p${selectedPitch.threadTs.replace('.', '')}`
 		: null;
 
+	const linkedProjectIds = Array.from(
+		new Set(allPitches.map((p) => p.projectId).filter((id): id is number => Boolean(id)))
+	);
+	const tierEventRows =
+		linkedProjectIds.length > 0
+			? await prisma.auditEvent.findMany({
+					where: {
+						domain: 'project',
+						action: 'project.tier_change',
+						projectId: { in: linkedProjectIds }
+					},
+					orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+					take: 100,
+					select: { id: true, projectId: true, details: true, createdAt: true }
+				})
+			: [];
+	const tierChangesByProject: Record<
+		number,
+		Array<{ id: number; fromTier: string | null; toTier: string | null; createdAt: string }>
+	> = {};
+	for (const ev of tierEventRows) {
+		if (!ev.projectId) continue;
+		const d = (ev.details ?? {}) as { fromTier?: string | null; toTier?: string | null };
+		if (d.fromTier !== 'tier4' && d.toTier !== 'tier4') continue;
+		(tierChangesByProject[ev.projectId] ??= []).push({
+			id: ev.id,
+			fromTier: d.fromTier ?? null,
+			toTier: d.toTier ?? null,
+			createdAt: ev.createdAt.toISOString()
+		});
+	}
+
 	return {
 		pitches: allPitches.map((p) => ({
 			id: p.id,
@@ -227,6 +259,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			threadTs: p.threadTs,
 			projectName: p.projectName,
 			kind: p.kind,
+			projectId: p.projectId,
 			replacesWhat: p.replacesWhat,
 			scopeSummary: p.scopeSummary,
 			estimateAndPlan: p.estimateAndPlan,
@@ -242,6 +275,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			updatedAt: p.updatedAt.toISOString()
 		})),
 		counts,
+		tierChangesByProject,
+		viewerSlackId: user.slackId ?? null,
 		selectedId: selectedPitch?.id ?? null,
 		thread: threadPromise,
 		mentions: baseMentions,
@@ -301,9 +336,12 @@ export const actions: Actions = {
 			actorName
 		});
 		if (!res.ok) {
+			if (res.reason === 'self_review') {
+				return fail(403, { form: 'status', problem: 'you cannot review your own pitch.' });
+			}
 			return fail(404, { form: 'status', problem: 'pitch not found.' });
 		}
-		return { form: 'status', status: 'approved' };
+		return { form: 'status', status: 'approved', projectId: res.pitch.projectId };
 	},
 
 	reject: async ({ locals, request }) => {
@@ -328,13 +366,15 @@ export const actions: Actions = {
 			reason
 		});
 		if (!res.ok) {
-			return fail(res.reason === 'reason_required' ? 400 : 404, {
-				form: 'reject',
-				problem:
-					res.reason === 'reason_required'
-						? 'please enter a reason for rejecting this pitch.'
-						: 'pitch not found.'
-			});
+			const status =
+				res.reason === 'reason_required' ? 400 : res.reason === 'self_review' ? 403 : 404;
+			const problem =
+				res.reason === 'reason_required'
+					? 'please enter a reason for rejecting this pitch.'
+					: res.reason === 'self_review'
+						? 'you cannot review your own pitch.'
+						: 'pitch not found.';
+			return fail(status, { form: 'reject', problem });
 		}
 		return { form: 'reject', ok: true, status: 'rejected' };
 	},
@@ -351,6 +391,9 @@ export const actions: Actions = {
 			actorSlackId: user.slackId
 		});
 		if (!res.ok) {
+			if (res.reason === 'self_review') {
+				return fail(403, { form: 'status', problem: 'you cannot review your own pitch.' });
+			}
 			return fail(404, { form: 'status', problem: 'pitch not found.' });
 		}
 		return { form: 'status', status: 'pending' };

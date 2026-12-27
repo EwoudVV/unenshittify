@@ -6,6 +6,7 @@
 	import JournalComposer from '#lib/components/JournalComposer.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
 	import { formatAmount, formatDate, SHIP_STATUS, shipStatusBadge, shipStatusLabel } from '#lib/ships.ts';
+	import { TIERS, type TierNumber } from '#lib/review.ts';
 	import { formatDuration } from '#lib/time.ts';
 	import Alert from '#ui/Alert.svelte';
 	import Badge from '#ui/Badge.svelte';
@@ -17,6 +18,7 @@
 	import Icon from '#ui/Icon.svelte';
 	import Input from '#ui/Input.svelte';
 	import Popover from '#ui/Popover.svelte';
+	import Textarea from '#ui/Textarea.svelte';
 	import '#ui/tokens.css';
 	import { tick } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
@@ -26,8 +28,136 @@
 	let { data, form }: PageProps = $props();
 
 	const project = $derived(data.project);
+	const isTier4 = $derived(project.tier === 4);
 	const latestStatus = $derived(data.ships[0]?.status ?? null);
 	const isPendingReview = $derived(latestStatus === 'pending');
+
+	// Tier picker, downgrade confirmation & Tier 4 upgrade pitch modal
+	const TIER_NUMBERS: TierNumber[] = [1, 2, 3, 4];
+	let tierOverlayOpen = $state(false);
+	let savingTier = $state(false);
+	let tierError = $state('');
+	let downgradeTarget = $state<'' | 'tier1' | 'tier2' | 'tier3'>('');
+	let downgradeOpen = $state(false);
+
+	let upgradeOpen = $state(false);
+	let upgradeScope = $state('');
+	let upgradeReplaces = $state('');
+	let upgradeHours = $state('');
+	let upgradeDemo = $state('');
+	let upgradeLinks = $state('');
+	let upgradeBomSeq = $state(1);
+	let upgradeBomRows = $state<Array<{ id: number; item: string; price: string }>>([]);
+	let upgradeNewBomItem = $state('');
+	let upgradeNewBomPrice = $state('');
+	let upgradeBomErr = $state('');
+	let upgradeBomItemEl = $state<HTMLInputElement | undefined>(undefined);
+	let submittingUpgrade = $state(false);
+	let upgradeFormErr = $state('');
+	let upgradeFieldErrs = $state<Record<string, string>>({});
+
+	function sanitizeUpgradeHours(raw: string): string {
+		const cleaned = raw.replace(/[^0-9.]/g, '');
+		const dot = cleaned.indexOf('.');
+		if (dot === -1) return cleaned;
+		return cleaned.slice(0, dot + 1) + cleaned.slice(dot + 1).replace(/\./g, '').slice(0, 2);
+	}
+	function formatUpgradeHours(raw: string): string {
+		const num = sanitizeUpgradeHours(raw).replace(/\.$/, '');
+		return num ? `${num}h` : '';
+	}
+	const normalizedUpgradeHours = $derived(formatUpgradeHours(upgradeHours));
+
+	function parseBomPrice(raw: string): number {
+		return Number.parseFloat(raw.replace(/[$,\s]/g, ''));
+	}
+	const upgradeBomTotal = $derived(
+		upgradeBomRows.reduce((sum, r) => {
+			const n = parseBomPrice(r.price);
+			return sum + (Number.isFinite(n) && n >= 0 ? n : 0);
+		}, 0)
+	);
+	const serializedUpgradeBom = $derived(
+		JSON.stringify(
+			upgradeBomRows
+				.map((r) => ({ item: r.item.trim(), price: parseBomPrice(r.price) }))
+				.filter((r) => r.item && Number.isFinite(r.price) && r.price >= 0)
+		)
+	);
+
+	function addUpgradeBomRow() {
+		const item = upgradeNewBomItem.trim();
+		const price = parseBomPrice(upgradeNewBomPrice);
+		if (!item) {
+			upgradeBomErr = 'enter a part name.';
+			upgradeBomItemEl?.focus();
+			return;
+		}
+		if (!upgradeNewBomPrice.trim() || !Number.isFinite(price) || price < 0) {
+			upgradeBomErr = 'enter a valid price in dollars (e.g. 12.50).';
+			return;
+		}
+		if (upgradeBomRows.length >= 35) {
+			upgradeBomErr = 'maximum of 35 bom rows.';
+			return;
+		}
+		upgradeBomErr = '';
+		upgradeBomRows = [...upgradeBomRows, { id: upgradeBomSeq++, item, price: price.toFixed(2) }];
+		upgradeNewBomItem = '';
+		upgradeNewBomPrice = '';
+		upgradeBomItemEl?.focus();
+	}
+
+	function openUpgradeModal() {
+		tierOverlayOpen = false;
+		upgradeFormErr = '';
+		upgradeFieldErrs = {};
+		if (!upgradeReplaces && project.replacesWhat) {
+			upgradeReplaces = [project.replacesWhat, project.whatGotWorse].filter(Boolean).join(' — ');
+		}
+		upgradeOpen = true;
+	}
+
+	async function saveTierValue(nextTier: '' | 'tier1' | 'tier2' | 'tier3') {
+		savingTier = true;
+		tierError = '';
+		try {
+			const fd = new FormData();
+			fd.append('tier', nextTier);
+			const res = await fetch('?/setTier', { method: 'POST', body: fd });
+			const parsed = deserialize(await res.text());
+			if (parsed.type === 'failure' && parsed.data && typeof parsed.data.tierError === 'string') {
+				tierError = parsed.data.tierError;
+			} else {
+				downgradeOpen = false;
+				tierOverlayOpen = false;
+				await invalidateAll();
+			}
+		} catch {
+			tierError = 'couldnt update tier right now.';
+		} finally {
+			savingTier = false;
+		}
+	}
+
+	function pickTierOption(next: '' | 'tier1' | 'tier2' | 'tier3' | 'tier4') {
+		tierError = '';
+		if (next === 'tier4') {
+			if (isTier4) {
+				tierOverlayOpen = false;
+				return;
+			}
+			openUpgradeModal();
+			return;
+		}
+		if (isTier4) {
+			downgradeTarget = next;
+			tierOverlayOpen = false;
+			downgradeOpen = true;
+			return;
+		}
+		void saveTierValue(next);
+	}
 	const latestApprovedShipAt = $derived.by(() => {
 		let maxMs = 0;
 		for (const s of data.ships) {
@@ -189,6 +319,7 @@
 
 	function startProjectEdit(field: EditableProjectField) {
 		if (isPendingReview) return;
+		if (field === 'name' && isTier4) return;
 		fieldError = '';
 		editingField = field;
 	}
@@ -535,7 +666,7 @@
 	}
 
 	const menuItems = $derived<DropdownMenuItem[]>([
-		...(!isPendingReview
+		...(!isPendingReview && !isTier4
 			? [
 					{
 						id: 'toggle-kind',
@@ -550,7 +681,7 @@
 			icon: 'arrow-left',
 			href: '/projects'
 		},
-		...(data.ships.length === 0
+		...(data.ships.length === 0 && !isTier4
 			? [
 					{ id: 'sep', separator: true },
 					{ id: 'delete', label: 'delete project', icon: 'trash' as const, danger: true }
@@ -864,6 +995,15 @@
 		{#if fieldError}
 			<Alert variant="danger">{fieldError}</Alert>
 		{/if}
+		{#if tierError}
+			<Alert variant="danger">{tierError}</Alert>
+		{/if}
+		{#if form?.upgradePitchSubmitted}
+			<Alert variant="success" title="tier 4 upgrade pitch submitted!">
+				pitch #{form.upgradePitchSubmitted.id} is posted for review. once approved, this project
+				will automatically switch to tier 4.
+			</Alert>
+		{/if}
 		<div class="title-row">
 			<div class="title-editable-wrap">
 				{#if editingField === 'name'}
@@ -880,13 +1020,17 @@
 						<button
 							type="button"
 							class="inline-edit-trigger"
-							class:is-locked={isPendingReview}
-							disabled={isPendingReview}
+							class:is-locked={isPendingReview || isTier4}
+							disabled={isPendingReview || isTier4}
 							onclick={() => void startProjectEdit('name')}
-							title={isPendingReview ? 'Locked while waiting for review' : 'Click to edit title'}
+							title={isTier4
+								? 'Locked for Tier 4 projects'
+								: isPendingReview
+									? 'Locked while waiting for review'
+									: 'Click to edit title'}
 						>
 							<span><EmojiText text={project.name} emojis={mergedEmojis} /></span>
-							{#if !isPendingReview}
+							{#if !isPendingReview && !isTier4}
 								<span class="hover-pencil" aria-hidden="true">
 									<Icon name="pencil" size={16} />
 								</span>
@@ -1151,8 +1295,74 @@
 
 		<div class="badge-row">
 			<Badge variant="outline" size="sm">{project.kind}</Badge>
-			{#if project.tier}
-				<Badge variant="outline" size="sm">tier {project.tier}</Badge>
+			<Popover bind:open={tierOverlayOpen} placement="bottom" align="start" torn>
+				{#snippet trigger({ open, controls })}
+					<button
+						type="button"
+						class="tier-pill-trigger"
+						disabled={isPendingReview || savingTier}
+						aria-expanded={open}
+						aria-controls={controls}
+						onclick={() => {
+							if (!isPendingReview) tierOverlayOpen = !tierOverlayOpen;
+						}}
+						title={isPendingReview ? 'Locked while waiting for review' : 'Click to change tier'}
+					>
+						{#if project.tier}
+							<Badge variant="outline" size="sm">tier {project.tier}</Badge>
+						{:else}
+							<span class="tier-empty-pill">
+								<Icon name="label" size={12} />
+								<span>pick tier</span>
+							</span>
+						{/if}
+					</button>
+				{/snippet}
+				<div class="flyout-form tier-flyout">
+					<span class="flyout-label">target tier</span>
+					<div class="tier-list">
+						{#each TIER_NUMBERS as n (n)}
+							{@const value = `tier${n}` as 'tier1' | 'tier2' | 'tier3' | 'tier4'}
+							<button
+								type="button"
+								class="tier-opt"
+								class:is-selected={project.tier === n}
+								disabled={savingTier}
+								onclick={() => pickTierOption(value)}
+							>
+								<span class="tier-opt-top">
+									<span class="tier-opt-name">tier {n}</span>
+									<span class="tier-opt-rate">
+										{TIERS[n].rate} rolls/hr{n === 4 && !isTier4 ? ' · pitch' : ''}
+									</span>
+								</span>
+								<span class="tier-opt-hint">{TIERS[n].hint}</span>
+							</button>
+						{/each}
+					</div>
+					{#if project.tier}
+						<div class="flyout-actions">
+							<Button
+								variant="outline"
+								size="sm"
+								disabled={savingTier}
+								onclick={() => pickTierOption('')}
+							>
+								clear tier
+							</Button>
+						</div>
+					{/if}
+				</div>
+			</Popover>
+			{#if data.pendingUpgradePitch && !isTier4}
+				<a
+					class="upgrade-pending-link"
+					href={data.pendingUpgradePitch.threadUrl || '/projects/pitch'}
+					target={data.pendingUpgradePitch.threadUrl ? '_blank' : undefined}
+					rel={data.pendingUpgradePitch.threadUrl ? 'noreferrer' : undefined}
+				>
+					<Badge variant="accent" size="sm">t4 pitch pending</Badge>
+				</a>
 			{/if}
 			{#if project.hackatimeProject}
 				<Badge variant="outline" size="sm">
@@ -1822,9 +2032,529 @@
 			</div>
 		</form>
 	</Dialog>
+
+	<Dialog
+		bind:open={downgradeOpen}
+		title="downgrade from tier 4?"
+		torn
+		size="sm"
+	>
+		<div class="delete-form">
+			<p class="delete-copy">
+				you're switching <strong>{project.name}</strong> from tier 4 to
+				<strong>{downgradeTarget ? downgradeTarget.replace('tier', 'tier ') : 'no tier'}</strong>.
+				you may need to submit a new pitch to move it back to tier 4 later.
+			</p>
+			<p class="tier-modal-note">this change will be recorded in your pitch history.</p>
+			<div class="delete-actions">
+				<Button variant="outline" size="sm" onclick={() => (downgradeOpen = false)}>cancel</Button>
+				<Button
+					variant="danger"
+					size="sm"
+					loading={savingTier}
+					onclick={() => void saveTierValue(downgradeTarget)}
+				>
+					confirm downgrade
+				</Button>
+			</div>
+		</div>
+	</Dialog>
+
+	<Dialog
+		bind:open={upgradeOpen}
+		title="pitch {project.name} for tier 4"
+		description="same {project.kind} project — once approved, only its tier updates to tier 4."
+		torn
+		size="lg"
+	>
+		<form
+			id="tier4-upgrade-form"
+			method="POST"
+			action="?/submitTier4Pitch"
+			class="upgrade-form"
+			use:enhance={() => {
+				if (project.kind === 'hardware' && upgradeNewBomItem.trim() && upgradeNewBomPrice.trim()) {
+					const p = parseBomPrice(upgradeNewBomPrice);
+					if (Number.isFinite(p) && p >= 0 && upgradeBomRows.length < 35) {
+						upgradeBomRows = [
+							...upgradeBomRows,
+							{ id: upgradeBomSeq++, item: upgradeNewBomItem.trim(), price: p.toFixed(2) }
+						];
+						upgradeNewBomItem = '';
+						upgradeNewBomPrice = '';
+					}
+				}
+				submittingUpgrade = true;
+				upgradeFormErr = '';
+				upgradeFieldErrs = {};
+				return async ({ result, update }) => {
+					submittingUpgrade = false;
+					if (result.type === 'success') {
+						upgradeOpen = false;
+						await update({ reset: false });
+						await invalidateAll();
+					} else if (result.type === 'failure') {
+						const d = result.data as {
+							pitchProblem?: string;
+							pitchFieldErrors?: Record<string, string>;
+						} | null;
+						upgradeFormErr = d?.pitchProblem ?? 'please check the pitch fields.';
+						upgradeFieldErrs = d?.pitchFieldErrors ?? {};
+					} else {
+						await update({ reset: false });
+					}
+				};
+			}}
+		>
+			<input type="hidden" name="hours" value={normalizedUpgradeHours} />
+			<input type="hidden" name="bomJson" value={serializedUpgradeBom} />
+
+			{#if !data.pitchSlackConfigured}
+				<Alert variant="neutral">
+					slack pitch channel isn't configured on this server yet.
+				</Alert>
+			{/if}
+			{#if upgradeFormErr}
+				<Alert variant="danger">{upgradeFormErr}</Alert>
+			{/if}
+
+			<div class="upgrade-field">
+				<label class="upgrade-label" for="upg-scope">what you're building &amp; why it's tier 4</label>
+				<Textarea
+					id="upg-scope"
+					name="scopeSummary"
+					rows={3}
+					maxlength={1500}
+					required
+					placeholder="core features, architecture, and how it stays unenshittified."
+					error={upgradeFieldErrs.scopeSummary}
+					bind:value={upgradeScope}
+				/>
+			</div>
+
+			<div class="upgrade-field">
+				<label class="upgrade-label" for="upg-replaces">what it replaces &amp; how it got worse</label>
+				<Textarea
+					id="upg-replaces"
+					name="replacesWhat"
+					rows={2}
+					maxlength={1000}
+					required
+					placeholder="name the app or product and explain its ads, tracking, paywalls, or lock-in."
+					error={upgradeFieldErrs.replacesWhat}
+					bind:value={upgradeReplaces}
+				/>
+			</div>
+
+			<div class="upgrade-row-2">
+				<div class="upgrade-field">
+					<label class="upgrade-label" for="upg-hours">estimated hours</label>
+					<Input
+						id="upg-hours"
+						inputmode="decimal"
+						maxlength={12}
+						required
+						placeholder="e.g. 60"
+						error={upgradeFieldErrs.hours}
+						value={upgradeHours}
+						onfocus={() => {
+							upgradeHours = sanitizeUpgradeHours(upgradeHours);
+						}}
+						oninput={(e) => {
+							const cleaned = sanitizeUpgradeHours(e.currentTarget.value);
+							upgradeHours = cleaned;
+							if (e.currentTarget.value !== cleaned) e.currentTarget.value = cleaned;
+						}}
+						onblur={() => {
+							upgradeHours = formatUpgradeHours(upgradeHours);
+						}}
+					/>
+				</div>
+
+				<div class="upgrade-field">
+					<label class="upgrade-label" for="upg-links">extra links &amp; notes (optional)</label>
+					<Input
+						id="upg-links"
+						name="extraLinks"
+						maxlength={500}
+						placeholder="repo, mockups, article..."
+						bind:value={upgradeLinks}
+					/>
+				</div>
+			</div>
+
+			{#if project.kind === 'software'}
+				<div class="upgrade-field">
+					<label class="upgrade-label" for="upg-demo">how will you demo it?</label>
+					<Textarea
+						id="upg-demo"
+						name="demo"
+						rows={2}
+						maxlength={800}
+						required
+						placeholder="e.g. public hosted link, desktop release, CLI package..."
+						error={upgradeFieldErrs.demo}
+						bind:value={upgradeDemo}
+					/>
+				</div>
+			{:else}
+				<div class="upgrade-field">
+					<span class="upgrade-label">rough bom</span>
+					<div class="bom-table-wrap">
+						<table class="upg-bom-table">
+							<thead>
+								<tr>
+									<th class="col-item">item</th>
+									<th class="col-price">est. cost</th>
+									<th class="col-act"></th>
+								</tr>
+							</thead>
+							<tbody>
+								{#each upgradeBomRows as row (row.id)}
+									<tr>
+										<td class="col-item">
+											<input
+												type="text"
+												class="upg-bom-input"
+												maxlength={80}
+												bind:value={row.item}
+											/>
+										</td>
+										<td class="col-price">
+											<div class="upg-bom-price">
+												<span>$</span>
+												<input
+													type="text"
+													inputmode="decimal"
+													class="upg-bom-input is-num"
+													bind:value={row.price}
+													onblur={() => {
+														const n = parseBomPrice(row.price);
+														if (Number.isFinite(n) && n >= 0) row.price = n.toFixed(2);
+													}}
+												/>
+											</div>
+										</td>
+										<td class="col-act">
+											<button
+												type="button"
+												class="upg-bom-del"
+												aria-label="Remove row"
+												onclick={() => {
+													upgradeBomRows = upgradeBomRows.filter((r) => r.id !== row.id);
+												}}
+											>
+												<Icon name="close" size={14} />
+											</button>
+										</td>
+									</tr>
+								{/each}
+								<tr>
+									<td class="col-item">
+										<input
+											bind:this={upgradeBomItemEl}
+											type="text"
+											class="upg-bom-draft"
+											maxlength={80}
+											placeholder="add part (e.g. RP2040)"
+											bind:value={upgradeNewBomItem}
+											onkeydown={(e) => {
+												if (e.key === 'Enter') {
+													e.preventDefault();
+													addUpgradeBomRow();
+												}
+											}}
+										/>
+									</td>
+									<td class="col-price">
+										<div class="upg-bom-draft-price">
+											<span>$</span>
+											<input
+												type="text"
+												inputmode="decimal"
+												class="upg-bom-draft is-num"
+												placeholder="0.00"
+												bind:value={upgradeNewBomPrice}
+												onkeydown={(e) => {
+													if (e.key === 'Enter') {
+														e.preventDefault();
+														addUpgradeBomRow();
+													}
+												}}
+											/>
+										</div>
+									</td>
+									<td class="col-act">
+										<button type="button" class="upg-bom-add" onclick={addUpgradeBomRow}>
+											+ add
+										</button>
+									</td>
+								</tr>
+							</tbody>
+							<tfoot>
+								<tr>
+									<td class="col-item">total ({upgradeBomRows.length})</td>
+									<td class="col-price">${upgradeBomTotal.toFixed(2)}</td>
+									<td class="col-act"></td>
+								</tr>
+							</tfoot>
+						</table>
+					</div>
+					{#if upgradeBomErr}
+						<p class="upgrade-err">{upgradeBomErr}</p>
+					{/if}
+					{#if upgradeFieldErrs.bom}
+						<p class="upgrade-err">{upgradeFieldErrs.bom}</p>
+					{/if}
+				</div>
+			{/if}
+		</form>
+
+		{#snippet footer()}
+			<Button variant="outline" size="sm" onclick={() => (upgradeOpen = false)}>cancel</Button>
+			<Button
+				type="submit"
+				form="tier4-upgrade-form"
+				variant="primary"
+				size="sm"
+				loading={submittingUpgrade}
+			>
+				{submittingUpgrade ? 'submitting...' : 'submit upgrade pitch'}
+			</Button>
+		{/snippet}
+	</Dialog>
 </div>
 
 <style>
+	.tier-pill-trigger {
+		padding: 0;
+		border: 0;
+		background: transparent;
+		cursor: pointer;
+	}
+	.tier-pill-trigger:disabled {
+		cursor: not-allowed;
+		opacity: 0.7;
+	}
+	.tier-empty-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 2px 9px;
+		border-radius: var(--ui-radius-pill, 9999px);
+		border: 1.5px dashed var(--ui-border-soft, #d5c6bd);
+		background: var(--ui-surface-muted, #f1e6dc);
+		color: var(--ui-muted);
+		font-size: 0.78rem;
+	}
+	.tier-pill-trigger:hover .tier-empty-pill {
+		border-color: var(--ui-border, #230b47);
+		color: var(--ui-ink, #2b0f54);
+	}
+	.tier-flyout {
+		min-width: 270px;
+		max-width: 310px;
+	}
+	.tier-list {
+		display: grid;
+		gap: 4px;
+	}
+	.tier-opt {
+		display: grid;
+		gap: 2px;
+		width: 100%;
+		padding: 7px 9px;
+		border: 1.5px solid transparent;
+		border-radius: 6px;
+		background: transparent;
+		color: var(--ui-ink, #2b0f54);
+		font-family: var(--ui-font-body);
+		text-align: left;
+		cursor: pointer;
+	}
+	.tier-opt:hover,
+	.tier-opt.is-selected {
+		background: var(--ui-selected-bg, color-mix(in srgb, var(--ui-accent) 25%, #ffffff));
+		border-color: var(--ui-border-soft, #d5c6bd);
+	}
+	.tier-opt-top {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 8px;
+	}
+	.tier-opt-name {
+		font-family: var(--ui-font-heading);
+		font-size: 0.88rem;
+	}
+	.tier-opt-rate,
+	.tier-opt-hint {
+		font-size: 0.75rem;
+		color: var(--ui-muted);
+	}
+	.upgrade-pending-link {
+		text-decoration: none;
+	}
+	.tier-modal-note {
+		margin: 0;
+		font-size: 0.82rem;
+		color: var(--ui-muted);
+	}
+	.upgrade-form {
+		display: grid;
+		gap: 18px;
+		padding: 6px 0 10px;
+		font-family: var(--ui-font-body);
+	}
+	.upgrade-field {
+		display: grid;
+		gap: 7px;
+		min-width: 0;
+	}
+	.upgrade-field :global(.ui-field),
+	.upgrade-field :global(.ui-input-box) {
+		min-width: 0;
+		width: 100%;
+		box-sizing: border-box;
+	}
+	.upgrade-field :global(.ui-input-box input) {
+		min-width: 0;
+	}
+	.upgrade-row-2 {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+		gap: 18px;
+		align-items: start;
+	}
+	.upgrade-label {
+		font-family: var(--ui-font-heading);
+		font-size: 0.9rem;
+		color: var(--ui-muted);
+	}
+	.upgrade-err {
+		margin: 0;
+		font-size: 0.82rem;
+		color: var(--ui-danger, #c62828);
+	}
+	.bom-table-wrap {
+		overflow-x: auto;
+	}
+	.upg-bom-table {
+		width: 100%;
+		border-collapse: collapse;
+		table-layout: fixed;
+		font-size: 0.92rem;
+	}
+	.upg-bom-table th,
+	.upg-bom-table td {
+		padding: 8px 6px;
+		border-bottom: 1px dashed var(--ui-border-soft, #d5c6bd);
+		vertical-align: middle;
+	}
+	.upg-bom-table thead th {
+		padding: 4px 10px 10px;
+		font-family: var(--ui-font-heading);
+		font-size: 0.82rem;
+		color: var(--ui-muted);
+		border-bottom: 2px solid var(--ui-border);
+		text-align: left;
+	}
+	.upg-bom-table .col-price {
+		width: 128px;
+		text-align: right;
+		font-variant-numeric: tabular-nums;
+	}
+	.upg-bom-table .col-act {
+		width: 74px;
+		text-align: right;
+	}
+	.upg-bom-input,
+	.upg-bom-draft {
+		width: 100%;
+		height: 36px;
+		min-width: 0;
+		padding: 0 10px;
+		border-radius: 7px;
+		background: transparent;
+		color: var(--ui-ink);
+		font-family: var(--ui-font-body);
+		font-size: 0.92rem;
+		box-sizing: border-box;
+	}
+	.upg-bom-input {
+		border: 1px solid transparent;
+	}
+	.upg-bom-input:focus {
+		border-color: var(--ui-border);
+		background: var(--ui-surface);
+		outline: none;
+	}
+	.upg-bom-draft {
+		border: 1.5px dashed var(--ui-border-soft, #d5c6bd);
+		background: var(--ui-surface);
+	}
+	.upg-bom-draft:focus {
+		border-style: solid;
+		border-color: var(--ui-border);
+		outline: none;
+	}
+	.upg-bom-price,
+	.upg-bom-draft-price {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		margin-left: 6px;
+		padding: 0 10px;
+		border-radius: 7px;
+		box-sizing: border-box;
+	}
+	.upg-bom-draft-price {
+		height: 36px;
+		border: 1.5px dashed var(--ui-border-soft, #d5c6bd);
+		background: var(--ui-surface);
+	}
+	.upg-bom-price .upg-bom-input,
+	.upg-bom-draft-price .upg-bom-draft {
+		border: 0;
+		padding: 0;
+		height: 100%;
+		text-align: right;
+		background: transparent;
+	}
+	.upg-bom-add {
+		height: 36px;
+		padding: 0 11px;
+		border-radius: 7px;
+		border: var(--ui-border-width, 2px) solid var(--ui-border);
+		background: var(--ui-surface);
+		color: var(--ui-ink);
+		font-family: var(--ui-font-heading);
+		font-size: 0.82rem;
+		cursor: pointer;
+	}
+	.upg-bom-del {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 28px;
+		height: 28px;
+		border: 0;
+		background: transparent;
+		color: var(--ui-muted);
+		cursor: pointer;
+	}
+	.upg-bom-table tfoot td {
+		padding: 12px 10px 4px;
+		border-top: 2px solid var(--ui-border);
+		border-bottom: 0;
+		font-family: var(--ui-font-heading);
+	}
+	@media (max-width: 560px) {
+		.upgrade-row-2 {
+			grid-template-columns: 1fr;
+		}
+	}
+
 	.sr-only-input {
 		position: absolute;
 		width: 1px;

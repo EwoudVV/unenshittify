@@ -39,18 +39,26 @@ CREATE TABLE IF NOT EXISTS pitches (
 	decided_by_slack_id TEXT NULL,
 	decided_by_name TEXT NULL,
 	decided_at TIMESTAMPTZ NULL,
+	project_id INTEGER NULL REFERENCES projects(id) ON DELETE SET NULL,
 	created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 	updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Upgrade existing pitches tables created before the structured modal fields were added.
+-- Upgrade existing pitches tables created before the structured modal fields or project link were added.
 ALTER TABLE pitches
 	ADD COLUMN IF NOT EXISTS project_name TEXT NULL,
 	ADD COLUMN IF NOT EXISTS kind "ProjectKind" NULL,
 	ADD COLUMN IF NOT EXISTS replaces_what TEXT NULL,
 	ADD COLUMN IF NOT EXISTS scope_summary TEXT NULL,
 	ADD COLUMN IF NOT EXISTS estimate_and_plan TEXT NULL,
-	ADD COLUMN IF NOT EXISTS extra_links TEXT NULL;
+	ADD COLUMN IF NOT EXISTS extra_links TEXT NULL,
+	ADD COLUMN IF NOT EXISTS project_id INTEGER NULL REFERENCES projects(id) ON DELETE SET NULL;
+
+-- Allow multiple pitches over time for the same project (e.g. downgrade -> re-pitch upgrade).
+ALTER TABLE pitches DROP CONSTRAINT IF EXISTS pitches_project_id_key;
+DROP INDEX IF EXISTS pitches_project_id_key;
+CREATE INDEX IF NOT EXISTS pitches_project_id_idx
+	ON pitches (project_id);
 
 CREATE INDEX IF NOT EXISTS pitches_status_created_at_id_idx
 	ON pitches (status, created_at DESC, id DESC);

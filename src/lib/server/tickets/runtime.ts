@@ -30,7 +30,11 @@ import {
 } from '../pitches/blocks.ts';
 import { PITCH_MESSAGES } from '../pitches/messages.ts';
 import { PitchService, type PitchSlackClient } from '../pitches/service.ts';
-import { PrismaPitchStore, type PitchStore } from '../pitches/store.ts';
+import {
+	createProjectFromApprovedPitch,
+	PrismaPitchStore,
+	type PitchStore
+} from '../pitches/store.ts';
 import { PrismaRoleStore, type RoleStore } from '../roles.ts';
 import { StaffChannel, StaffRoleStore, slackChannelMembers } from '../staff.ts';
 import {
@@ -126,7 +130,8 @@ export function getPitchService(): PitchService {
 			{
 				reviewChannelId: SLACK_PITCH_REVIEW_CHANNEL_ID,
 				workspaceUrl: SLACK_WORKSPACE_URL,
-				pitchPageUrl: derivePitchPageUrl(DOCS_URL)
+				pitchPageUrl: derivePitchPageUrl(DOCS_URL),
+				onApproved: createProjectFromApprovedPitch
 			}
 		);
 	}
@@ -350,12 +355,69 @@ export async function handlePitchButtonAction(
 	const originChannelId = input.originChannelId || pitch.channelId;
 	const inPublicThread = originChannelId === pitch.channelId;
 
+	if (input.actionId === PITCH_ACTION_IDS.EDIT) {
+		if (pitch.slackUserId !== input.actorSlackId) {
+			await service.sendEphemeralNotice({
+				channelId: originChannelId,
+				userId: input.actorSlackId,
+				threadTs: inPublicThread ? pitch.threadTs : undefined,
+				text: PITCH_MESSAGES.unauthorizedPitchOwnerAction
+			});
+			return;
+		}
+		if (pitch.status === 'approved') {
+			await service.sendEphemeralNotice({
+				channelId: originChannelId,
+				userId: input.actorSlackId,
+				threadTs: inPublicThread ? pitch.threadTs : undefined,
+				text: PITCH_MESSAGES.cannotEditApprovedPitch
+			});
+			return;
+		}
+		if (!input.triggerId) return;
+		await service.openEditModal({ pitchId, triggerId: input.triggerId });
+		return;
+	}
+
+	if (input.actionId === PITCH_ACTION_IDS.DELETE) {
+		if (pitch.slackUserId !== input.actorSlackId) {
+			await service.sendEphemeralNotice({
+				channelId: originChannelId,
+				userId: input.actorSlackId,
+				threadTs: inPublicThread ? pitch.threadTs : undefined,
+				text: PITCH_MESSAGES.unauthorizedPitchOwnerAction
+			});
+			return;
+		}
+		if (pitch.status !== 'pending') {
+			await service.sendEphemeralNotice({
+				channelId: originChannelId,
+				userId: input.actorSlackId,
+				threadTs: inPublicThread ? pitch.threadTs : undefined,
+				text: PITCH_MESSAGES.cannotDeleteDecidedPitch
+			});
+			return;
+		}
+		await service.deletePitch({ pitchId, actorSlackId: input.actorSlackId });
+		return;
+	}
+
 	if (!(await service.canReviewPitch(input.actorSlackId))) {
 		await service.sendEphemeralNotice({
 			channelId: originChannelId,
 			userId: input.actorSlackId,
 			threadTs: inPublicThread ? pitch.threadTs : undefined,
 			text: PITCH_MESSAGES.unauthorizedPitchAction
+		});
+		return;
+	}
+
+	if (pitch.slackUserId === input.actorSlackId) {
+		await service.sendEphemeralNotice({
+			channelId: originChannelId,
+			userId: input.actorSlackId,
+			threadTs: inPublicThread ? pitch.threadTs : undefined,
+			text: PITCH_MESSAGES.cannotReviewOwnPitch
 		});
 		return;
 	}
@@ -431,7 +493,11 @@ function parseBomMetadata(raw?: string, fallbackChannelId?: string): PitchSubmit
 			)
 		: [];
 	const bomSeq = Number.isInteger(parsed.bomSeq) ? (parsed.bomSeq as number) : 0;
-	return { channelId, kind, bom, bomSeq };
+	const editPitchId =
+		typeof parsed.editPitchId === 'number' && Number.isInteger(parsed.editPitchId)
+			? parsed.editPitchId
+			: undefined;
+	return { channelId, ...(editPitchId ? { editPitchId } : {}), kind, bom, bomSeq };
 }
 
 export function applyBomAddAction(
@@ -462,7 +528,7 @@ export function parsePitchSubmitModalInput(
 	input: PitchSubmitModalInput,
 	fallbackChannelId?: string
 ):
-	| { ok: true; channelId: string; fields: StructuredPitchFields }
+	| { ok: true; channelId: string; editPitchId?: number; fields: StructuredPitchFields }
 	| { ok: false; blockErrors: Record<string, string> }
 	| { ok: false; ignored: true } {
 	const metadata = parseBomMetadata(input.privateMetadata, fallbackChannelId);
@@ -523,6 +589,7 @@ export function parsePitchSubmitModalInput(
 	return {
 		ok: true,
 		channelId: metadata.channelId,
+		...(metadata.editPitchId ? { editPitchId: metadata.editPitchId } : {}),
 		fields: {
 			projectName: projectName.slice(0, 120),
 			kind,
@@ -650,6 +717,8 @@ export async function startSlackSocketModeIfConfigured(): Promise<void> {
 
 		for (const actionId of [
 			PITCH_ACTION_IDS.OPEN_SUBMIT_MODAL,
+			PITCH_ACTION_IDS.EDIT,
+			PITCH_ACTION_IDS.DELETE,
 			PITCH_ACTION_IDS.APPROVE,
 			PITCH_ACTION_IDS.REJECT,
 			PITCH_ACTION_IDS.REOPEN
@@ -759,6 +828,14 @@ export async function startSlackSocketModeIfConfigured(): Promise<void> {
 				return;
 			}
 			await ack();
+			if (parsed.editPitchId) {
+				await getPitchService().editStructuredPitch({
+					pitchId: parsed.editPitchId,
+					actorSlackId: body.user.id,
+					fields: parsed.fields
+				});
+				return;
+			}
 			await getPitchService().createStructuredPitch({
 				slackUserId: body.user.id,
 				channelId: parsed.channelId,
@@ -781,11 +858,27 @@ export async function startSlackSocketModeIfConfigured(): Promise<void> {
 				return;
 			}
 			await ack();
-			await getPitchService().rejectPitch({
+			const res = await getPitchService().rejectPitch({
 				pitchId: parsed.pitchId,
 				actorSlackId: body.user.id,
 				reason: parsed.reason
 			});
+			if (!res.ok && res.reason === 'self_review') {
+				let originChannelId = SLACK_PITCH_REVIEW_CHANNEL_ID || SLACK_PITCHES_CHANNEL_ID || '';
+				try {
+					const meta = JSON.parse(view.private_metadata || '{}') as { originChannelId?: string };
+					if (meta.originChannelId) originChannelId = meta.originChannelId;
+				} catch {
+					// use fallback channel
+				}
+				if (originChannelId) {
+					await getPitchService().sendEphemeralNotice({
+						channelId: originChannelId,
+						userId: body.user.id,
+						text: PITCH_MESSAGES.cannotReviewOwnPitch
+					});
+				}
+			}
 		});
 
 		await app.init();

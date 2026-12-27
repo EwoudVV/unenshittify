@@ -107,6 +107,7 @@ model Pitch {
   decidedBySlackId  String?      @map("decided_by_slack_id")
   decidedByName     String?      @map("decided_by_name")
   decidedAt         DateTime?    @map("decided_at")
+  projectId         Int?         @map("project_id")
   createdAt         DateTime     @default(now()) @map("created_at")
   updatedAt         DateTime     @updatedAt @map("updated_at")
 
@@ -114,6 +115,7 @@ model Pitch {
   @@index([slackUserId])
   @@index([reviewMessageTs])
   @@index([publicResponseTs])
+  @@index([projectId])
   @@map("pitches")
 }
 

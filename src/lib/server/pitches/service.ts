@@ -1,12 +1,7 @@
 import type { Pitch } from '@prisma/client';
 import type { ModalView } from '@slack/types';
 import type { RoleStore } from '../roles.ts';
-import {
-	formatTextWithAttachments,
-	isTeamOnlyNote,
-	startsWithStaffSkipPrefix,
-	type SlackFileAttachment
-} from '../tickets/blocks.ts';
+import { buildSlackThreadUrl, formatTextWithAttachments, isTeamOnlyNote, startsWithStaffSkipPrefix, type SlackFileAttachment } from '../tickets/blocks.ts';
 import {
 	resolveSlackReplyAuthor,
 	type SlackApiClient,
@@ -22,13 +17,15 @@ import {
 	buildPitchThreadReplyBlocks,
 	buildRejectPitchModal,
 	buildSubmitPitchModal,
+	buildWithdrawnPitchBlocks,
 	formatStructuredPitchText,
 	hasStructuredPitchFields,
+	parseEstimateParts,
 	type PitchSubmitModalMetadata,
 	type StructuredPitchFields
 } from './blocks.ts';
 import { escapeMrkdwn, PITCH_MESSAGES } from './messages.ts';
-import type { PitchStore } from './store.ts';
+import type { PitchProjectCreationResult, PitchStore } from './store.ts';
 
 export interface PitchSlackClient extends SlackApiClient {
 	views?: {
@@ -50,11 +47,13 @@ export interface PitchServiceConfig {
 	workspaceUrl: string;
 	/** Public URL of the /pitch web submission form, linked from the pinned Slack launcher. */
 	pitchPageUrl?: string | null;
+	/** Optional hook to auto-create a Tier 4 Project row when a pitch is approved. */
+	onApproved?: (pitch: Pitch) => Promise<PitchProjectCreationResult>;
 }
 
 export type PitchMutationResult =
 	| { ok: true; pitch: Pitch; changed: boolean }
-	| { ok: false; reason: 'not_found' | 'reason_required' };
+	| { ok: false; reason: 'not_found' | 'reason_required' | 'self_review' };
 
 export class PitchService {
 	private readonly profileCache = new Map<
@@ -68,10 +67,6 @@ export class PitchService {
 		private readonly slack: PitchSlackClient,
 		private readonly config: PitchServiceConfig
 	) {}
-
-	private get hasReviewChannel(): boolean {
-		return Boolean(this.config.reviewChannelId);
-	}
 
 	async canReviewPitch(slackUserId: string): Promise<boolean> {
 		return this.roles.hasPitchReviewAccess(slackUserId);
@@ -181,16 +176,187 @@ export class PitchService {
 		}
 	}
 
+	async openEditModal(input: { pitchId: number; triggerId: string }): Promise<boolean> {
+		const pitch = await this.pitches.findById(input.pitchId);
+		if (!pitch || !this.slack.views?.open) return false;
+		const parts = parseEstimateParts(pitch.estimateAndPlan);
+		try {
+			const res = await this.slack.views.open({
+				trigger_id: input.triggerId,
+				view: buildSubmitPitchModal(
+					pitch.channelId,
+					{
+						channelId: pitch.channelId,
+						editPitchId: pitch.id,
+						kind: pitch.kind ?? undefined,
+						bom: parts.bom,
+						bomSeq: 0
+					},
+					{
+						projectName: pitch.projectName ?? '',
+						replacesWhat: pitch.replacesWhat ?? '',
+						scopeSummary: pitch.scopeSummary ?? '',
+						hours: parts.hours,
+						demo: parts.demo,
+						extraLinks: pitch.extraLinks ?? ''
+					}
+				)
+			});
+			return res.ok !== false;
+		} catch (error) {
+			console.error('Failed to open edit pitch modal:', error);
+			return false;
+		}
+	}
+
+	async editStructuredPitch(input: {
+		pitchId: number;
+		actorSlackId: string;
+		fields: StructuredPitchFields;
+	}): Promise<
+		| { ok: true; pitch: Pitch; resubmitted: boolean }
+		| { ok: false; reason: 'not_found' | 'forbidden' | 'approved' }
+	> {
+		const existing = await this.pitches.findById(input.pitchId);
+		if (!existing) return { ok: false, reason: 'not_found' };
+		if (existing.slackUserId !== input.actorSlackId) return { ok: false, reason: 'forbidden' };
+		if (existing.status === 'approved') return { ok: false, reason: 'approved' };
+
+		const resubmitted = existing.status === 'rejected';
+		const originalText = formatStructuredPitchText(input.fields);
+		const updated = await this.pitches.updateContent(existing.id, {
+			projectName: input.fields.projectName,
+			kind: input.fields.kind,
+			replacesWhat: input.fields.replacesWhat,
+			scopeSummary: input.fields.scopeSummary,
+			estimateAndPlan: input.fields.estimateAndPlan,
+			extraLinks: input.fields.extraLinks,
+			originalText,
+			resubmit: resubmitted
+		});
+		if (!updated) return { ok: false, reason: 'not_found' };
+
+		const latestPitch = await this.repostReviewCard(updated);
+
+		await Promise.all([
+			this.updatePublicResponse(latestPitch),
+			...(resubmitted
+				? [this.syncReaction(latestPitch.channelId, latestPitch.threadTs, 'thinking_face')]
+				: []),
+			this.postThreadMessage(
+				latestPitch,
+				PITCH_MESSAGES.pitchUpdated(input.actorSlackId, resubmitted)
+			)
+		]);
+
+		return { ok: true, pitch: latestPitch, resubmitted };
+	}
+
+	async deletePitch(input: {
+		pitchId: number;
+		actorSlackId: string;
+	}): Promise<
+		| { ok: true; deletedMessages: boolean }
+		| { ok: false; reason: 'not_found' | 'forbidden' | 'not_pending' }
+	> {
+		const existing = await this.pitches.findById(input.pitchId);
+		if (!existing) return { ok: false, reason: 'not_found' };
+		if (existing.slackUserId !== input.actorSlackId) return { ok: false, reason: 'forbidden' };
+		if (existing.status !== 'pending') return { ok: false, reason: 'not_pending' };
+
+		// Same thread-safety rule as tickets: only delete the card if nobody else replied in the thread.
+		const hasHumanReplies = await this.pitchHasOtherReplies(existing);
+		if (!hasHumanReplies) {
+			await Promise.all([
+				existing.publicResponseTs
+					? this.slack.chat
+							.delete({ channel: existing.channelId, ts: existing.publicResponseTs })
+							.catch(() => {})
+					: Promise.resolve(),
+				this.slack.chat
+					.delete({ channel: existing.channelId, ts: existing.threadTs })
+					.catch(() => {})
+			]);
+		} else {
+			await Promise.all([
+				this.slack.chat
+					.update({
+						channel: existing.channelId,
+						ts: existing.threadTs,
+						blocks: buildWithdrawnPitchBlocks(existing),
+						text: PITCH_MESSAGES.pitchWithdrawn(existing.slackUserId)
+					})
+					.catch(() => {}),
+				existing.publicResponseTs
+					? this.slack.chat
+							.update({
+								channel: existing.channelId,
+								ts: existing.publicResponseTs,
+								blocks: [
+									{
+										type: 'context',
+										elements: [
+											{
+												type: 'mrkdwn',
+												text: PITCH_MESSAGES.pitchWithdrawn(existing.slackUserId)
+											}
+										]
+									}
+								],
+								text: PITCH_MESSAGES.pitchWithdrawn(existing.slackUserId)
+							})
+							.catch(() => {})
+					: Promise.resolve(),
+				this.safeRemoveReaction(existing.channelId, existing.threadTs, 'thinking_face')
+			]);
+		}
+
+		if (existing.reviewChannelId && existing.reviewMessageTs) {
+			await this.slack.chat
+				.delete({ channel: existing.reviewChannelId, ts: existing.reviewMessageTs })
+				.catch(() => {});
+		}
+
+		await this.pitches.deleteById(existing.id);
+		return { ok: true, deletedMessages: !hasHumanReplies };
+	}
+
+	private async pitchHasOtherReplies(pitch: Pitch): Promise<boolean> {
+		try {
+			const res = await this.slack.conversations.replies({
+				channel: pitch.channelId,
+				ts: pitch.threadTs,
+				limit: 20
+			});
+			if (!res.ok || !res.messages) return true;
+			const ownTs = new Set([pitch.threadTs, pitch.publicResponseTs].filter(Boolean));
+			return res.messages.some((m) => Boolean(m.ts) && !ownTs.has(m.ts as string));
+		} catch {
+			return true;
+		}
+	}
+
+	private getReviewThreadUrl(pitch: Pitch): string | null {
+		if (!pitch.reviewChannelId || !pitch.reviewMessageTs) return null;
+		return buildSlackThreadUrl(
+			this.config.workspaceUrl,
+			pitch.reviewChannelId,
+			pitch.reviewMessageTs
+		);
+	}
+
 	/**
-	 * Creates a structured pitch from the Slack modal: posts the formatted pitch card directly as
-	 * a top-level message in `#unenshittify-pitches`, stores its `ts` as `threadTs` and
-	 * `publicResponseTs`, adds `:thinking_face:`, posts the receipt reply in its thread, and
-	 * optionally posts a card in the private review channel.
+	 * Creates a structured pitch from the Slack modal or /pitch website form: posts the clean
+	 * top-level pitch card in `#unenshittify-pitches`, optionally posts the review card in the
+	 * private review channel FIRST so the confirmation reply can link straight to it, then posts
+	 * the `:wavey:` thread reply with maker Edit/Delete buttons.
 	 */
 	async createStructuredPitch(input: {
 		slackUserId: string;
 		channelId: string;
 		fields: StructuredPitchFields;
+		/** Set when pitching to upgrade an existing project to Tier 4 (no new project created on approval). */
+		projectId?: number | null;
 	}): Promise<Pitch | null> {
 		const profile = await this.fetchUserProfile(input.slackUserId);
 		const originalText = formatStructuredPitchText(input.fields);
@@ -218,6 +384,7 @@ export class PitchService {
 			decidedBySlackId: null,
 			decidedByName: null,
 			decidedAt: null,
+			projectId: input.projectId ?? null,
 			createdAt: new Date(),
 			updatedAt: new Date()
 		};
@@ -251,24 +418,9 @@ export class PitchService {
 			scopeSummary: input.fields.scopeSummary,
 			estimateAndPlan: input.fields.estimateAndPlan,
 			extraLinks: input.fields.extraLinks,
+			projectId: input.projectId ?? null,
 			originalText
 		});
-
-		try {
-			const replyResult = await this.slack.chat.postMessage({
-				channel: pitch.channelId,
-				thread_ts: pitch.threadTs,
-				blocks: buildPitchThreadReplyBlocks(pitch, { showActions: !this.hasReviewChannel }),
-				text: PITCH_MESSAGES.pitchReceivedFallbackText
-			});
-			if (replyResult.ok && replyResult.ts) {
-				pitch = await this.pitches.setPublicResponseTs(pitch.id, replyResult.ts);
-			}
-		} catch (error) {
-			console.error('Failed to post pitch thread reply:', error);
-		}
-
-		await this.safeAddReaction(pitch.channelId, pitch.threadTs, 'thinking_face');
 
 		if (reviewChannelId) {
 			try {
@@ -284,6 +436,26 @@ export class PitchService {
 				console.error('Failed to post pitch review card:', error);
 			}
 		}
+
+		const reviewUrl = this.getReviewThreadUrl(pitch);
+		try {
+			const replyResult = await this.slack.chat.postMessage({
+				channel: pitch.channelId,
+				thread_ts: pitch.threadTs,
+				blocks: buildPitchThreadReplyBlocks(pitch, {
+					showOwnerActions: true,
+					reviewUrl
+				}),
+				text: PITCH_MESSAGES.pitchReceivedFallbackText
+			});
+			if (replyResult.ok && replyResult.ts) {
+				pitch = await this.pitches.setPublicResponseTs(pitch.id, replyResult.ts);
+			}
+		} catch (error) {
+			console.error('Failed to post pitch thread reply:', error);
+		}
+
+		await this.safeAddReaction(pitch.channelId, pitch.threadTs, 'thinking_face');
 
 		return pitch;
 	}
@@ -318,7 +490,7 @@ export class PitchService {
 			const publicResult = await this.slack.chat.postMessage({
 				channel: pitch.channelId,
 				thread_ts: pitch.threadTs,
-				blocks: buildPitchThreadReplyBlocks(pitch, { showActions: !this.hasReviewChannel }),
+				blocks: buildPitchThreadReplyBlocks(pitch, { showOwnerActions: true }),
 				text: PITCH_MESSAGES.pitchReceivedFallbackText
 			});
 			if (publicResult.ok && publicResult.ts) {
@@ -357,12 +529,15 @@ export class PitchService {
 		if (!existing) {
 			return { ok: false, reason: 'not_found' };
 		}
+		if (input.actorSlackId && existing.slackUserId === input.actorSlackId) {
+			return { ok: false, reason: 'self_review' };
+		}
 		if (existing.status === 'approved') {
 			return { ok: true, pitch: existing, changed: false };
 		}
 
 		const decidedByName = await this.resolveActorName(input.actorSlackId, input.actorName);
-		const updated = await this.pitches.decide(existing.id, {
+		let updated = await this.pitches.decide(existing.id, {
 			status: 'approved',
 			decidedBySlackId: input.actorSlackId ?? null,
 			decidedByName,
@@ -370,14 +545,62 @@ export class PitchService {
 		});
 		if (!updated) return { ok: false, reason: 'not_found' };
 
+		let approvalOptions: {
+			projectName?: string | null;
+			projectUrl?: string | null;
+			upgraded?: boolean;
+			needsSignIn?: boolean;
+		} = {};
+		if (this.config.onApproved) {
+			try {
+				const created = await this.config.onApproved(updated);
+				if (created.created) {
+					updated = { ...updated, projectId: created.projectId };
+					approvalOptions = {
+						projectName: created.name,
+						projectUrl: this.buildProjectUrl(created.projectId)
+					};
+				} else if ('upgraded' in created) {
+					updated = { ...updated, projectId: created.projectId };
+					approvalOptions = {
+						projectName: created.name,
+						projectUrl: this.buildProjectUrl(created.projectId),
+						upgraded: true
+					};
+				} else if (created.reason === 'already_exists') {
+					updated = { ...updated, projectId: created.projectId };
+					approvalOptions = {
+						projectUrl: this.buildProjectUrl(created.projectId)
+					};
+				} else if (created.reason === 'no_user') {
+					approvalOptions = { needsSignIn: true };
+				}
+			} catch (error) {
+				console.error('Failed to auto-create Tier 4 project from approved pitch:', error);
+			}
+		}
+
 		await Promise.all([
-			this.postThreadMessage(updated, PITCH_MESSAGES.pitchApproved(input.actorSlackId)),
+			this.postThreadMessage(
+				updated,
+				PITCH_MESSAGES.pitchApproved(input.actorSlackId, approvalOptions)
+			),
 			this.syncReaction(updated.channelId, updated.threadTs, 'white_check_mark'),
 			this.updatePublicResponse(updated),
 			this.updateReviewCard(updated)
 		]);
 
 		return { ok: true, pitch: updated, changed: true };
+	}
+
+	private buildProjectUrl(projectId: number): string | null {
+		const base = this.config.pitchPageUrl;
+		if (!base) return null;
+		try {
+			return new URL(`/projects/${projectId}`, base).toString();
+		} catch {
+			return null;
+		}
 	}
 
 	async rejectPitch(input: {
@@ -394,6 +617,9 @@ export class PitchService {
 		const existing = await this.pitches.findById(input.pitchId);
 		if (!existing) {
 			return { ok: false, reason: 'not_found' };
+		}
+		if (input.actorSlackId && existing.slackUserId === input.actorSlackId) {
+			return { ok: false, reason: 'self_review' };
 		}
 		if (existing.status === 'rejected' && existing.rejectionReason === trimmedReason) {
 			return { ok: true, pitch: existing, changed: false };
@@ -428,6 +654,9 @@ export class PitchService {
 		const existing = await this.pitches.findById(input.pitchId);
 		if (!existing) {
 			return { ok: false, reason: 'not_found' };
+		}
+		if (input.actorSlackId && existing.slackUserId === input.actorSlackId) {
+			return { ok: false, reason: 'self_review' };
 		}
 		if (existing.status === 'pending') {
 			return { ok: true, pitch: existing, changed: false };
@@ -627,7 +856,6 @@ export class PitchService {
 	}
 
 	private async updatePublicResponse(pitch: Pitch): Promise<void> {
-		const showActions = !pitch.reviewMessageTs;
 		const updates: Promise<unknown>[] = [];
 
 		// Keep the top-level structured pitch card's status in sync (buttons stay in the thread reply).
@@ -654,7 +882,10 @@ export class PitchService {
 					.update({
 						channel: pitch.channelId,
 						ts: pitch.publicResponseTs,
-						blocks: buildPitchThreadReplyBlocks(pitch, { showActions }),
+						blocks: buildPitchThreadReplyBlocks(pitch, {
+							showOwnerActions: true,
+							reviewUrl: this.getReviewThreadUrl(pitch)
+						}),
 						text: PITCH_MESSAGES.pitchReceivedFallbackText
 					})
 					.catch((error) => {
@@ -677,6 +908,35 @@ export class PitchService {
 			});
 		} catch (error) {
 			console.error('Failed to update pitch review card:', error);
+		}
+	}
+
+	/** Reposts the private review card so edited pitches bubble to the bottom (latest) of the review channel. */
+	private async repostReviewCard(pitch: Pitch): Promise<Pitch> {
+		const channelId = pitch.reviewChannelId || this.config.reviewChannelId;
+		if (!channelId) return pitch;
+		const oldTs = pitch.reviewMessageTs;
+		try {
+			const posted = await this.slack.chat.postMessage({
+				channel: channelId,
+				blocks: buildPitchReviewCardBlocks(pitch, this.config.workspaceUrl),
+				text: pitch.projectName
+					? `Updated Tier 4 pitch: ${escapeMrkdwn(pitch.projectName)} by ${escapeMrkdwn(pitch.slackDisplayName)}`
+					: `Updated Tier 4 pitch from ${escapeMrkdwn(pitch.slackDisplayName)}`
+			});
+			if (!posted.ok || !posted.ts) {
+				await this.updateReviewCard(pitch);
+				return pitch;
+			}
+			const updated = await this.pitches.setReviewMessage(pitch.id, channelId, posted.ts);
+			if (oldTs && oldTs !== posted.ts) {
+				await this.slack.chat.delete({ channel: channelId, ts: oldTs }).catch(() => {});
+			}
+			return updated;
+		} catch (error) {
+			console.error('Failed to repost pitch review card:', error);
+			await this.updateReviewCard(pitch);
+			return pitch;
 		}
 	}
 

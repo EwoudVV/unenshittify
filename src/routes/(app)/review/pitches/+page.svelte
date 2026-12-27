@@ -529,6 +529,9 @@
 								</a>
 							{/if}
 
+							{#if data.viewerSlackId && selectedPitch.slackUserId === data.viewerSlackId}
+								<Badge variant="outline" size="sm">your pitch · another reviewer decides</Badge>
+							{:else}
 							{#if selectedPitch.status !== 'approved'}
 								<form
 									method="POST"
@@ -593,6 +596,7 @@
 										<span>move to pending</span>
 									</Button>
 								</form>
+							{/if}
 							{/if}
 						</div>
 					</header>
@@ -822,6 +826,27 @@
 												</button>
 											{/if}
 										{/if}
+									</div>
+								</Card>
+							{/if}
+							{#if selectedPitch.projectId && data.tierChangesByProject[selectedPitch.projectId]?.length}
+								<Card paper variant="muted" padding="md" seed={701 + selectedPitch.id}>
+									{#snippet header()}
+										<h4 class="card-head-title">
+											<Icon name="clock" size={16} />
+											<span>tier 4 history</span>
+										</h4>
+									{/snippet}
+									<div class="tier-history-list">
+										{#each data.tierChangesByProject[selectedPitch.projectId] as ev (ev.id)}
+											<div class="tier-history-row">
+												<Badge variant={ev.toTier === 'tier4' ? 'success' : 'neutral'} size="sm">
+													{ev.fromTier ? ev.fromTier.replace('tier', 'tier ') : 'none'} →
+													{ev.toTier ? ev.toTier.replace('tier', 'tier ') : 'none'}
+												</Badge>
+												<span class="card-head-meta">{formatTime(ev.createdAt)}</span>
+											</div>
+										{/each}
 									</div>
 								</Card>
 							{/if}
@@ -1417,6 +1442,18 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px;
+	}
+
+	.tier-history-list {
+		display: grid;
+		gap: 8px;
+	}
+
+	.tier-history-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
 	}
 
 	.thread-shell {
