@@ -1,15 +1,22 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import RealFixCard from '#lib/components/RealFixCard.svelte';
 	import RsvpForm from '#lib/components/RsvpForm.svelte';
 	import RsvpVisualizer from '#lib/components/RsvpVisualizer.svelte';
 	import SiteFooter from '#lib/components/SiteFooter.svelte';
+	import WiggleCard from '#lib/components/WiggleCard.svelte';
 	import Wobble from '#lib/components/Wobble.svelte';
 	import Accordion, { type AccordionItem } from '#ui/Accordion.svelte';
-	import Badge from '#ui/Badge.svelte';
+	import Button from '#ui/Button.svelte';
 	import Card from '#ui/Card.svelte';
+	import { motionMs, observeSmoothHeight, prefersReducedMotion } from '#ui/motion.svelte.ts';
 	import Receipt, { type ReceiptLine } from '#ui/Receipt.svelte';
 	import Sticker from '#ui/Sticker.svelte';
+	import Tabs, { type TabItem } from '#ui/Tabs.svelte';
 	import '#ui/tokens.css';
+	import { flip } from 'svelte/animate';
+	import { cubicOut } from 'svelte/easing';
+	import { fly } from 'svelte/transition';
 	import { untrack } from 'svelte';
 	import type { PageProps } from './$types';
 
@@ -143,17 +150,45 @@
 		}
 	];
 
-	const filters: { id: Category; label: string }[] = [
-		{ id: 'all', label: 'all fixes' },
-		{ id: 'extension', label: 'browser extensions' },
-		{ id: 'software', label: 'apps & web' },
-		{ id: 'hardware', label: 'hardware' }
+	const filterTabs: TabItem[] = [
+		{ value: 'all', label: 'all fixes' },
+		{ value: 'extension', label: 'browser extensions' },
+		{ value: 'software', label: 'apps & web' },
+		{ value: 'hardware', label: 'hardware' }
 	];
 
-	let activeFilter = $state<Category>('all');
+	let activeFilter = $state<string>('all');
 	const filteredExamples = $derived(
 		activeFilter === 'all' ? examples : examples.filter((e) => e.category === activeFilter)
 	);
+
+	let armed = $state<Record<string, boolean>>({});
+	let revealed = $state<Record<string, boolean>>({});
+
+	// reactive guarded scroll-reveal attachment: skips reduced-motion & already-visible blocks
+	function scrollReveal(key: string, threshold = 0.16) {
+		return (el: HTMLElement) => {
+			if (typeof IntersectionObserver === 'undefined' || prefersReducedMotion()) {
+				return;
+			}
+			const rect = el.getBoundingClientRect();
+			if (rect.top < window.innerHeight * 0.92) {
+				return;
+			}
+			armed[key] = true;
+			const io = new IntersectionObserver(
+				(entries) => {
+					if (entries.some((entry) => entry.isIntersecting)) {
+						revealed[key] = true;
+						io.disconnect();
+					}
+				},
+				{ threshold }
+			);
+			io.observe(el);
+			return () => io.disconnect();
+		};
+	}
 
 	const ideas = [
 		{
@@ -210,7 +245,7 @@
 	];
 
 	const quickFacts = [
-		{ big: '6 weeks', small: 'jan 2 to feb 13, 2027' },
+		{ big: 'open source', small: 'build, share & remix' },
 		{ big: '13 to 18', small: 'open to all teen makers' },
 		{ big: 'solo builds', small: 'code, web, or hardware' },
 		{ big: 'hours → rolls', small: 'redeem for parts & prizes' }
@@ -233,23 +268,23 @@
 	const photos = [
 		{
 			src: '/photos/outernet-65.webp',
-			alt: 'a big wooden hall full of teens working at long tables',
-			caption: 'late-night building at outernet'
+			alt: 'a bright wooden lodge full of teens eating and hanging out at tables',
+			caption: 'lunch break in the lodge'
 		},
 		{
 			src: '/photos/outernet-61.webp',
-			alt: 'someone soldering a tiny circuit board with tweezers',
-			caption: 'hardware tables'
+			alt: 'two teens closely soldering a small green circuit board together',
+			caption: 'soldering a circuit board'
 		},
 		{
 			src: '/photos/outernet-50.webp',
-			alt: 'two teens coding on laptops at a table by a window',
-			caption: 'pairing up on ideas'
+			alt: 'teens working on laptops and checking a phone around an orange-covered table by a window',
+			caption: 'tinkering by the window'
 		},
 		{
 			src: '/photos/outernet-110.webp',
-			alt: 'everyone at outernet in a group photo in front of a barn',
-			caption: 'the whole crew'
+			alt: 'a big group photo of everyone at outernet in front of a wooden cabin',
+			caption: 'the outernet group photo'
 		}
 	];
 
@@ -333,7 +368,7 @@
 				/>
 			</a>
 			<nav class="topnav" aria-label="site navigation">
-				<a class="docs-pill" href="/docs">docs ↗</a>
+				<Button href="/docs" variant="primary" size="sm" wobble="interact">docs ↗</Button>
 			</nav>
 		</header>
 
@@ -365,26 +400,30 @@
 
 			<div class="hero-right">
 				<div class="hero-mosaic">
-					{#each heroMosaic as m (m.label)}
-						<figure class="mosaic-tile" style:--tilt={m.tilt}>
-							<a
-								class="mosaic-img"
-								href={m.url}
-								target="_blank"
-								rel="noreferrer"
-								style:background-color={m.bg}
-							>
-								<img
-									src={m.src}
-									alt={m.alt}
-									width="960"
-									height="600"
-									style:object-fit={m.fit}
-									style:object-position={m.pos}
-								/>
-							</a>
-							<figcaption>{m.label}</figcaption>
-						</figure>
+					{#each heroMosaic as m, i (m.label)}
+						<div class="mosaic-deal" style:--deal="{80 + i * 75}ms">
+							<figure class="mosaic-tile" style:--tilt={m.tilt}>
+								<Card paper seed={211 + i * 53} padding="sm" wobble="interact" class="tile-card">
+									<a
+										class="mosaic-img"
+										href={m.url}
+										target="_blank"
+										rel="noreferrer"
+										style:background-color={m.bg}
+									>
+										<img
+											src={m.src}
+											alt={m.alt}
+											width="960"
+											height="600"
+											style:object-fit={m.fit}
+											style:object-position={m.pos}
+										/>
+									</a>
+									<figcaption>{m.label}</figcaption>
+								</Card>
+							</figure>
+						</div>
 					{/each}
 				</div>
 				<img
@@ -401,9 +440,13 @@
 		<hr class="perf" />
 
 		<!-- AT-A-GLANCE STRIP -->
-		<section class="square facts" aria-label="event quick facts">
-			{#each quickFacts as fact (fact.big)}
-				<div class="fact">
+		<section
+			class={['square facts', armed.facts && 'js-reveal-armed', revealed.facts && 'is-in']}
+			aria-label="event quick facts"
+			{@attach scrollReveal('facts', 0.2)}
+		>
+			{#each quickFacts as fact, i (fact.big)}
+				<div class="fact" style:--stagger="{i * 60}ms">
 					<strong>{fact.big}</strong>
 					<span>{fact.small}</span>
 				</div>
@@ -413,7 +456,11 @@
 		<hr class="perf" />
 
 		<!-- REAL EXAMPLES SHOWCASE -->
-		<section id="examples" class="square">
+		<section
+			id="examples"
+			class={['square', armed.examples && 'js-reveal-armed', revealed.examples && 'is-in']}
+			{@attach scrollReveal('examples', 0.1)}
+		>
 			<div class="sec-head">
 				<div>
 					<h2>real fixes people actually built</h2>
@@ -421,72 +468,34 @@
 						before and after, from a weekend browser extension to an entire open source printer.
 					</p>
 				</div>
-				<div class="filter-bar" role="group" aria-label="filter examples">
-					{#each filters as f (f.id)}
-						<button
-							type="button"
-							class={['filter-btn', activeFilter === f.id && 'is-active']}
-							aria-pressed={activeFilter === f.id}
-							onclick={() => (activeFilter = f.id)}
-						>
-							{f.label}
-						</button>
-					{/each}
-				</div>
+				<Tabs
+					items={filterTabs}
+					bind:value={activeFilter}
+					label="filter examples"
+					size="sm"
+					wobble="interact"
+					class="filter-tabs"
+				/>
 			</div>
 
-			<div class="examples-grid">
-				{#each filteredExamples as ex, i (ex.id)}
-					<article class="ex-card">
-						<a
-							class="ex-media"
-							href={ex.fixUrl}
-							target="_blank"
-							rel="noreferrer"
-							style:background-color={ex.imageBg}
+			<div
+				class="examples-shell"
+				{@attach (container) => {
+					const inner = container.firstElementChild as HTMLElement | null;
+					return inner ? observeSmoothHeight(container, inner, 280) : undefined;
+				}}
+			>
+				<div class="examples-grid">
+					{#each filteredExamples as ex, i (ex.id)}
+						<div
+							class="ex-card-slot"
+							animate:flip={{ duration: motionMs(260), easing: cubicOut }}
+							in:fly={{ y: 10, duration: motionMs(220), delay: motionMs(i * 45), easing: cubicOut }}
 						>
-							<img
-								src={ex.image}
-								alt={ex.imageAlt}
-								width="960"
-								height="540"
-								loading="lazy"
-								decoding="async"
-								style:object-fit={ex.imageFit}
-								style:object-position={ex.id === 'freetube' ? 'top left' : 'center'}
-							/>
-							<span class="ex-pill">{ex.categoryLabel}</span>
-						</a>
-
-						<div class="ex-body">
-							<div class="ex-diff-row">
-								<span class="ex-problem">{ex.problemTitle}</span>
-								<Badge size="sm">{ex.when}</Badge>
-							</div>
-							<p class="ex-diff">
-								<s>{ex.was}</s>
-								<span class="ex-arrow" aria-hidden="true">→</span>
-								<strong>{ex.now}</strong>
-							</p>
-
-							<div class="ex-fix">
-								<h3>
-									<a href={ex.fixUrl} target="_blank" rel="noreferrer">{ex.fixName}</a>
-								</h3>
-								<p>{ex.fixSummary}</p>
-							</div>
-
-							<div class="ex-actions">
-								<a class="btn-chip is-primary" href={ex.fixUrl} target="_blank" rel="noreferrer">
-									visit site ↗
-								</a>
-								<a class="btn-chip" href={ex.fixRepo} target="_blank" rel="noreferrer">
-									{ex.repoLabel} ↗
-								</a>
-							</div>
+							<RealFixCard example={ex} seed={101 + i * 137} />
 						</div>
-					</article>
-				{/each}
+					{/each}
+				</div>
 			</div>
 			<p class="examples-note">
 				yours doesn't have to be anywhere near this big! even a tiny browser extension, a simple
@@ -497,7 +506,11 @@
 		<hr class="perf" />
 
 		<!-- BEGINNER IDEAS -->
-		<section id="ideas" class="square">
+		<section
+			id="ideas"
+			class={['square', armed.ideas && 'js-reveal-armed', revealed.ideas && 'is-in']}
+			{@attach scrollReveal('ideas', 0.15)}
+		>
 			<div class="sec-head sec-head-ideas">
 				<div>
 					<h2>not sure where to start?</h2>
@@ -509,19 +522,29 @@
 			</div>
 
 			<div class="ideas-grid">
-				{#each ideas as idea (idea.tier)}
-					<div class="idea-note" style:--tilt="{idea.tilt}deg">
-						<span class="tape" aria-hidden="true"></span>
-						<div class="idea-head">
-							<h3>{idea.tier}</h3>
-							<span class="idea-time">{idea.time}</span>
-						</div>
-						<p class="idea-tag">{idea.tag}</p>
-						<ul>
-							{#each idea.points as pt (pt)}
-								<li>{pt}</li>
-							{/each}
-						</ul>
+				{#each ideas as idea, i (idea.tier)}
+					<div class="idea-slot" style:--stagger="{i * 95}ms">
+						<WiggleCard
+							seed={313 + i * 97}
+							tilt={idea.tilt}
+							padding="md"
+							tape="pink"
+							tapeWidth={70}
+							tapeHeight={20}
+							tapeTilt={i % 2 ? 2 : -2}
+							shadow="4px 4px 0 var(--ui-border, #2b0f54)"
+						>
+							<div class="idea-head">
+								<h3>{idea.tier}</h3>
+								<span class="idea-time">{idea.time}</span>
+							</div>
+							<p class="idea-tag">{idea.tag}</p>
+							<ul class="idea-list">
+								{#each idea.points as pt (pt)}
+									<li>{pt}</li>
+								{/each}
+							</ul>
+						</WiggleCard>
 					</div>
 				{/each}
 			</div>
@@ -530,7 +553,11 @@
 		<hr class="perf" />
 
 		<!-- HOW IT WORKS -->
-		<section id="how" class="square">
+		<section
+			id="how"
+			class={['square', armed.how && 'js-reveal-armed', revealed.how && 'is-in']}
+			{@attach scrollReveal('how', 0.18)}
+		>
 			<div class="sec-head">
 				<div>
 					<h2>how it works</h2>
@@ -540,10 +567,17 @@
 
 			<div class="steps-row">
 				{#each steps as step, i (step.num)}
-					<div class="step-card">
-						<span class="step-num">{step.num}</span>
-						<h3>{step.title}</h3>
-						<p>{step.copy}</p>
+					<div class="step-card" style:--stagger="{i * 90}ms">
+						<WiggleCard
+							seed={421 + i * 71}
+							padding="md"
+							shadow="3px 3px 0 var(--ui-border, #2b0f54)"
+							class="step-wc"
+						>
+							<span class="step-num">{step.num}</span>
+							<h3>{step.title}</h3>
+							<p>{step.copy}</p>
+						</WiggleCard>
 						{#if i < steps.length - 1}
 							<span class="step-connector" aria-hidden="true">→</span>
 						{/if}
@@ -555,8 +589,8 @@
 				<div class="checklist-card">
 					<h3>what you'll need</h3>
 					<ul>
-						{#each checklist as item (item)}
-							<li>
+						{#each checklist as item, i (item)}
+							<li style:--check-delay="{140 + i * 65}ms">
 								<span class="check" aria-hidden="true">✓</span>
 								<span>{item}</span>
 							</li>
@@ -569,16 +603,18 @@
 				</div>
 
 				<div class="receipt-wrap">
-					<Receipt
-						title="sample roll slip"
-						subtitle="a 10-hour weekend project"
-						ticketId="#42"
-						items={sampleReceiptItems}
-						totalLabel="you get"
-						totalValue="65 rolls"
-						stamp="SHIPPED!"
-						stampVariant="approved"
-					/>
+					<div class="receipt-print">
+						<Receipt
+							title="sample roll slip"
+							subtitle="a 10-hour weekend project"
+							ticketId="#42"
+							items={sampleReceiptItems}
+							totalLabel="you get"
+							totalValue="65 rolls"
+							stamp="SHIPPED!"
+							stampVariant="approved"
+						/>
+					</div>
 				</div>
 			</div>
 		</section>
@@ -586,7 +622,11 @@
 		<hr class="perf" />
 
 		<!-- COMMUNITY GALLERY -->
-		<section class="square">
+		<section
+			id="gallery"
+			class={['square', armed.gallery && 'js-reveal-armed', revealed.gallery && 'is-in']}
+			{@attach scrollReveal('gallery', 0.14)}
+		>
 			<div class="sec-head">
 				<div>
 					<h2>this is hack club</h2>
@@ -600,20 +640,27 @@
 
 			<div class="gallery">
 				{#each photos as photo, i (photo.src)}
-					<figure
-						class="polaroid"
-						style:--tilt="{i % 2 ? 1.1 : -1.1}deg"
-					>
-						<span class="polaroid-tape" aria-hidden="true"></span>
-						<img
-							src={photo.src}
-							alt={photo.alt}
-							width="1200"
-							height="800"
-							loading="lazy"
-							decoding="async"
-						/>
-						<figcaption>{photo.caption}</figcaption>
+					<figure class="polaroid" style:--stagger="{i * 85}ms">
+						<WiggleCard
+							seed={511 + i * 67}
+							tilt={i % 2 ? 1.1 : -1.1}
+							padding="sm"
+							tape="pink"
+							tapeWidth={60}
+							tapeHeight={18}
+							tapeTilt={i % 2 ? -1.5 : 1.5}
+							shadow="4px 4px 0 var(--ui-border, #2b0f54)"
+						>
+							<img
+								src={photo.src}
+								alt={photo.alt}
+								width="1200"
+								height="800"
+								loading="lazy"
+								decoding="async"
+							/>
+							<figcaption>{photo.caption}</figcaption>
+						</WiggleCard>
 					</figure>
 				{/each}
 			</div>
@@ -622,7 +669,11 @@
 		<hr class="perf" />
 
 		<!-- FAQ -->
-		<section id="faq" class="square faq-split">
+		<section
+			id="faq"
+			class={['square faq-split', armed.faq && 'js-reveal-armed', revealed.faq && 'is-in']}
+			{@attach scrollReveal('faq', 0.14)}
+		>
 			<div class="faq-aside">
 				<h2>got questions?</h2>
 				<p>
@@ -630,7 +681,9 @@
 					docs or pop into <a href="https://hackclub.slack.com/archives/C0CLFFLE84B">#unenshittify</a>
 					on slack.
 				</p>
-				<a class="btn-chip is-primary" href="/docs#faq">more in the docs →</a>
+				<Button href="/docs#faq" variant="primary" size="sm" wobble="interact">
+					more in the docs →
+				</Button>
 			</div>
 			<div class="faq-list">
 				<Accordion items={faqItems} bind:value={openFaq} wobble="always" />
@@ -640,7 +693,11 @@
 		<hr class="perf" />
 
 		<!-- BOTTOM CTA -->
-		<section id="in" class="square bottom-cta">
+		<section
+			id="in"
+			class={['square bottom-cta', armed.cta && 'js-reveal-armed', revealed.cta && 'is-in']}
+			{@attach scrollReveal('cta', 0.18)}
+		>
 			<Card
 				variant="default"
 				torn
@@ -676,7 +733,27 @@
 	.page-wrap {
 		--fill: var(--ui-bg, var(--color-paper));
 		--wobble-stroke: var(--ui-border, var(--color-ink));
+		--ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+		--ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+		--ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+		--ease-stamp: cubic-bezier(0.34, 1.56, 0.64, 1);
 		color: var(--ui-ink, var(--color-ink));
+	}
+
+	/* Clean tactile buttons: smooth color hover + instant scale(0.97) press detent (zero shake) */
+	.topnav :global(.ui-btn),
+	.faq-aside :global(.ui-btn) {
+		filter: drop-shadow(2px 2px 0 var(--ui-border, #2b0f54));
+		transition:
+			transform 120ms ease-out,
+			filter 120ms ease-out,
+			background-color 150ms ease;
+	}
+
+	.topnav :global(.ui-btn:active:not(:disabled)),
+	.faq-aside :global(.ui-btn:active:not(:disabled)) {
+		transform: scale(0.97);
+		filter: drop-shadow(1px 1px 0 var(--ui-border, #2b0f54));
 	}
 
 	/* --- Main hanging toilet paper sheet --- */
@@ -703,13 +780,16 @@
 	}
 
 	.flag {
+		display: inline-block;
 		transform-origin: center left;
-		transition: rotate 0.2s;
+		transition: transform 180ms ease;
 	}
 
-	.flag:hover {
-		background: none;
-		rotate: -5deg;
+	@media (hover: hover) and (pointer: fine) {
+		.flag:hover {
+			background: none;
+			transform: rotate(-3deg);
+		}
 	}
 
 	.flag img {
@@ -722,33 +802,9 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 6px 14px;
+		gap: 8px 14px;
 		font-family: var(--font-heading);
 		font-size: 0.92rem;
-	}
-
-	.topnav a {
-		text-decoration: none;
-		padding: 4px 6px;
-		border-radius: 7px;
-	}
-
-	.topnav a:hover {
-		background: var(--ui-surface-muted, #f1e6dc);
-	}
-
-	.topnav .docs-pill {
-		padding: 5px 12px;
-		border: 2px solid var(--ui-border, #2b0f54);
-		border-radius: 999px;
-		background: var(--ui-accent, #ffbfea);
-		color: var(--ui-accent-ink, #2b0f54);
-		box-shadow: 2px 2px 0 var(--ui-border, #2b0f54);
-	}
-
-	.topnav .docs-pill:hover {
-		background: var(--ui-accent-hover, #f5aee0);
-		transform: translateY(-1px);
 	}
 
 	/* --- Square sections & perforations --- */
@@ -772,7 +828,7 @@
 		background-color: var(--ui-border-soft, #33312e);
 	}
 
-	/* --- Hero (Split + Real Fix Mosaic) --- */
+	/* --- Hero (Split + Real Fix Mosaic) with risograph opening sequence --- */
 	.hero {
 		display: grid;
 		gap: 32px;
@@ -786,6 +842,7 @@
 		font-family: var(--font-heading);
 		font-size: 0.9rem;
 		color: var(--ui-muted, #6b4718);
+		animation: ink-rise 260ms var(--ease-out-expo) backwards;
 	}
 
 	h1 {
@@ -794,6 +851,30 @@
 		letter-spacing: -0.01em;
 		margin: 0 0 14px;
 		overflow-wrap: anywhere;
+		will-change: transform;
+		animation: press-mask 380ms var(--ease-out-expo) 40ms backwards;
+	}
+
+	@keyframes press-mask {
+		from {
+			clip-path: inset(100% 0 0 0);
+			transform: translate3d(0, 6px, 0);
+		}
+		to {
+			clip-path: inset(0 0 0 0);
+			transform: translate3d(0, 0, 0);
+		}
+	}
+
+	@keyframes ink-rise {
+		from {
+			opacity: 0;
+			transform: translate3d(0, 6px, 0);
+		}
+		to {
+			opacity: 1;
+			transform: translate3d(0, 0, 0);
+		}
 	}
 
 	.headline {
@@ -803,6 +884,7 @@
 		line-height: 1.36;
 		margin: 0 0 12px;
 		color: var(--ui-ink, #2b0f54);
+		animation: ink-rise 280ms var(--ease-out-expo) 110ms backwards;
 	}
 
 	.hero-sub {
@@ -811,6 +893,7 @@
 		font-size: 0.96rem;
 		line-height: 1.5;
 		color: var(--ui-muted, #6b4718);
+		animation: ink-rise 280ms var(--ease-out-expo) 160ms backwards;
 	}
 
 	.hl {
@@ -824,12 +907,26 @@
 		border-radius: 4px 7px 4px 6px;
 		padding: 0 6px;
 		margin: 0 -2px;
+		background-repeat: no-repeat;
+		background-position: left center;
+		background-size: 100% 100%;
+		animation: hl-wipe 380ms var(--ease-out-expo) 180ms backwards;
 		box-decoration-break: clone;
 		-webkit-box-decoration-break: clone;
 	}
 
+	@keyframes hl-wipe {
+		from {
+			background-size: 0% 100%;
+		}
+		to {
+			background-size: 100% 100%;
+		}
+	}
+
 	.hero-rsvp {
 		max-width: 480px;
+		animation: ink-rise 280ms var(--ease-out-expo) 220ms backwards;
 	}
 
 	.hero-right {
@@ -843,22 +940,65 @@
 		gap: 12px;
 	}
 
-	.mosaic-tile {
-		margin: 0;
-		padding: 6px 6px 8px;
-		background: var(--ui-surface, #ffffff);
-		border: 2.5px solid var(--ui-border, #2b0f54);
-		border-radius: 9px;
-		box-shadow: 3px 3px 0 var(--ui-border, #2b0f54);
-		rotate: var(--tilt);
-		transition:
-			transform 0.16s ease,
-			rotate 0.16s ease;
+	/* Brisk scale(0.95) entrance on mount (never scale(0)), kept separate from hover */
+	.mosaic-deal {
+		will-change: transform, opacity;
+		animation: card-settle 280ms var(--ease-out-expo) var(--deal, 80ms) backwards;
 	}
 
-	.mosaic-tile:hover {
-		transform: translateY(-2px);
-		rotate: 0deg;
+	@keyframes card-settle {
+		from {
+			opacity: 0;
+			transform: scale(0.95) translate3d(0, 8px, 0);
+		}
+		to {
+			opacity: 1;
+			transform: scale(1) translate3d(0, 0, 0);
+		}
+	}
+
+	.mosaic-tile {
+		position: relative;
+		margin: 0;
+		transform: rotate(var(--tilt)) translate3d(0, 0, 0);
+		will-change: transform;
+		filter: drop-shadow(3px 3px 0 var(--ui-border, #2b0f54));
+		transition:
+			transform 180ms var(--ease-out-expo),
+			filter 180ms var(--ease-out-expo);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.mosaic-tile:hover {
+			z-index: 2;
+			transform: rotate(calc(var(--tilt) * 0.35)) translate3d(-2px, -3px, 0);
+			filter: drop-shadow(6px 6px 0 var(--ui-border, #2b0f54));
+		}
+
+		.mosaic-tile:hover .mosaic-img img {
+			transform: scale(1.04);
+		}
+	}
+
+	.mosaic-img img {
+		transition: transform 240ms var(--ease-out-expo);
+	}
+
+	.mosaic-tile:active {
+		transform: rotate(calc(var(--tilt) * 0.35)) translate3d(2px, 2px, 0);
+		filter: drop-shadow(1px 1px 0 var(--ui-border, #2b0f54));
+		transition:
+			transform 80ms ease-out,
+			filter 80ms ease-out;
+	}
+
+	.mosaic-tile :global(.tile-card .ui-card) {
+		padding: 7px 7px 9px;
+	}
+
+	.mosaic-tile :global(.tile-card .ui-card-body) {
+		display: grid;
+		gap: 6px;
 	}
 
 	.mosaic-img {
@@ -893,28 +1033,28 @@
 		right: -6px;
 		width: 72px;
 		height: auto;
-		rotate: 10deg;
-		pointer-events: none;
+		transform: rotate(10deg);
+		will-change: transform;
 		filter: drop-shadow(2px 3px 0 rgba(43, 15, 84, 0.25));
+		transition: transform 200ms var(--ease-out-quint);
+		animation: seal-settle 300ms var(--ease-out-expo) 260ms backwards;
 	}
 
-	.tape {
-		position: absolute;
-		top: -12px;
-		left: 50%;
-		translate: -50% 0;
-		width: 72px;
-		height: 22px;
-		border-radius: 3px;
-		background: color-mix(in srgb, var(--ui-accent, #ffbfea) 72%, rgba(255, 255, 255, 0.55));
-		border: 1.5px solid color-mix(in srgb, var(--ui-border, #2b0f54) 30%, transparent);
-		rotate: -2deg;
+	@media (hover: hover) and (pointer: fine) {
+		.hero-seal:hover {
+			transform: rotate(10deg) scale(1.06);
+		}
 	}
 
-	:global([data-ui-mode='dark']) .tape,
-	:global([data-ui-mode='dark']) .polaroid-tape {
-		background: color-mix(in srgb, var(--ui-accent, #7655f2) 60%, rgba(255, 255, 255, 0.14));
-		border-color: color-mix(in srgb, var(--ui-focus-border, #c2b2ff) 40%, transparent);
+	@keyframes seal-settle {
+		from {
+			opacity: 0;
+			transform: scale(0.92) rotate(4deg);
+		}
+		to {
+			opacity: 1;
+			transform: scale(1) rotate(10deg);
+		}
 	}
 
 	/* --- Quick facts strip --- */
@@ -934,6 +1074,25 @@
 		display: grid;
 		gap: 2px;
 		text-align: center;
+		transition:
+			border-color 150ms ease,
+			background-color 150ms ease;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.fact:hover {
+			border-color: var(--ui-border, #2b0f54);
+			background: var(--ui-surface, #ffffff);
+		}
+	}
+
+	.facts.js-reveal-armed:not(.is-in) .fact {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+
+	.facts.js-reveal-armed.is-in .fact {
+		animation: card-settle 240ms var(--ease-out-expo) var(--stagger, 0ms) backwards;
 	}
 
 	.fact strong {
@@ -971,193 +1130,26 @@
 		color: var(--ui-muted, #6b4718);
 	}
 
-	/* --- Filter buttons --- */
-	.filter-bar {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-	}
-
-	.filter-btn {
-		cursor: pointer;
-		font-family: var(--font-heading);
-		font-size: 0.84rem;
-		padding: 6px 12px;
-		border-radius: 999px;
-		border: 2px solid var(--ui-border, #2b0f54);
-		background: var(--ui-surface, #ffffff);
-		color: var(--ui-ink, #2b0f54);
-		transition:
-			transform 0.12s ease,
-			background-color 0.12s ease;
-	}
-
-	.filter-btn:hover {
-		background: var(--ui-surface-muted, #f1e6dc);
-		transform: translateY(-1px);
-	}
-
-	.filter-btn.is-active {
-		background: var(--ui-accent, #ffbfea);
-		color: var(--ui-accent-ink, #2b0f54);
-		box-shadow: 2px 2px 0 var(--ui-border, #2b0f54);
+	/* --- Filter tab switcher --- */
+	:global(.filter-tabs) {
+		width: auto;
+		flex: none;
+		max-width: 100%;
 	}
 
 	/* --- Examples gallery --- */
+	.examples-shell {
+		width: 100%;
+	}
+
 	.examples-grid {
 		display: grid;
 		gap: 20px;
 	}
 
-	.ex-card {
+	.ex-card-slot {
 		display: flex;
 		flex-direction: column;
-		overflow: hidden;
-		border: 3px solid var(--ui-border, #2b0f54);
-		border-radius: 12px;
-		background: var(--ui-surface, #ffffff);
-		box-shadow: 5px 5px 0 var(--ui-border, #2b0f54);
-	}
-
-	.ex-media {
-		position: relative;
-		display: block;
-		aspect-ratio: 16 / 9;
-		overflow: hidden;
-		border-bottom: 3px solid var(--ui-border, #2b0f54);
-	}
-
-	.ex-media:hover {
-		background: none;
-	}
-
-	.ex-media img {
-		display: block;
-		width: 100%;
-		height: 100%;
-		transition: transform 0.25s ease;
-	}
-
-	.ex-media:hover img {
-		transform: scale(1.03);
-	}
-
-	.ex-pill {
-		position: absolute;
-		top: 10px;
-		left: 10px;
-		padding: 3px 10px;
-		border-radius: 999px;
-		border: 2px solid var(--ui-border, #2b0f54);
-		background: var(--ui-bg, #fff5ed);
-		color: var(--ui-ink, #2b0f54);
-		font-family: var(--font-heading);
-		font-size: 0.74rem;
-		box-shadow: 2px 2px 0 var(--ui-border, #2b0f54);
-	}
-
-	.ex-body {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		padding: 16px 18px 18px;
-	}
-
-	.ex-diff-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
-	}
-
-	.ex-problem {
-		font-family: var(--font-heading);
-		font-size: 0.9rem;
-		color: var(--ui-muted, #6b4718);
-	}
-
-	.ex-diff {
-		margin: 0;
-		padding: 8px 10px;
-		border-radius: 8px;
-		background: var(--ui-bg, #fff5ed);
-		border: 1.5px dashed var(--ui-border-soft, #d5c6bd);
-		font-size: 0.86rem;
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 6px;
-	}
-
-	.ex-diff s {
-		color: var(--ui-muted, #6b4718);
-		text-decoration: line-through 2px;
-	}
-
-	.ex-arrow {
-		color: var(--ui-ink, #2b0f54);
-		font-weight: 700;
-	}
-
-	.ex-fix h3 {
-		margin: 0 0 4px;
-		font-size: 1.25rem;
-	}
-
-	.ex-fix h3 a {
-		text-decoration: none;
-	}
-
-	.ex-fix h3 a:hover {
-		text-decoration: underline 2px;
-	}
-
-	.ex-fix p {
-		margin: 0;
-		font-size: 0.92rem;
-		line-height: 1.48;
-		color: var(--ui-muted, #6b4718);
-	}
-
-	.ex-actions {
-		margin-top: auto;
-		padding-top: 6px;
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-	}
-
-	.btn-chip {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		padding: 6px 12px;
-		border-radius: 8px;
-		border: 2px solid var(--ui-border, #2b0f54);
-		background: var(--ui-surface, #ffffff);
-		color: var(--ui-ink, #2b0f54);
-		font-family: var(--font-heading);
-		font-size: 0.82rem;
-		text-decoration: none;
-		box-shadow: 2px 2px 0 var(--ui-border, #2b0f54);
-		transition:
-			transform 0.12s ease,
-			background-color 0.12s ease;
-	}
-
-	.btn-chip:hover {
-		background: var(--ui-surface-muted, #f1e6dc);
-		transform: translateY(-1px);
-	}
-
-	.btn-chip.is-primary {
-		background: var(--ui-accent, #ffbfea);
-		color: var(--ui-accent-ink, #2b0f54);
-	}
-
-	.btn-chip.is-primary:hover {
-		background: var(--ui-accent-hover, #f5aee0);
 	}
 
 	.sec-head-ideas {
@@ -1176,24 +1168,17 @@
 		gap: 22px;
 	}
 
-	.idea-note {
-		position: relative;
+	.idea-slot {
 		display: flex;
-		flex-direction: column;
-		padding: 24px 20px 20px;
-		border: 3px solid var(--ui-border, #2b0f54);
-		border-radius: 10px;
-		background: var(--ui-surface, #ffffff);
-		box-shadow: 4px 4px 0 var(--ui-border, #2b0f54);
-		rotate: var(--tilt);
-		transition:
-			transform 0.16s ease,
-			rotate 0.16s ease;
 	}
 
-	.idea-note:hover {
-		transform: translateY(-3px);
-		rotate: 0deg;
+	#ideas.js-reveal-armed:not(.is-in) .idea-slot {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+
+	#ideas.js-reveal-armed.is-in .idea-slot {
+		animation: card-settle 260ms var(--ease-out-expo) var(--stagger, 0ms) backwards;
 	}
 
 	.idea-head {
@@ -1228,7 +1213,7 @@
 		font-family: var(--font-heading);
 	}
 
-	.idea-note ul {
+	.idea-list {
 		list-style: none;
 		margin: 0;
 		padding: 0;
@@ -1239,12 +1224,12 @@
 		color: var(--ui-ink, #2b0f54);
 	}
 
-	.idea-note li {
+	.idea-list li {
 		position: relative;
 		padding-left: 16px;
 	}
 
-	.idea-note li::before {
+	.idea-list li::before {
 		content: '';
 		position: absolute;
 		left: 0;
@@ -1254,6 +1239,15 @@
 		border-radius: 2px;
 		background: var(--ui-accent, #ffbfea);
 		border: 1.5px solid var(--ui-border, #2b0f54);
+	}
+
+	/* --- Real fixes scroll reveal (on shell so tab switches run flip/fly cleanly) --- */
+	#examples.js-reveal-armed:not(.is-in) .examples-shell {
+		opacity: 0;
+	}
+
+	#examples.js-reveal-armed.is-in .examples-shell {
+		animation: ink-rise 260ms var(--ease-out-expo) both;
 	}
 
 	/* --- How it works --- */
@@ -1266,16 +1260,26 @@
 	.step-card {
 		position: relative;
 		display: flex;
-		flex-direction: column;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.step-card:hover .step-num {
+			background: var(--ui-ink, #2b0f54);
+			color: var(--ui-ink-inverse, #fff5ed);
+		}
+
+		.step-card:hover .step-connector {
+			transform: translateX(3px);
+		}
+	}
+
+	.step-card :global(.step-wc .wc-body) {
 		padding: 18px;
-		border: 2.5px solid var(--ui-border, #2b0f54);
-		border-radius: 10px;
-		background: var(--ui-surface, #ffffff);
-		box-shadow: 3px 3px 0 var(--ui-border, #2b0f54);
 	}
 
 	.step-connector {
 		display: none;
+		transition: transform 160ms var(--ease-out-expo);
 	}
 
 	.step-num {
@@ -1290,6 +1294,9 @@
 		color: var(--ui-accent-ink, #2b0f54);
 		font-family: var(--font-heading);
 		font-size: 0.85rem;
+		transition:
+			background-color 150ms ease,
+			color 150ms ease;
 	}
 
 	.step-card h3 {
@@ -1361,7 +1368,78 @@
 	.receipt-wrap {
 		display: flex;
 		justify-content: center;
-		rotate: 1.4deg;
+		transform: rotate(1.4deg);
+	}
+
+	.receipt-print {
+		transform-origin: center;
+	}
+
+	/* Guarded scroll choreography for #how: crisp thermal-printer unroll + single rubber-stamp settle */
+	#how.js-reveal-armed:not(.is-in) .step-card {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+
+	#how.js-reveal-armed.is-in .step-card {
+		animation: card-settle 260ms var(--ease-out-expo) var(--stagger, 0ms) backwards;
+	}
+
+	#how.js-reveal-armed:not(.is-in) .check {
+		opacity: 0;
+		transform: scale(0.9);
+	}
+
+	#how.js-reveal-armed.is-in .check {
+		animation: check-pop 200ms var(--ease-out-expo) var(--check-delay, 140ms) backwards;
+	}
+
+	@keyframes check-pop {
+		from {
+			opacity: 0;
+			transform: scale(0.9);
+		}
+		to {
+			opacity: 1;
+			transform: scale(1);
+		}
+	}
+
+	#how.js-reveal-armed:not(.is-in) .receipt-print {
+		clip-path: inset(0 0 100% 0);
+	}
+
+	#how.js-reveal-armed.is-in .receipt-print {
+		animation: receipt-unroll 460ms var(--ease-out-expo) 100ms backwards;
+	}
+
+	@keyframes receipt-unroll {
+		from {
+			clip-path: inset(0 0 100% 0);
+		}
+		to {
+			clip-path: inset(0 0 0% 0);
+		}
+	}
+
+	#how.js-reveal-armed:not(.is-in) .receipt-wrap :global(.ui-receipt-stamp) {
+		opacity: 0;
+		transform: scale(1.24) rotate(-9deg);
+	}
+
+	#how.js-reveal-armed.is-in .receipt-wrap :global(.ui-receipt-stamp) {
+		animation: stamp-slam 240ms var(--ease-stamp) 480ms backwards;
+	}
+
+	@keyframes stamp-slam {
+		0% {
+			opacity: 0;
+			transform: scale(1.24) rotate(-9deg);
+		}
+		100% {
+			opacity: 1;
+			transform: scale(1) rotate(-4deg);
+		}
 	}
 
 	/* --- Outernet gallery --- */
@@ -1374,33 +1452,15 @@
 	.polaroid {
 		position: relative;
 		margin: 0;
-		padding: 10px 10px 12px;
-		border: 3px solid var(--ui-border, #2b0f54);
-		border-radius: 10px;
-		background: var(--ui-surface, #ffffff);
-		box-shadow: 4px 4px 0 var(--ui-border, #2b0f54);
-		rotate: var(--tilt);
-		transition:
-			transform 0.16s ease,
-			rotate 0.16s ease;
 	}
 
-	.polaroid:hover {
-		transform: translateY(-2px);
-		rotate: 0deg;
+	#gallery.js-reveal-armed:not(.is-in) .polaroid {
+		opacity: 0;
+		transform: scale(0.96);
 	}
 
-	.polaroid-tape {
-		position: absolute;
-		top: -10px;
-		left: 50%;
-		translate: -50% 0;
-		width: 60px;
-		height: 18px;
-		border-radius: 3px;
-		background: color-mix(in srgb, var(--ui-accent, #ffbfea) 72%, rgba(255, 255, 255, 0.55));
-		border: 1.5px solid color-mix(in srgb, var(--ui-border, #2b0f54) 30%, transparent);
-		rotate: 1.5deg;
+	#gallery.js-reveal-armed.is-in .polaroid {
+		animation: card-settle 260ms var(--ease-out-expo) var(--stagger, 0ms) backwards;
 	}
 
 	.polaroid img {
@@ -1411,6 +1471,13 @@
 		object-fit: cover;
 		border-radius: 5px;
 		border: 1.5px solid var(--ui-border-soft, #d5c6bd);
+		transition: filter 180ms ease;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.polaroid:hover img {
+			filter: saturate(1.08) contrast(1.03);
+		}
 	}
 
 	.polaroid figcaption {
@@ -1427,6 +1494,19 @@
 		align-items: start;
 	}
 
+	#faq.js-reveal-armed:not(.is-in) .faq-aside,
+	#faq.js-reveal-armed:not(.is-in) .faq-list {
+		opacity: 0;
+	}
+
+	#faq.js-reveal-armed.is-in .faq-aside {
+		animation: ink-rise 260ms var(--ease-out-expo) both;
+	}
+
+	#faq.js-reveal-armed.is-in .faq-list {
+		animation: ink-rise 260ms var(--ease-out-expo) 60ms both;
+	}
+
 	.faq-aside p {
 		margin: 6px 0 16px;
 		font-size: 0.94rem;
@@ -1437,6 +1517,15 @@
 	/* --- Bottom CTA --- */
 	.bottom-cta {
 		padding-bottom: 52px;
+	}
+
+	#in.js-reveal-armed:not(.is-in) {
+		opacity: 0;
+		transform: scale(0.97);
+	}
+
+	#in.js-reveal-armed.is-in {
+		animation: card-settle 280ms var(--ease-out-expo) both;
 	}
 
 	.cta-inner {
@@ -1458,7 +1547,50 @@
 		width: 120px;
 		height: auto;
 		justify-self: center;
-		rotate: -6deg;
+		transform: rotate(-6deg);
+		transition: transform 200ms var(--ease-out-quint);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.cta-mascot:hover {
+			transform: rotate(-6deg) scale(1.05);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.eyebrow,
+		h1,
+		.headline,
+		.hero-sub,
+		.hl,
+		.hero-rsvp,
+		.mosaic-deal,
+		.hero-seal,
+		.fact,
+		.idea-slot,
+		.examples-shell,
+		.step-card,
+		.check,
+		.receipt-print,
+		.receipt-wrap :global(.ui-receipt-stamp),
+		.polaroid,
+		.faq-aside,
+		.faq-list,
+		#in {
+			animation: none;
+			transition: none;
+		}
+		.topnav :global(.ui-btn),
+		.faq-aside :global(.ui-btn),
+		.flag,
+		.mosaic-tile,
+		.mosaic-img img,
+		.step-connector,
+		.step-num,
+		.polaroid img,
+		.cta-mascot {
+			transition: none;
+		}
 	}
 
 	/* --- Responsive --- */
