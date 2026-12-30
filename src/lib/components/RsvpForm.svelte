@@ -212,7 +212,7 @@
 			{:else if mine?.problem === 'broken'}
 				something broke on our end. try again in a bit?
 			{:else}
-				you will be added to #unenshittify on the hack club slack.
+				we'll add you to #unenshittify on the hack club slack.
 				{#if hcaEnabled}
 					or <a href="/auth/login?next=/">continue with hack club auth</a>.
 				{/if}
