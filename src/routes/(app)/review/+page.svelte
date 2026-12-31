@@ -42,7 +42,7 @@
 <div class="ui-theme">
 	<div class="part">
 		<h1>review</h1>
-		<p class="lede">oldest first. every ship should get a review within 3 days.</p>
+		<p class="lede">oldest first.</p>
 		<p class="claims">
 			opening a ship claims it, so two people dont review the same one. its yours while the page is
 			open and for 5 minutes after you leave, or until you let go of it.
@@ -152,7 +152,7 @@
 		line-height: 1.2;
 	}
 
-	/* past 3 days: the promise in the docs is broken, so it shows */
+	/* waiting longer than LATE_DAYS, so it stands out */
 	.stats dd.late {
 		justify-self: start;
 		background: var(--ui-danger);

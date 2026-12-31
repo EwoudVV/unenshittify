@@ -157,7 +157,7 @@ Design it, get it reviewed, turn your rolls into parts money, build it, and ship
 
 ## Shipping and review
 
-Ship your project, get it reviewed within 3 days, and your approved hours turn into rolls at your tier.
+Ship your project, get it reviewed, and your approved hours turn into rolls at your tier.
 
 **To ship your project**, send in:
 

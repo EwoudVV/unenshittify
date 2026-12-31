@@ -249,7 +249,7 @@
 			<div>
 				<h2>{data.isUpdate ? 'ship an update' : 'ship it'}</h2>
 				<p class="lede">
-					every check below has to pass before shipping. a reviewer looks at it within 3 days.
+					every check below has to pass before shipping. after that a reviewer looks at it.
 				</p>
 			</div>
 			<Button
