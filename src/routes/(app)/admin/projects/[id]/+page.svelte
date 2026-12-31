@@ -128,17 +128,39 @@
 </div>
 
 <style>
+	.ui-theme,
+	.part {
+		min-width: 0;
+	}
+
 	.back {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 6px;
 		margin-bottom: 8px;
 	}
 
+	.back a,
+	.when a {
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+	}
+
 	h1 {
+		font-size: clamp(1.65rem, 6.2vw, 2.75rem);
+		line-height: 1.08;
 		overflow-wrap: anywhere;
 	}
 
 	h2 {
-		font-size: 2rem;
+		font-size: clamp(1.35rem, 4.8vw, 2rem);
+		line-height: 1.15;
 		margin-bottom: 16px;
+	}
+
+	.lede code {
+		overflow-wrap: anywhere;
 	}
 
 	.tags {
@@ -153,6 +175,7 @@
 		display: grid;
 		gap: 2px;
 		margin: 32px 0;
+		min-width: 0;
 	}
 
 	dt,
@@ -162,6 +185,7 @@
 	}
 
 	dd {
+		min-width: 0;
 		overflow-wrap: anywhere;
 		margin-bottom: 10px;
 	}
@@ -170,6 +194,22 @@
 		display: grid;
 		gap: 8px;
 		justify-items: start;
+	}
+
+	.hide :global(button) {
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition: transform 0.24s ease-out;
+	}
+
+	@supports (transition-timing-function: linear(0, 1)) {
+		.hide :global(button) {
+			transition-timing-function: linear(0, 0.35 10%, 0.79 22%, 1.04 36%, 1.06 46%, 1.01 64%, 1);
+		}
+	}
+
+	.hide :global(button:active:not(:disabled)) {
+		transform: scale(0.96, 0.93);
 	}
 
 	.small {
@@ -184,18 +224,85 @@
 		padding: 0;
 	}
 
+	.ships li {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
 	.when {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 6px;
 		font-family: var(--ui-font-heading);
+	}
+
+	@media (max-width: 640px) {
+		.tags {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			-webkit-overflow-scrolling: touch;
+			overscroll-behavior-x: contain;
+			scroll-snap-type: x proximity;
+			scrollbar-width: none;
+			padding-bottom: 4px;
+		}
+
+		.tags::-webkit-scrollbar {
+			display: none;
+		}
+
+		.tags > :global(*) {
+			flex: none;
+			scroll-snap-align: start;
+		}
+
+		.hide {
+			justify-items: stretch;
+		}
+
+		.hide :global(button) {
+			min-height: 44px;
+			justify-content: center;
+		}
+
+		.ships {
+			gap: 16px;
+		}
+
+		.ships li + li {
+			padding-top: 16px;
+			border-top: 1px dashed var(--ui-border-soft);
+		}
+	}
+
+	@media (pointer: coarse), (max-width: 640px) {
+		.back a,
+		.when a {
+			display: inline-flex;
+			align-items: center;
+			min-height: 44px;
+		}
 	}
 
 	@media (min-width: 640px) {
 		dl {
-			grid-template-columns: max-content 1fr;
+			grid-template-columns: max-content minmax(0, 1fr);
 			gap: 8px 24px;
 		}
 
 		dd {
 			margin-bottom: 0;
 		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.hide :global(button:active:not(:disabled)) {
+			transform: none;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .hide :global(button:active:not(:disabled)) {
+		transform: none;
 	}
 </style>

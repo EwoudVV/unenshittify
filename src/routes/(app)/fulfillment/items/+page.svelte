@@ -573,6 +573,11 @@
 </div>
 
 <style>
+	.ui-theme,
+	.part {
+		min-width: 0;
+	}
+
 	.header-part {
 		display: grid;
 		gap: 14px;
@@ -598,9 +603,42 @@
 
 	.title-row h1 {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 10px;
+		font-size: clamp(1.65rem, 6vw, 2.5rem);
+		line-height: 1.08;
 		margin: 0;
+	}
+
+	.top-nav :global(button),
+	.title-row :global(button),
+	.filter-btn-wrap :global(button),
+	.active-chip,
+	.clear-link,
+	.flyout-close {
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition: transform 0.24s ease-out;
+	}
+
+	@supports (transition-timing-function: linear(0, 1)) {
+		.top-nav :global(button),
+		.title-row :global(button),
+		.filter-btn-wrap :global(button),
+		.active-chip,
+		.clear-link,
+		.flyout-close {
+			transition-timing-function: linear(0, 0.35 10%, 0.79 22%, 1.04 36%, 1.06 46%, 1.01 64%, 1);
+		}
+	}
+
+	.top-nav :global(button:active:not(:disabled)),
+	.title-row :global(button:active:not(:disabled)),
+	.filter-btn-wrap :global(button:active:not(:disabled)),
+	.active-chip:active,
+	.flyout-close:active {
+		transform: scale(0.96, 0.93);
 	}
 
 	.lede {
@@ -610,13 +648,14 @@
 
 	.summary-strip {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
 		gap: 10px;
 	}
 
 	.mini-stat {
 		display: grid;
 		gap: 2px;
+		min-width: 0;
 		padding: 10px 14px;
 		border: 2px solid var(--ui-border);
 		border-radius: var(--ui-radius, 10px);
@@ -785,18 +824,31 @@
 
 	.items-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
 		gap: 20px;
 	}
 
 	.split-card-shell {
 		position: relative;
+		min-width: 0;
 		border-radius: 10px;
-		transition: transform 140ms ease;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition: transform 0.26s ease-out;
+	}
+
+	@supports (transition-timing-function: linear(0, 1)) {
+		.split-card-shell {
+			transition-timing-function: linear(0, 0.35 10%, 0.79 22%, 1.04 36%, 1.06 46%, 1.01 64%, 1);
+		}
 	}
 
 	.split-card-shell:hover {
 		transform: translateY(-2px);
+	}
+
+	.split-card-shell:active {
+		transform: scale(0.985, 0.965);
 	}
 
 	.split-card-shell.is-off {
@@ -991,5 +1043,128 @@
 
 	.single-val {
 		color: var(--card-ink, var(--ui-ink));
+	}
+
+	.price-chip {
+		min-width: 0;
+	}
+
+	.filters-flyout {
+		max-width: calc(100vw - 24px);
+		max-height: calc(100dvh - 100px);
+		overflow-y: auto;
+	}
+
+	.flyout-body :global(.ui-tabs) {
+		max-width: 100%;
+		overflow-x: auto;
+		-webkit-overflow-scrolling: touch;
+		overscroll-behavior-x: contain;
+		scroll-snap-type: x proximity;
+		scrollbar-width: none;
+	}
+
+	.flyout-body :global(.ui-tabs::-webkit-scrollbar) {
+		display: none;
+	}
+
+	.flyout-body :global(.ui-tabs button) {
+		flex: none;
+		scroll-snap-align: start;
+		touch-action: manipulation;
+	}
+
+	@media (max-width: 640px) {
+		.top-nav :global(button),
+		.title-row :global(button) {
+			min-height: 44px;
+		}
+
+		.title-row :global(button) {
+			width: 100%;
+			justify-content: center;
+		}
+
+		.controls-bar {
+			display: grid;
+			grid-template-columns: 1fr;
+			gap: 10px;
+		}
+
+		.filter-btn-wrap :global(button) {
+			width: 100%;
+			justify-content: center;
+		}
+
+		.search-wrap,
+		.region-wrap {
+			flex: 1 1 100%;
+			min-width: 0;
+		}
+
+		.search-wrap :global(input),
+		.region-wrap :global(select) {
+			font-size: max(16px, 1rem);
+			min-height: 44px;
+		}
+
+		.active-strip {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			-webkit-overflow-scrolling: touch;
+			overscroll-behavior-x: contain;
+			scroll-snap-type: x proximity;
+			scrollbar-width: none;
+			padding-bottom: 4px;
+		}
+
+		.active-strip::-webkit-scrollbar {
+			display: none;
+		}
+
+		.active-chip,
+		.clear-link {
+			flex: none;
+			scroll-snap-align: start;
+		}
+	}
+
+	@media (pointer: coarse), (max-width: 640px) {
+		.active-chip,
+		.clear-link {
+			min-height: 44px;
+			display: inline-flex;
+			align-items: center;
+		}
+
+		.flyout-close {
+			min-width: 44px;
+			min-height: 44px;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.split-card-shell:hover,
+		.split-card-shell:active,
+		.top-nav :global(button:active:not(:disabled)),
+		.title-row :global(button:active:not(:disabled)),
+		.filter-btn-wrap :global(button:active:not(:disabled)),
+		.active-chip:active,
+		.flyout-close:active {
+			transform: none;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .split-card-shell:hover,
+	:global([data-ui-motion='reduced']) .split-card-shell:active,
+	:global([data-ui-motion='reduced']) .top-nav :global(button:active:not(:disabled)),
+	:global([data-ui-motion='reduced']) .title-row :global(button:active:not(:disabled)),
+	:global([data-ui-motion='reduced']) .filter-btn-wrap :global(button:active:not(:disabled)),
+	:global([data-ui-motion='reduced']) .active-chip:active,
+	:global([data-ui-motion='reduced']) .flyout-close:active {
+		transform: none;
 	}
 </style>

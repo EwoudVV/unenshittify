@@ -355,10 +355,39 @@
 		font: inherit;
 		text-align: left;
 		cursor: pointer;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
 		transition:
+			transform 0.16s ease-out,
 			background-color 0.15s ease,
 			border-color 0.15s ease,
 			box-shadow 0.15s ease;
+		transition:
+			transform 0.32s
+				linear(
+					0,
+					0.143 8.3%,
+					0.415 16.7%,
+					0.672 25%,
+					0.858 33.3%,
+					0.969 41.7%,
+					1.022 50%,
+					1.038 58.3%,
+					1.035 66.7%,
+					1.025 75%,
+					1.015 83.3%,
+					1.007 91.7%,
+					1
+				),
+			background-color 0.15s ease,
+			border-color 0.15s ease,
+			box-shadow 0.15s ease;
+	}
+
+	.ui-select-trigger:active:not(:disabled) {
+		transform: scale(0.985, 0.96);
+		transition-duration: 0.08s, 0.15s, 0.15s, 0.15s;
+		transition-timing-function: ease-out, ease, ease, ease;
 	}
 
 	.ui-select-sm {
@@ -463,8 +492,10 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
-		max-height: 220px;
+		max-height: min(240px, 50dvh);
 		overflow-y: auto;
+		overscroll-behavior: contain;
+		-webkit-overflow-scrolling: touch;
 	}
 
 	.ui-option {
@@ -481,6 +512,34 @@
 		border-radius: var(--ui-radius-sm, 7px);
 		font-size: 0.95rem;
 		cursor: pointer;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	@media (max-width: 640px), (pointer: coarse) {
+		.ui-select-sm {
+			font-size: 16px;
+		}
+		.ui-select-md {
+			font-size: max(16px, 1rem);
+		}
+		.ui-select-lg {
+			font-size: max(16px, 1.075rem);
+		}
+		.ui-option {
+			font-size: max(16px, 0.95rem);
+		}
+	}
+
+	@media (pointer: coarse) {
+		.ui-select-sm,
+		.ui-select-md {
+			min-height: 44px;
+		}
+		.ui-option {
+			min-height: 44px;
+			padding: 10px 12px;
+		}
 	}
 
 	.ui-option.is-highlighted {

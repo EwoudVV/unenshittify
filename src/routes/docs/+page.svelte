@@ -45,8 +45,10 @@
 	}
 
 	let activeTab = $state('about');
-	let isDesktop = $state(true);
 	let hashReady = $state(false);
+	let mobileTocOpen = $state(false);
+	let mobileTocScrollEl = $state<HTMLDivElement | undefined>(undefined);
+	let mobilePillEls = $state<Record<string, HTMLButtonElement | undefined>>({});
 	let introEl: HTMLDivElement | undefined = $state();
 	let panelsEl: HTMLDivElement | undefined = $state();
 	let panelsInnerEl: HTMLDivElement | undefined = $state();
@@ -101,9 +103,23 @@
 
 	function selectSection(id: string, { scroll = true }: { scroll?: boolean } = {}) {
 		if (!sectionIds.has(id)) return;
+		mobileTocOpen = false;
 		if (scroll) pendingScroll = id;
 		activeTab = id;
 		setHash(id);
+	}
+
+	function centerActiveMobilePill(id: string) {
+		const scroller = mobileTocScrollEl;
+		const pill = mobilePillEls[id];
+		if (!scroller || !pill || scroller.offsetParent === null) return;
+		const targetLeft = pill.offsetLeft - (scroller.clientWidth - pill.offsetWidth) / 2;
+		const maxLeft = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+		const clamped = Math.max(0, Math.min(maxLeft, targetLeft));
+		scroller.scrollTo({
+			left: clamped,
+			behavior: motionMs(220) > 0 ? 'smooth' : 'auto'
+		});
 	}
 
 	// roll a container from one explicit height to another with the web animations api: unlike a
@@ -223,13 +239,6 @@
 		// hidden="until-found" is only implemented in chromium; elsewhere every section is shown
 		supportsUntilFound = 'onbeforematch' in HTMLElement.prototype;
 
-		const mq = window.matchMedia('(min-width: 840px)');
-		isDesktop = mq.matches;
-		const onMediaChange = (e: MediaQueryListEvent) => {
-			isDesktop = e.matches;
-		};
-		mq.addEventListener('change', onMediaChange);
-
 		const syncFromHash = (scroll: boolean) => {
 			const id = window.location.hash.slice(1);
 			if (id && sectionIds.has(id)) {
@@ -277,7 +286,6 @@
 		}
 
 		return () => {
-			mq.removeEventListener('change', onMediaChange);
 			window.removeEventListener('hashchange', onHashChange);
 			rollCancel?.();
 			observer?.disconnect();
@@ -296,7 +304,18 @@
 
 	$effect(() => attachHashLinks(introEl));
 	$effect(() => attachHashLinks(panelsEl));
+	$effect(() => {
+		const id = resolvedTab;
+		if (typeof window === 'undefined') return;
+		requestAnimationFrame(() => centerActiveMobilePill(id));
+	});
 </script>
+
+<svelte:window
+	onkeydown={(e) => {
+		if (e.key === 'Escape' && mobileTocOpen) mobileTocOpen = false;
+	}}
+/>
 
 <svelte:head>
 	<title>docs · unenshittify</title>
@@ -351,20 +370,92 @@
 
 		<div class="docs-body">
 			<aside class="docs-sidebar" aria-label="sections">
-				<p class="sidebar-label">{allSections ? 'jump to' : 'on this roll'}</p>
-				<Tabs
-					orientation={isDesktop ? 'vertical' : 'horizontal'}
-					size="md"
-					fullWidth={isDesktop}
-					wobble="always"
-					bind:value={activeTab}
-					items={tabItems}
-					label={allSections ? 'table of contents' : 'documentation sections'}
-				/>
-				<p class="sidebar-help">
-					stuck? ask in
-					<a href="https://hackclub.slack.com/archives/C0CP0037TEX">#unenshittify-help</a>.
-				</p>
+				<div class="docs-sidebar-desktop">
+					<p class="sidebar-label">{allSections ? 'jump to' : 'on this roll'}</p>
+					<Tabs
+						orientation="vertical"
+						size="md"
+						fullWidth={true}
+						wobble="always"
+						bind:value={activeTab}
+						items={tabItems}
+						label={allSections ? 'table of contents' : 'documentation sections'}
+					/>
+					<p class="sidebar-help">
+						stuck? ask in
+						<a href="https://hackclub.slack.com/archives/C0CP0037TEX">#unenshittify-help</a>.
+					</p>
+				</div>
+
+				<div class="docs-toc-mobile">
+					<div class="mobile-toc-bar">
+						<div
+							bind:this={mobileTocScrollEl}
+							class="mobile-toc-scroll"
+							role="tablist"
+							aria-orientation="horizontal"
+							aria-label={allSections ? 'table of contents' : 'documentation sections'}
+						>
+							{#each data.sections as section (section.id)}
+								{@const selected = resolvedTab === section.id}
+								<button
+									bind:this={mobilePillEls[section.id]}
+									type="button"
+									role="tab"
+									aria-selected={selected}
+									class="mobile-toc-pill"
+									class:is-selected={selected}
+									onclick={() => selectSection(section.id)}
+								>
+									<span class="mobile-pill-num">{section.num}</span>
+									<span>{section.title.toLowerCase()}</span>
+								</button>
+							{/each}
+						</div>
+
+						<button
+							type="button"
+							class="mobile-toc-toggle"
+							class:is-open={mobileTocOpen}
+							aria-expanded={mobileTocOpen}
+							aria-controls="docs-mobile-toc-menu"
+							aria-label={mobileTocOpen ? 'close section list' : 'open all sections'}
+							onclick={() => (mobileTocOpen = !mobileTocOpen)}
+						>
+							<span class="toggle-glyph" aria-hidden="true">{mobileTocOpen ? '×' : '≡'}</span>
+						</button>
+					</div>
+
+					{#if mobileTocOpen}
+						<nav
+							id="docs-mobile-toc-menu"
+							class="mobile-toc-menu"
+							aria-label="all documentation sections"
+							transition:fade={{ duration: motionMs(140), easing: cubicOut }}
+						>
+							<p class="mobile-toc-heading">{allSections ? 'jump to' : 'on this roll'}</p>
+							<div class="mobile-toc-grid">
+								{#each data.sections as section (section.id)}
+									{@const selected = resolvedTab === section.id}
+									<button
+										type="button"
+										class="mobile-toc-item"
+										class:is-selected={selected}
+										aria-current={selected ? 'true' : undefined}
+										onclick={() => selectSection(section.id)}
+									>
+										<span class="mobile-pill-num">{section.num}</span>
+										<span>{section.title.toLowerCase()}</span>
+									</button>
+								{/each}
+							</div>
+							<p class="mobile-toc-help">
+								stuck? ask in
+								<a href="https://hackclub.slack.com/archives/C0CP0037TEX">#unenshittify-help</a>.
+							</p>
+						</nav>
+					{/if}
+				</div>
 			</aside>
 
 			<div
@@ -475,10 +566,17 @@
 		--wobble-stroke: var(--ui-border, var(--color-ink));
 		color: var(--ui-ink, var(--color-ink));
 		--line: 4px;
-		--pad: 20px;
-		width: min(980px, 100% - 24px);
+		--pad: 16px;
+		--press-ease: ease-out;
+		width: min(980px, 100% - 12px);
 		margin: -16px auto 0;
-		padding: 16px 0 48px;
+		padding: 16px 0 calc(40px + env(safe-area-inset-bottom));
+	}
+
+	@supports (transition-timing-function: linear(0, 1)) {
+		.sheet {
+			--press-ease: linear(0, 0.42 12%, 0.96 28%, 1.07 46%, 1.01 66%, 0.995 84%, 1);
+		}
 	}
 
 	.sheet-body,
@@ -496,7 +594,7 @@
 		align-items: center;
 		justify-content: flex-end;
 		gap: 12px;
-		padding: 12px var(--pad) 8px;
+		padding: 10px var(--pad) 6px;
 	}
 
 	.topnav {
@@ -504,24 +602,40 @@
 		align-items: center;
 		gap: 10px;
 		font-family: var(--font-heading);
-		font-size: 0.88rem;
+		font-size: 0.92rem;
 	}
 
 	.topnav a {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 44px;
+		min-width: 44px;
+		padding: 0 14px;
+		border-radius: 8px;
 		text-decoration: none;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition:
+			transform 260ms var(--press-ease),
+			background-color 140ms ease;
 	}
 
+	.topnav a:active {
+		transform: scale(0.95, 0.92);
+	}
 
 	.docs-head {
 		position: relative;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 16px;
-		padding: 18px var(--pad) 28px;
+		gap: 12px;
+		padding: 14px var(--pad) 22px;
 	}
 
 	.head-copy {
+		min-width: 0;
 		max-width: 620px;
 	}
 
@@ -529,22 +643,23 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 12px;
-		margin-bottom: 12px;
+		gap: 10px 12px;
+		margin-bottom: 10px;
 	}
 
 	h1 {
-		font-size: 3rem;
+		font-size: clamp(2.15rem, 8vw, 4rem);
 		line-height: 1;
 	}
 
 	.intro {
 		color: var(--ui-muted, var(--color-eyes));
-		font-size: 1.08rem;
+		font-size: clamp(1rem, 3vw, 1.25rem);
+		overflow-wrap: break-word;
 	}
 
 	.mascot {
-		width: 88px;
+		width: 68px;
 		height: auto;
 		flex: none;
 		rotate: 6deg;
@@ -567,13 +682,199 @@
 
 	.docs-body {
 		display: grid;
-		gap: 20px;
-		padding: 26px var(--pad) 16px;
+		gap: 16px;
+		padding: 16px var(--pad) 16px;
+		min-width: 0;
 	}
 
 	.docs-sidebar {
+		min-width: 0;
+		position: sticky;
+		top: env(safe-area-inset-top, 0px);
+		z-index: 20;
+	}
+
+	.docs-sidebar-desktop {
+		display: none;
+	}
+
+	.docs-toc-mobile {
+		display: grid;
+		gap: 8px;
+		padding: 8px 0;
+		background: var(--ui-bg, var(--color-paper));
+		border-bottom: 2px dashed var(--ui-border-soft, #d5c6bd);
+	}
+
+	.mobile-toc-bar {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+	}
+
+	.mobile-toc-scroll {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		overflow-x: auto;
+		overflow-y: hidden;
+		-webkit-overflow-scrolling: touch;
+		overscroll-behavior-x: contain;
+		scroll-snap-type: x proximity;
+		scrollbar-width: none;
+		padding: 2px 18px 2px 2px;
+		-webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%);
+		mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%);
+	}
+
+	.mobile-toc-scroll::-webkit-scrollbar {
+		display: none;
+	}
+
+	.mobile-toc-pill {
+		flex: none;
+		scroll-snap-align: center;
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		min-height: 44px;
+		padding: 0 14px;
+		border: 2px solid var(--ui-border-soft, #d5c6bd);
+		border-radius: 9999px;
+		background: var(--ui-surface-muted, var(--color-perf));
+		color: var(--ui-muted, var(--color-eyes));
+		font-family: var(--font-heading);
+		font-size: 0.88rem;
+		line-height: 1.1;
+		white-space: nowrap;
+		cursor: pointer;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition:
+			transform 260ms var(--press-ease),
+			background-color 140ms ease,
+			border-color 140ms ease,
+			color 140ms ease;
+	}
+
+	.mobile-toc-pill.is-selected {
+		background: var(--ui-accent, var(--color-blush));
+		border-color: var(--ui-border, var(--color-ink));
+		color: var(--ui-accent-ink, var(--color-ink));
+	}
+
+	.mobile-toc-pill:active,
+	.mobile-toc-toggle:active,
+	.mobile-toc-item:active {
+		transform: scale(0.95, 0.92);
+	}
+
+	.mobile-pill-num {
+		display: inline-grid;
+		place-items: center;
+		min-width: 22px;
+		height: 22px;
+		padding: 0 4px;
+		border-radius: 9999px;
+		font-size: 0.78rem;
+		background: var(--ui-bg, var(--color-paper));
+		border: 1.5px solid var(--ui-border, var(--color-ink));
+		color: var(--ui-ink, var(--color-ink));
+	}
+
+	.mobile-toc-toggle {
+		flex: none;
+		display: inline-grid;
+		place-items: center;
+		width: 44px;
+		height: 44px;
+		border: 2px solid var(--ui-border, var(--color-ink));
+		border-radius: 10px;
+		background: var(--ui-surface, #ffffff);
+		color: var(--ui-ink, var(--color-ink));
+		cursor: pointer;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition:
+			transform 260ms var(--press-ease),
+			background-color 140ms ease;
+	}
+
+	.mobile-toc-toggle.is-open {
+		background: var(--ui-accent, var(--color-blush));
+		color: var(--ui-accent-ink, var(--color-ink));
+	}
+
+	.toggle-glyph {
+		font-family: var(--font-heading);
+		font-size: 1.35rem;
+		line-height: 1;
+	}
+
+	.mobile-toc-menu {
 		display: grid;
 		gap: 10px;
+		padding: 12px;
+		border: 2px solid var(--ui-border, var(--color-ink));
+		border-radius: 12px;
+		background: var(--ui-surface, #ffffff);
+		max-height: min(60dvh, 420px);
+		overflow-y: auto;
+		-webkit-overflow-scrolling: touch;
+		overscroll-behavior: contain;
+	}
+
+	.mobile-toc-heading {
+		margin: 0;
+		font-family: var(--font-heading);
+		font-size: 0.85rem;
+		color: var(--ui-muted, var(--color-eyes));
+		padding-left: 2px;
+	}
+
+	.mobile-toc-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+		gap: 8px;
+	}
+
+	.mobile-toc-item {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 44px;
+		padding: 8px 10px;
+		border: 2px solid var(--ui-border-soft, #d5c6bd);
+		border-radius: 10px;
+		background: var(--ui-surface-muted, var(--color-perf));
+		color: var(--ui-ink, var(--color-ink));
+		font-family: var(--font-heading);
+		font-size: 0.86rem;
+		line-height: 1.2;
+		text-align: left;
+		cursor: pointer;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition:
+			transform 260ms var(--press-ease),
+			background-color 140ms ease,
+			border-color 140ms ease;
+	}
+
+	.mobile-toc-item.is-selected {
+		background: var(--ui-accent, var(--color-blush));
+		border-color: var(--ui-border, var(--color-ink));
+		color: var(--ui-accent-ink, var(--color-ink));
+	}
+
+	.mobile-toc-help {
+		margin: 0;
+		font-size: 0.85rem;
+		color: var(--ui-muted, var(--color-eyes));
+		padding: 2px 2px 0;
 	}
 
 	.sidebar-label {
@@ -587,6 +888,18 @@
 		font-size: 0.88rem;
 		color: var(--ui-muted, var(--color-eyes));
 		padding: 2px 4px 0;
+	}
+
+	.docs-sidebar-desktop :global(.ui-tab-btn:not(:disabled)) {
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition:
+			transform 260ms var(--press-ease),
+			color 140ms ease;
+	}
+
+	.docs-sidebar-desktop :global(.ui-tab-btn:active:not(:disabled)) {
+		transform: scale(0.97, 0.94);
 	}
 
 	.docs-panels {
@@ -638,14 +951,14 @@
 
 	.docs-panel {
 		min-width: 0;
-		/* clears the sticky sidebar's 20px top offset, so a section never lands under anything */
-		scroll-margin-top: 20px;
+		/* clears the sticky mobile toc bar or desktop sidebar offset */
+		scroll-margin-top: 84px;
 	}
 
 	/* only when all sections are stacked: a short last section (faq) can't scroll to the top
 	   without tail room, so add it after the stack instead of padding the whole sheet */
 	.docs-panels.all-sections {
-		padding-bottom: 40vh;
+		padding-bottom: 24vh;
 	}
 
 	.sec-head {
@@ -653,14 +966,14 @@
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: 12px;
-		margin-bottom: 22px;
+		gap: 10px 12px;
+		margin-bottom: 18px;
 	}
 
 	.sec-title {
 		display: flex;
 		align-items: center;
-		gap: 14px;
+		gap: 10px;
 		min-width: 0;
 	}
 
@@ -674,16 +987,23 @@
 		flex: none;
 		display: grid;
 		place-items: center;
-		width: 44px;
-		height: 44px;
+		width: 38px;
+		height: 38px;
 		font-family: var(--font-heading);
-		font-size: 1.65rem;
+		font-size: 1.4rem;
 		line-height: 1;
 	}
 
 	h2 {
-		font-size: 1.75rem;
+		font-size: clamp(1.35rem, 4.5vw, 2rem);
 		line-height: 1.15;
+		overflow-wrap: break-word;
+	}
+
+	.prose {
+		min-width: 0;
+		overflow-x: clip;
+		overflow-wrap: break-word;
 	}
 
 	/* rendered markdown prose */
@@ -770,12 +1090,57 @@
 		background: var(--ui-surface-muted, var(--color-perf));
 		border-radius: 4px;
 		padding: 0 4px;
+		overflow-wrap: anywhere;
+	}
+
+	.prose :global(pre) {
+		max-width: 100%;
+		overflow-x: auto;
+		-webkit-overflow-scrolling: touch;
+		overscroll-behavior-x: contain;
+		margin: 0 0 14px;
+		padding: 12px 14px;
+		border: 2px solid var(--ui-border, var(--color-ink));
+		border-radius: 8px;
+		background: var(--ui-surface-muted, var(--color-perf));
+		font-family: var(--ui-font-mono, monospace);
+		font-size: 0.85rem;
+		line-height: 1.5;
+	}
+
+	.prose :global(pre code) {
+		padding: 0;
+		background: transparent;
+		border-radius: 0;
+		font-family: inherit;
+		white-space: pre;
+		overflow-wrap: normal;
+	}
+
+	.prose :global(img) {
+		max-width: 100%;
+		height: auto;
+		border-radius: 8px;
+	}
+
+	.prose :global(a) {
+		overflow-wrap: anywhere;
+	}
+
+	.prose :global(blockquote) {
+		margin: 0 0 14px;
+		padding: 8px 14px;
+		border-left: 4px solid var(--ui-accent, var(--color-blush));
+		background: var(--ui-surface-muted, var(--color-perf));
+		border-radius: 0 6px 6px 0;
 	}
 
 	.prose :global(table) {
 		display: block;
 		max-width: 100%;
 		overflow-x: auto;
+		-webkit-overflow-scrolling: touch;
+		overscroll-behavior-x: contain;
 		border-collapse: collapse;
 	}
 
@@ -805,8 +1170,26 @@
 		gap: 12px;
 	}
 
+	.pager-slot:empty {
+		display: none;
+	}
+
 	.pager-right {
 		margin-left: auto;
+	}
+
+	.pager :global(.ui-btn) {
+		min-height: 44px;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition:
+			transform 260ms var(--press-ease),
+			background-color 150ms ease,
+			color 150ms ease;
+	}
+
+	.pager :global(.ui-btn:active:not(:disabled)) {
+		transform: scale(0.96, 0.93);
 	}
 
 	@media (prefers-reduced-motion: no-preference) {
@@ -815,26 +1198,89 @@
 		}
 	}
 
+	@media (prefers-reduced-motion: reduce) {
+		.topnav a:active,
+		.mobile-toc-pill:active,
+		.mobile-toc-toggle:active,
+		.mobile-toc-item:active,
+		.pager :global(.ui-btn:active:not(:disabled)),
+		.docs-sidebar-desktop :global(.ui-tab-btn:active:not(:disabled)) {
+			transform: none;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .topnav a:active,
+	:global([data-ui-motion='reduced']) .mobile-toc-pill:active,
+	:global([data-ui-motion='reduced']) .mobile-toc-toggle:active,
+	:global([data-ui-motion='reduced']) .mobile-toc-item:active,
+	:global([data-ui-motion='reduced']) .pager :global(.ui-btn:active:not(:disabled)),
+	:global([data-ui-motion='reduced'])
+		.docs-sidebar-desktop
+		:global(.ui-tab-btn:active:not(:disabled)) {
+		transform: none;
+	}
+
+	@media (max-width: 639px) {
+		.docs-panel :global(.ui-card-pad-lg) {
+			padding: 16px 16px;
+		}
+
+		.pager {
+			flex-direction: column;
+			align-items: stretch;
+		}
+
+		.pager-slot,
+		.pager-right {
+			width: 100%;
+			margin-left: 0;
+		}
+
+		.pager :global(.ui-btn) {
+			width: 100%;
+			min-height: 48px;
+			height: auto;
+			padding: 12px 16px;
+			white-space: normal;
+			line-height: 1.25;
+			text-align: center;
+		}
+	}
+
 	@media (min-width: 640px) {
 		.sheet {
 			--pad: 38px;
+			width: min(980px, 100% - 24px);
 			padding-bottom: 56px;
+		}
+
+		.docs-head {
+			gap: 16px;
+			padding: 18px var(--pad) 28px;
+		}
+
+		.docs-body {
+			gap: 20px;
+			padding: 26px var(--pad) 16px;
 		}
 
 		.mascot {
 			width: 128px;
 		}
 
-		h1 {
-			font-size: 4rem;
+		.sec-head {
+			gap: 12px;
+			margin-bottom: 22px;
 		}
 
-		.intro {
-			font-size: 1.25rem;
+		.sec-title {
+			gap: 14px;
 		}
 
-		h2 {
-			font-size: 2rem;
+		.num {
+			width: 44px;
+			height: 44px;
+			font-size: 1.65rem;
 		}
 	}
 
@@ -846,8 +1292,24 @@
 		}
 
 		.docs-sidebar {
-			position: sticky;
 			top: 20px;
+		}
+
+		.docs-sidebar-desktop {
+			display: grid;
+			gap: 10px;
+		}
+
+		.docs-toc-mobile {
+			display: none;
+		}
+
+		.docs-panel {
+			scroll-margin-top: 20px;
+		}
+
+		.docs-panels.all-sections {
+			padding-bottom: 40vh;
 		}
 	}
 
@@ -855,6 +1317,14 @@
 		padding-left: 72px;
 		padding-right: 16px;
 		box-sizing: border-box;
+	}
+
+	@media (max-width: 768px) {
+		.docs-stage.has-sidebar-gutter {
+			padding-left: 0;
+			padding-right: 0;
+			padding-bottom: calc(96px + env(safe-area-inset-bottom));
+		}
 	}
 
 	@media (min-width: 1460px) {

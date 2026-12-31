@@ -115,7 +115,13 @@
 			></canvas>
 		{/if}
 
-		<div class="ui-table-scroll">
+		<div
+			class="ui-table-scroll"
+			role="region"
+			tabindex="0"
+			aria-labelledby={caption ? captionId : undefined}
+			aria-label={!caption ? label || 'Data table' : undefined}
+		>
 			<table
 				class="ui-table"
 				class:is-striped={striped}
@@ -270,6 +276,19 @@
 		position: relative;
 		z-index: 1;
 		overflow-x: auto;
+		-webkit-overflow-scrolling: touch;
+		overscroll-behavior-x: contain;
+	}
+
+	.ui-table-scroll:focus-visible {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: -2px;
+	}
+
+	thead {
+		position: sticky;
+		top: 0;
+		z-index: 2;
 	}
 
 	.ui-table {
@@ -293,7 +312,7 @@
 	th {
 		font-family: var(--ui-font-heading, inherit);
 		font-weight: var(--ui-heading-weight, 600);
-		background: color-mix(in srgb, var(--ui-surface-muted, #f1e6dc) 70%, transparent);
+		background: color-mix(in srgb, var(--ui-surface-muted, #f1e6dc) 92%, var(--ui-surface, #ffffff));
 		border-bottom: var(--ui-border-width, 2px) solid var(--ui-border, #2b0f54);
 		white-space: nowrap;
 	}
@@ -316,6 +335,13 @@
 		color: inherit;
 		font: inherit;
 		cursor: pointer;
+		touch-action: manipulation;
+	}
+
+	@media (pointer: coarse) {
+		.ui-th-btn {
+			min-height: 36px;
+		}
 	}
 
 	.ui-th-btn.is-right {

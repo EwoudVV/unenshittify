@@ -300,6 +300,11 @@
 </div>
 
 <style>
+	.ui-theme,
+	.part {
+		min-width: 0;
+	}
+
 	.header-part {
 		padding-top: 8px;
 		padding-bottom: 40px;
@@ -328,8 +333,27 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 10px;
-		font-size: 2.2rem;
+		font-size: clamp(1.6rem, 5.8vw, 2.2rem);
 		line-height: 1.1;
+	}
+
+	.top-nav :global(button),
+	.title-row :global(button) {
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition: transform 0.24s ease-out;
+	}
+
+	@supports (transition-timing-function: linear(0, 1)) {
+		.top-nav :global(button),
+		.title-row :global(button) {
+			transition-timing-function: linear(0, 0.35 10%, 0.79 22%, 1.04 36%, 1.06 46%, 1.01 64%, 1);
+		}
+	}
+
+	.top-nav :global(button:active:not(:disabled)),
+	.title-row :global(button:active:not(:disabled)) {
+		transform: scale(0.97, 0.94);
 	}
 
 	.lede {
@@ -358,6 +382,7 @@
 	.mini-stat {
 		display: grid;
 		gap: 4px;
+		min-width: 0;
 		padding: 12px 14px;
 		border: 1px dashed color-mix(in srgb, var(--ui-border) 35%, transparent);
 		border-radius: var(--ui-radius-sm, 7px);
@@ -366,7 +391,7 @@
 
 	.mini-val {
 		font-family: var(--ui-font-heading);
-		font-size: 1.35rem;
+		font-size: clamp(1.15rem, 4vw, 1.35rem);
 		line-height: 1.15;
 	}
 
@@ -379,6 +404,7 @@
 		display: grid;
 		gap: 12px;
 		margin-top: 20px;
+		min-width: 0;
 	}
 
 	.search-wrap {
@@ -392,6 +418,28 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 10px;
+		min-width: 0;
+		max-width: 100%;
+	}
+
+	.tabs-row :global(.ui-tabs) {
+		max-width: 100%;
+		overflow-x: auto;
+		-webkit-overflow-scrolling: touch;
+		overscroll-behavior-x: contain;
+		scroll-snap-type: x proximity;
+		scrollbar-width: none;
+	}
+
+	.tabs-row :global(.ui-tabs::-webkit-scrollbar) {
+		display: none;
+	}
+
+	.tabs-row :global(.ui-tabs button) {
+		flex: none;
+		scroll-snap-align: start;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
 	}
 
 	.decided-hint {
@@ -401,6 +449,7 @@
 
 	.orders-section {
 		margin-top: 16px;
+		min-width: 0;
 	}
 
 	.orders-list {
@@ -416,7 +465,15 @@
 		color: inherit;
 		text-decoration: none;
 		background: transparent;
-		transition: transform 0.14s ease;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition: transform 0.26s ease-out;
+	}
+
+	@supports (transition-timing-function: linear(0, 1)) {
+		.order-card-link {
+			transition-timing-function: linear(0, 0.35 10%, 0.79 22%, 1.04 36%, 1.06 46%, 1.01 64%, 1);
+		}
 	}
 
 	.order-card-link:hover,
@@ -424,6 +481,10 @@
 		background: transparent;
 		text-decoration: none;
 		transform: translateY(-1px);
+	}
+
+	.order-card-link:active {
+		transform: scale(0.985, 0.96);
 	}
 
 	.orders-list :global(.order-card-shell .ui-card) {
@@ -590,5 +651,79 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	@media (max-width: 640px) {
+		.title-row :global(button),
+		.top-nav :global(button) {
+			min-height: 44px;
+		}
+
+		.title-row :global(button) {
+			width: 100%;
+			justify-content: center;
+		}
+
+		.search-wrap :global(input) {
+			font-size: max(16px, 1rem);
+			min-height: 44px;
+		}
+
+		.order-card-inner {
+			flex-direction: column;
+			min-height: 0;
+		}
+
+		.order-media {
+			width: 100%;
+			height: 140px;
+		}
+
+		.order-thumb-fallback {
+			padding-right: 0;
+		}
+
+		.order-dither-seam {
+			display: none;
+		}
+
+		.order-content {
+			padding: 12px 14px;
+			gap: 10px;
+		}
+
+		.order-body {
+			flex: 1 1 100%;
+		}
+
+		.order-right {
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-items: center;
+			justify-content: space-between;
+			width: 100%;
+		}
+
+		.project-chip {
+			max-width: 100%;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.order-card-link:hover,
+		.order-card-link:focus-visible,
+		.order-card-link:active,
+		.top-nav :global(button:active:not(:disabled)),
+		.title-row :global(button:active:not(:disabled)) {
+			transform: none;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .order-card-link:hover,
+	:global([data-ui-motion='reduced']) .order-card-link:focus-visible,
+	:global([data-ui-motion='reduced']) .order-card-link:active,
+	:global([data-ui-motion='reduced']) .top-nav :global(button:active:not(:disabled)),
+	:global([data-ui-motion='reduced']) .title-row :global(button:active:not(:disabled)) {
+		transform: none;
 	}
 </style>

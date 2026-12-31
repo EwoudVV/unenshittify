@@ -306,36 +306,38 @@
 						<Alert variant="accent">{gapHelp[data.hours.gap]}</Alert>
 					</div>
 				{/if}
-				<Table
-					columns={[
-						{ key: 'name', label: 'project' },
-						{ key: 'hours', label: 'hours', align: 'right' }
-					]}
-					rows={[
-						...data.hours.projects.map((p) => ({
-							name: p.name,
-							hours: `${formatAmount(p.hours)} h`
-						})),
-						// hackatime counts ai coding in full, so the two thirds that dont count come off
-						...(data.hours.aiHours > 0
-							? [
-									{
-										name: 'ai coding, counted as a third',
-										hours: `−${formatAmount(data.hours.tracked - data.hours.total)} h`
-									}
-								]
-							: []),
-						{ name: 'total', hours: `${formatAmount(data.hours.total)} h` }
-					]}
-					caption="{data.hours.since
-						? `from ${formatDate(data.hours.since)}`
-						: 'from the start'} until this ship. {tracker === 'kairos'
-						? 'kairos already leaves out time an ai agent runs on its own.'
-						: data.hours.aiHours > 0
-							? `${formatAmount(data.hours.aiHours)} h of it is ai coding, which counts as a third.`
-							: 'none of it is ai coding.'}"
-					compact
-				/>
+				<div class="table-scroll">
+					<Table
+						columns={[
+							{ key: 'name', label: 'project' },
+							{ key: 'hours', label: 'hours', align: 'right' }
+						]}
+						rows={[
+							...data.hours.projects.map((p) => ({
+								name: p.name,
+								hours: `${formatAmount(p.hours)} h`
+							})),
+							// hackatime counts ai coding in full, so the two thirds that dont count come off
+							...(data.hours.aiHours > 0
+								? [
+										{
+											name: 'ai coding, counted as a third',
+											hours: `−${formatAmount(data.hours.tracked - data.hours.total)} h`
+										}
+									]
+								: []),
+							{ name: 'total', hours: `${formatAmount(data.hours.total)} h` }
+						]}
+						caption="{data.hours.since
+							? `from ${formatDate(data.hours.since)}`
+							: 'from the start'} until this ship. {tracker === 'kairos'
+							? 'kairos already leaves out time an ai agent runs on its own.'
+							: data.hours.aiHours > 0
+								? `${formatAmount(data.hours.aiHours)} h of it is ai coding, which counts as a third.`
+								: 'none of it is ai coding.'}"
+						compact
+					/>
+				</div>
 			{:else if data.hours.state === 'no_key'}
 				<!-- never swapped for hackatime: the project names and the counting differ -->
 				<Alert variant="danger">
@@ -550,16 +552,33 @@
 </div>
 
 <style>
+	.ui-theme,
+	.part {
+		min-width: 0;
+	}
+
 	.back {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 6px;
 		margin-bottom: 8px;
 	}
 
+	.back a {
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+	}
+
 	h1 {
+		font-size: clamp(1.65rem, 6.2vw, 2.75rem);
+		line-height: 1.08;
 		overflow-wrap: anywhere;
 	}
 
 	h2 {
-		font-size: 2rem;
+		font-size: clamp(1.35rem, 4.8vw, 2rem);
+		line-height: 1.15;
 		margin-bottom: 16px;
 	}
 
@@ -573,6 +592,13 @@
 		align-items: center;
 		gap: 8px;
 		margin-top: 16px;
+	}
+
+	.table-scroll {
+		max-width: 100%;
+		overflow-x: auto;
+		-webkit-overflow-scrolling: touch;
+		overscroll-behavior-x: contain;
 	}
 
 	.small,
@@ -598,6 +624,7 @@
 	dl {
 		display: grid;
 		gap: 2px;
+		min-width: 0;
 	}
 
 	dt {
@@ -606,17 +633,36 @@
 	}
 
 	dd {
+		min-width: 0;
 		overflow-wrap: anywhere;
 		margin-bottom: 10px;
 	}
 
 	.shots {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr));
 		gap: 12px;
 		list-style: none;
 		padding: 0;
 		margin-top: 16px;
+	}
+
+	.shots a {
+		display: block;
+		border-radius: var(--ui-radius);
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition: transform 0.24s ease-out;
+	}
+
+	@supports (transition-timing-function: linear(0, 1)) {
+		.shots a {
+			transition-timing-function: linear(0, 0.35 10%, 0.79 22%, 1.04 36%, 1.06 46%, 1.01 64%, 1);
+		}
+	}
+
+	.shots a:active {
+		transform: scale(0.97, 0.94);
 	}
 
 	.shots img {
@@ -636,6 +682,11 @@
 		padding: 0;
 	}
 
+	.history li {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
 	.when {
 		font-family: var(--ui-font-heading);
 	}
@@ -649,10 +700,27 @@
 	.review {
 		display: grid;
 		gap: 16px;
+		min-width: 0;
 	}
 
 	.send-back {
 		margin-top: 40px;
+	}
+
+	.ui-theme :global(button) {
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition: transform 0.24s ease-out;
+	}
+
+	@supports (transition-timing-function: linear(0, 1)) {
+		.ui-theme :global(button) {
+			transition-timing-function: linear(0, 0.35 10%, 0.79 22%, 1.04 36%, 1.06 46%, 1.01 64%, 1);
+		}
+	}
+
+	.ui-theme :global(button:active:not(:disabled)) {
+		transform: scale(0.97, 0.94);
 	}
 
 	/* a box the server says wasnt ticked */
@@ -682,14 +750,74 @@
 		justify-self: start;
 	}
 
+	@media (max-width: 640px) {
+		.tags {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			-webkit-overflow-scrolling: touch;
+			overscroll-behavior-x: contain;
+			scroll-snap-type: x proximity;
+			scrollbar-width: none;
+			padding-bottom: 4px;
+		}
+
+		.tags::-webkit-scrollbar {
+			display: none;
+		}
+
+		.tags > :global(*) {
+			flex: none;
+			scroll-snap-align: start;
+		}
+
+		.ui-theme :global(input),
+		.ui-theme :global(textarea),
+		.ui-theme :global(select) {
+			font-size: max(16px, 1rem);
+		}
+
+		.ui-theme :global(button),
+		.release :global(button) {
+			min-height: 44px;
+		}
+
+		.release :global(button),
+		.checks :global(button),
+		.send-back :global(button),
+		.review :global(button[type='submit']) {
+			width: 100%;
+			justify-content: center;
+		}
+	}
+
+	@media (pointer: coarse), (max-width: 640px) {
+		.back a {
+			display: inline-flex;
+			align-items: center;
+			min-height: 44px;
+		}
+	}
+
 	@media (min-width: 640px) {
 		dl {
-			grid-template-columns: max-content 1fr;
+			grid-template-columns: max-content minmax(0, 1fr);
 			gap: 8px 24px;
 		}
 
 		dd {
 			margin-bottom: 0;
 		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.shots a:active,
+		.ui-theme :global(button:active:not(:disabled)) {
+			transform: none;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .shots a:active,
+	:global([data-ui-motion='reduced']) .ui-theme :global(button:active:not(:disabled)) {
+		transform: none;
 	}
 </style>

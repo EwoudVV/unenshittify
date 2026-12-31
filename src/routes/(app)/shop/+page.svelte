@@ -141,8 +141,55 @@
 		if (!grantProjectId && approvedDesignProjects.length > 0) {
 			grantProjectId = String(approvedDesignProjects[0].id);
 		}
+		sheetDragY = 0;
 		grantDialogOpen = true;
 		void refreshLiveBalance();
+	}
+
+	let sheetDragY = $state(0);
+	let sheetDragging = $state(false);
+	let dragStartY = 0;
+	let grantModalEl = $state<HTMLDivElement | undefined>(undefined);
+
+	function sheetDrag(node: HTMLElement) {
+		const onStart = (e: TouchEvent) => {
+			if (window.innerWidth > 720 || e.touches.length !== 1) return;
+			if (grantModalEl && grantModalEl.scrollTop > 2) return;
+			dragStartY = e.touches[0].clientY;
+			sheetDragging = true;
+		};
+		const onMove = (e: TouchEvent) => {
+			if (!sheetDragging || e.touches.length !== 1) return;
+			const dy = e.touches[0].clientY - dragStartY;
+			if (dy > 0) {
+				sheetDragY = dy;
+				if (dy > 6) e.preventDefault();
+			} else {
+				sheetDragY = 0;
+			}
+		};
+		const onEnd = () => {
+			if (!sheetDragging) return;
+			sheetDragging = false;
+			if (sheetDragY > 96) {
+				grantDialogOpen = false;
+			}
+			sheetDragY = 0;
+		};
+
+		node.addEventListener('touchstart', onStart, { passive: true });
+		node.addEventListener('touchmove', onMove, { passive: false });
+		node.addEventListener('touchend', onEnd, { passive: true });
+		node.addEventListener('touchcancel', onEnd, { passive: true });
+
+		return {
+			destroy() {
+				node.removeEventListener('touchstart', onStart);
+				node.removeEventListener('touchmove', onMove);
+				node.removeEventListener('touchend', onEnd);
+				node.removeEventListener('touchcancel', onEnd);
+			}
+		};
 	}
 </script>
 
@@ -325,11 +372,18 @@
 
 		<div
 			class="grant-split-modal"
+			class:is-dragging={sheetDragging}
+			bind:this={grantModalEl}
 			role="dialog"
 			aria-modal="true"
 			aria-label="request a hardware grant"
+			style:transform={sheetDragY > 0 ? `translateY(${sheetDragY}px)` : undefined}
 			transition:scale={{ start: 0.96, duration: 200, easing: cubicOut }}
 		>
+			<div class="grant-sheet-handle" aria-hidden="true" use:sheetDrag>
+				<span></span>
+			</div>
+
 			<canvas
 				class="grant-paper-bg"
 				use:paperTexture={{
@@ -341,7 +395,7 @@
 				aria-hidden="true"
 			></canvas>
 
-			<div class="grant-left-pane">
+			<div class="grant-left-pane" use:sheetDrag>
 				<div class="grant-left-inner">
 					<div class="grant-visual-card">
 						<div class="gvc-top">
@@ -519,6 +573,11 @@
 {/if}
 
 <style>
+	.ui-theme {
+		min-width: 0;
+		overflow-x: clip;
+	}
+
 	.header-part {
 		padding-top: 24px;
 		padding-bottom: 18px;
@@ -532,15 +591,47 @@
 		gap: 12px 16px;
 	}
 
+	.title-header h1 {
+		font-size: clamp(1.85rem, 7.5vw, 2.75rem);
+	}
+
+	@media (min-width: 640px) {
+		.title-header h1 {
+			font-size: 3.5rem;
+		}
+	}
+
 	.header-controls {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 10px;
+		min-width: 0;
 	}
 
 	.region-select-wrap {
 		min-width: 155px;
+	}
+
+	.header-controls :global(button),
+	.grant-banner :global(button),
+	.actions :global(button),
+	.grant-close-btn,
+	.grant-modal-foot :global(button) {
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition: transform 280ms ease-out;
+		transition: transform 340ms
+			linear(0, 0.35 12%, 0.78 24%, 1.04 40%, 1.06 48%, 0.99 66%, 1.01 80%, 1);
+	}
+
+	.header-controls :global(button:active:not(:disabled)),
+	.grant-banner :global(button:active:not(:disabled)),
+	.actions :global(button:active:not(:disabled)),
+	.grant-close-btn:active,
+	.grant-modal-foot :global(button:active:not(:disabled)) {
+		transform: scale(0.96, 0.94);
+		transition: transform 90ms ease-out;
 	}
 
 	.btn-with-icon {
@@ -697,6 +788,17 @@
 		border-radius: 16px;
 		background: var(--ui-surface, #fff8f0);
 		box-shadow: 0 22px 60px rgba(24, 6, 48, 0.38);
+		transition: transform 280ms ease-out;
+		transition: transform 340ms
+			linear(0, 0.35 12%, 0.78 24%, 1.04 40%, 1.06 48%, 0.99 66%, 1.01 80%, 1);
+	}
+
+	.grant-split-modal.is-dragging {
+		transition: none;
+	}
+
+	.grant-sheet-handle {
+		display: none;
 	}
 
 	:global([data-ui-mode='dark']) .grant-split-modal {
@@ -964,17 +1066,187 @@
 		margin-top: 4px;
 	}
 
+	@media (max-width: 768px) {
+		.shop-part {
+			padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+		}
+	}
+
 	@media (max-width: 720px) {
+		.grant-modal-backdrop {
+			align-items: flex-end;
+			padding: 0;
+			overscroll-behavior: contain;
+		}
+
 		.grant-split-modal {
-			grid-template-columns: 1fr;
+			display: flex;
+			flex-direction: column;
+			width: 100%;
+			min-height: 0;
+			max-height: 92dvh;
+			overflow-y: auto;
+			-webkit-overflow-scrolling: touch;
+			overscroll-behavior: contain;
+			border-radius: 18px 18px 0 0;
+			border-bottom: 0;
+			border-left: 0;
+			border-right: 0;
+		}
+
+		.grant-sheet-handle {
+			position: sticky;
+			top: 0;
+			z-index: 10;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			padding: 10px 0 6px;
+			background: #1e0a3c;
+			flex: none;
+			touch-action: none;
+		}
+
+		.grant-sheet-handle span {
+			width: 42px;
+			height: 4px;
+			border-radius: 999px;
+			background: rgba(255, 191, 234, 0.55);
 		}
 
 		.grant-left-pane {
-			padding: 20px;
+			padding: 10px 20px 20px;
+			flex: none;
+		}
+
+		.grant-left-inner {
+			max-width: 100%;
+			gap: 12px;
+		}
+
+		.grant-visual-card {
+			max-width: 300px;
+			margin-inline: auto;
+			padding: 14px 16px;
 		}
 
 		.grant-dither-seam {
 			display: none;
 		}
+
+		.grant-right-pane {
+			overflow-y: visible;
+			flex: 1 0 auto;
+		}
+
+		.grant-paper-bg {
+			display: none;
+		}
+
+		.grant-right-content {
+			padding: 20px 18px max(24px, env(safe-area-inset-bottom, 0px));
+			background: var(--ui-surface, #fff8f0);
+		}
+
+		.grant-close-btn {
+			width: 44px;
+			height: 44px;
+			flex: none;
+		}
+
+		.grant-modal-foot {
+			display: flex;
+			gap: 10px;
+		}
+
+		.grant-modal-foot :global(button) {
+			flex: 1 1 0;
+			min-height: 44px;
+		}
+	}
+
+	@media (max-width: 639px), (pointer: coarse) {
+		.header-controls :global(button),
+		.grant-banner :global(button),
+		.actions :global(button),
+		.grant-close-btn,
+		.grant-modal-foot :global(button) {
+			min-height: 44px;
+		}
+
+		.header-controls :global(select),
+		.grant-dialog-body :global(input:not([type='checkbox']):not([type='radio'])),
+		.grant-dialog-body :global(textarea),
+		.grant-dialog-body :global(select) {
+			font-size: max(16px, 1rem);
+		}
+	}
+
+	@media (max-width: 540px) {
+		.header-controls {
+			width: 100%;
+		}
+
+		.stat-pill.is-rolls {
+			min-height: 36px;
+		}
+
+		.region-select-wrap {
+			min-width: 0;
+			flex: 1 1 140px;
+		}
+
+		.header-controls :global(button) {
+			flex: 1 1 100%;
+		}
+
+		.grant-card-inner {
+			flex-direction: column;
+			align-items: stretch;
+		}
+
+		.grant-banner :global(button) {
+			width: 100%;
+		}
+
+		.grant-copy p {
+			overflow-wrap: anywhere;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.header-controls :global(button),
+		.grant-banner :global(button),
+		.actions :global(button),
+		.grant-close-btn,
+		.grant-modal-foot :global(button),
+		.grant-split-modal {
+			transition: none;
+		}
+
+		.header-controls :global(button:active:not(:disabled)),
+		.grant-banner :global(button:active:not(:disabled)),
+		.actions :global(button:active:not(:disabled)),
+		.grant-close-btn:active,
+		.grant-modal-foot :global(button:active:not(:disabled)) {
+			transform: none;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .header-controls :global(button),
+	:global([data-ui-motion='reduced']) .grant-banner :global(button),
+	:global([data-ui-motion='reduced']) .actions :global(button),
+	:global([data-ui-motion='reduced']) .grant-close-btn,
+	:global([data-ui-motion='reduced']) .grant-modal-foot :global(button),
+	:global([data-ui-motion='reduced']) .grant-split-modal {
+		transition: none;
+	}
+
+	:global([data-ui-motion='reduced']) .header-controls :global(button:active:not(:disabled)),
+	:global([data-ui-motion='reduced']) .grant-banner :global(button:active:not(:disabled)),
+	:global([data-ui-motion='reduced']) .actions :global(button:active:not(:disabled)),
+	:global([data-ui-motion='reduced']) .grant-close-btn:active,
+	:global([data-ui-motion='reduced']) .grant-modal-foot :global(button:active:not(:disabled)) {
+		transform: none;
 	}
 </style>

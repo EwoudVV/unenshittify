@@ -67,6 +67,7 @@
 	onpointerleave={onLeave}
 	onpointerdown={onDown}
 	onpointerup={onUp}
+	onpointercancel={onLeave}
 >
 	{#if tape === 'pink'}
 		<span
@@ -102,9 +103,13 @@
 <style>
 	.wiggle-card {
 		position: relative;
+		box-sizing: border-box;
 		display: flex;
 		width: 100%;
+		min-width: 0;
 		height: 100%;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
 	}
 
 	.wc-tape {
@@ -137,6 +142,7 @@
 	.wc-pivot {
 		display: flex;
 		width: 100%;
+		min-width: 0;
 		height: 100%;
 		transform-origin: 50% 50%;
 		transform: rotate(var(--tilt, 0deg));
@@ -150,9 +156,11 @@
 	.wc-surface {
 		position: relative;
 		isolation: isolate;
+		box-sizing: border-box;
 		display: flex;
 		flex-direction: column;
 		width: 100%;
+		min-width: 0;
 		height: 100%;
 		--line: 2.5px;
 		--wobble-inset: -1.25px;
@@ -161,7 +169,18 @@
 		border: 2.5px solid var(--ui-border, #2b0f54);
 		border-radius: 10px;
 		box-shadow: var(--card-shadow);
+		transform: scale(1);
 		transition:
+			transform 320ms ease-out,
+			background-color 150ms ease,
+			border-color 150ms ease;
+		transition-timing-function: linear(0, 0.45 15%, 1.08 35%, 0.97 55%, 1.01 75%, 1), ease, ease;
+	}
+
+	.wiggle-card:active .wc-surface {
+		transform: scale(0.985, 0.97);
+		transition:
+			transform 80ms ease-out,
 			background-color 150ms ease,
 			border-color 150ms ease;
 	}
@@ -193,6 +212,7 @@
 		z-index: 1;
 		display: flex;
 		flex-direction: column;
+		min-width: 0;
 		height: 100%;
 	}
 
@@ -202,6 +222,17 @@
 
 	.pad-md .wc-body {
 		padding: 22px 20px 20px;
+	}
+
+	@media (max-width: 480px) {
+		.pad-md .wc-body {
+			padding: 18px 16px 16px;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .wc-tape,
+	:global([data-ui-motion='reduced']) .wc-surface {
+		transition: none;
 	}
 
 	@media (prefers-reduced-motion: reduce) {

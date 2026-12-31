@@ -82,9 +82,9 @@
 					<Wobble radius={7} jitter={wobble === 'interact' ? 0.85 : 0.6} />
 				{/if}
 				{#if indeterminate}
-					<SvgIcon def={ICON_MINUS} size={15} />
+					<span class="ui-check-icon"><SvgIcon def={ICON_MINUS} size={15} /></span>
 				{:else if checked}
-					<SvgIcon def={ICON_CHECK} size={15} />
+					<span class="ui-check-icon"><SvgIcon def={ICON_CHECK} size={15} /></span>
 				{/if}
 			</span>
 		</span>
@@ -114,6 +114,8 @@
 		align-items: flex-start;
 		gap: 10px;
 		cursor: pointer;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
 		user-select: none;
 	}
 
@@ -138,6 +140,12 @@
 		cursor: inherit;
 	}
 
+	@media (pointer: coarse) {
+		input {
+			inset: -11px;
+		}
+	}
+
 	.ui-box {
 		position: relative;
 		isolation: isolate;
@@ -155,8 +163,88 @@
 		background-clip: padding-box;
 		color: var(--ui-accent-ink, #2b0f54);
 		transition:
+			transform 0.16s ease-out,
 			background-color 0.12s ease,
 			border-color 0.12s ease;
+		transition:
+			transform 0.34s
+				linear(
+					0,
+					0.143 8.3%,
+					0.415 16.7%,
+					0.672 25%,
+					0.858 33.3%,
+					0.969 41.7%,
+					1.022 50%,
+					1.038 58.3%,
+					1.035 66.7%,
+					1.025 75%,
+					1.015 83.3%,
+					1.007 91.7%,
+					1
+				),
+			background-color 0.12s ease,
+			border-color 0.12s ease;
+	}
+
+	.ui-check-row:active:not(.is-disabled) .ui-box {
+		transform: scale(0.92, 0.88);
+		transition-duration: 0.08s, 0.12s, 0.12s;
+		transition-timing-function: ease-out, ease, ease;
+	}
+
+	.ui-check-icon {
+		display: grid;
+		place-items: center;
+		animation: ui-check-pop 0.18s ease-out both;
+		animation: ui-check-pop 0.32s
+			linear(
+				0,
+				0.141 7.1%,
+				0.424 14.3%,
+				0.701 21.4%,
+				0.907 28.6%,
+				1.028 35.7%,
+				1.077 42.9%,
+				1.081 50%,
+				1.063 57.1%,
+				1.038 64.3%,
+				1.017 71.4%,
+				1.003 78.6%,
+				0.995 85.7%,
+				0.993 92.9%,
+				1
+			)
+			both;
+	}
+
+	@keyframes ui-check-pop {
+		0% {
+			opacity: 0;
+			scale: 0.45 0.35;
+		}
+		55% {
+			opacity: 1;
+			scale: 1.15 0.9;
+		}
+		100% {
+			opacity: 1;
+			scale: 1 1;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .ui-check-icon,
+	:global([data-ui-motion='reduced']) .ui-box {
+		animation: none !important;
+		transition: none !important;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.ui-check-icon,
+		.ui-box {
+			animation: none !important;
+			transition: none !important;
+		}
 	}
 
 	.ui-box.is-checked {

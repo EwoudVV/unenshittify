@@ -289,6 +289,11 @@
 </Dialog>
 
 <style>
+	.ui-theme {
+		min-width: 0;
+		overflow-x: clip;
+	}
+
 	.top-cover-wrap {
 		position: relative;
 		width: 100%;
@@ -303,6 +308,8 @@
 		align-items: center;
 		gap: 6px;
 		padding: 6px 11px;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
 		border: var(--ui-border-width, 2px) solid var(--ui-border, #230b47);
 		border-radius: var(--ui-radius-sm, 7px);
 		background: color-mix(in srgb, var(--ui-bg, #fff5ed) 92%, transparent);
@@ -314,12 +321,24 @@
 		box-shadow: 0 2px 8px rgba(35, 11, 71, 0.14);
 		transition:
 			background-color 0.14s ease,
-			transform 0.14s ease;
+			transform 280ms ease-out;
+		transition:
+			background-color 0.14s ease,
+			transform 340ms linear(0, 0.35 12%, 0.78 24%, 1.04 40%, 1.06 48%, 0.99 66%, 1.01 80%, 1);
 	}
 
-	.cover-back-btn:hover {
-		background: var(--ui-surface, #ffffff);
-		transform: translateY(-1px);
+	@media (hover: hover) and (pointer: fine) {
+		.cover-back-btn:hover {
+			background: var(--ui-surface, #ffffff);
+			transform: translateY(-1px);
+		}
+	}
+
+	.cover-back-btn:active {
+		transform: scale(0.96, 0.94);
+		transition:
+			background-color 0.14s ease,
+			transform 90ms ease-out;
 	}
 
 	.top-cover {
@@ -390,6 +409,8 @@
 		align-items: center;
 		gap: 5px;
 		padding: 3px 9px;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
 		border: 1.5px solid var(--ui-border, #230b47);
 		border-radius: 6px;
 		background: var(--ui-surface, #fff8f0);
@@ -398,15 +419,30 @@
 		font-size: 0.82rem;
 		line-height: 1.2;
 		cursor: pointer;
-		transition: background-color 0.12s ease;
+		transition:
+			background-color 0.12s ease,
+			transform 280ms ease-out;
+		transition:
+			background-color 0.12s ease,
+			transform 340ms linear(0, 0.35 12%, 0.78 24%, 1.04 40%, 1.06 48%, 0.99 66%, 1.01 80%, 1);
 	}
 
-	.order-id-copy:hover {
+	@media (hover: hover) and (pointer: fine) {
+		.order-id-copy:hover {
+			background: var(--ui-accent, #ffbfea);
+		}
+	}
+
+	.order-id-copy:active {
 		background: var(--ui-accent, #ffbfea);
+		transform: scale(0.96, 0.94);
+		transition:
+			background-color 0.12s ease,
+			transform 90ms ease-out;
 	}
 
 	h1 {
-		font-size: 1.9rem;
+		font-size: clamp(1.4rem, 5.5vw, 1.9rem);
 		line-height: 1.15;
 		overflow-wrap: anywhere;
 	}
@@ -454,6 +490,10 @@
 		margin: 0;
 	}
 
+	.detail-list > div {
+		min-width: 0;
+	}
+
 	.detail-list dt {
 		font-size: 0.8rem;
 		color: var(--ui-muted);
@@ -463,6 +503,7 @@
 		margin: 2px 0 0;
 		font-family: var(--ui-font-heading);
 		color: var(--ui-ink);
+		overflow-wrap: anywhere;
 	}
 
 	.sub-block {
@@ -470,6 +511,7 @@
 		border-top: 1.5px dashed rgba(35, 11, 71, 0.16);
 		display: grid;
 		gap: 4px;
+		min-width: 0;
 	}
 
 	.sub-block h3 {
@@ -477,8 +519,10 @@
 		color: var(--ui-muted);
 	}
 
-	.sub-block p {
+	.sub-block p,
+	.sub-block a {
 		overflow-wrap: anywhere;
+		word-break: break-word;
 	}
 
 	.option-list {
@@ -492,8 +536,14 @@
 
 	.option-list li {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: space-between;
-		gap: 8px;
+		gap: 4px 8px;
+		min-width: 0;
+	}
+
+	.option-list li > span {
+		overflow-wrap: anywhere;
 	}
 
 	.summary-total-row {
@@ -550,5 +600,90 @@
 	.note-card-body p {
 		white-space: pre-line;
 		overflow-wrap: anywhere;
+	}
+
+	.details-col,
+	.summary-col {
+		min-width: 0;
+	}
+
+	.summary-stack :global(button) {
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition: transform 280ms ease-out;
+		transition: transform 340ms
+			linear(0, 0.35 12%, 0.78 24%, 1.04 40%, 1.06 48%, 0.99 66%, 1.01 80%, 1);
+	}
+
+	.summary-stack :global(button:active:not(:disabled)) {
+		transform: scale(0.96, 0.94);
+		transition: transform 90ms ease-out;
+	}
+
+	@media (max-width: 768px) {
+		.header-part {
+			padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+		}
+	}
+
+	@media (max-width: 639px), (pointer: coarse) {
+		.cover-back-btn,
+		.order-id-copy,
+		.summary-stack :global(button) {
+			min-height: 44px;
+		}
+	}
+
+	@media (max-width: 639px) {
+		.cover-back-btn {
+			top: 14px;
+			left: 12px;
+			padding: 8px 12px;
+		}
+
+		.top-cover {
+			aspect-ratio: 16 / 9;
+			min-height: 170px;
+			max-height: 240px;
+		}
+
+		.summary-stack :global(button) {
+			width: 100%;
+		}
+	}
+
+	@media (max-width: 420px) {
+		.detail-list {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 12px;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.cover-back-btn,
+		.order-id-copy,
+		.summary-stack :global(button) {
+			transition: none;
+		}
+
+		.cover-back-btn:hover,
+		.cover-back-btn:active,
+		.order-id-copy:active,
+		.summary-stack :global(button:active:not(:disabled)) {
+			transform: none;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .cover-back-btn,
+	:global([data-ui-motion='reduced']) .order-id-copy,
+	:global([data-ui-motion='reduced']) .summary-stack :global(button) {
+		transition: none;
+	}
+
+	:global([data-ui-motion='reduced']) .cover-back-btn:hover,
+	:global([data-ui-motion='reduced']) .cover-back-btn:active,
+	:global([data-ui-motion='reduced']) .order-id-copy:active,
+	:global([data-ui-motion='reduced']) .summary-stack :global(button:active:not(:disabled)) {
+		transform: none;
 	}
 </style>

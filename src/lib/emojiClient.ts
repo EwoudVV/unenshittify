@@ -72,13 +72,21 @@ export async function resolveMissingEmojis(
 			try {
 				const res = await fetch(`/api/emojis?names=${encodeURIComponent(key)}`);
 				if (!res.ok) return;
-				const data = (await res.json()) as { emojis?: Record<string, string> };
+				const data = (await res.json()) as {
+					emojis?: Record<string, string>;
+					ready?: boolean;
+				};
 				const resolved = data.emojis ?? {};
+				const ready = data.ready !== false || Object.keys(resolved).length > 0;
 				for (const name of missing) {
-					const url = Object.hasOwn(resolved, name) ? resolved[name] : null;
-					clientEmojiCache.set(name, url);
-					if (url && !localPool.has(name)) {
-						localPool.set(name, { name, imageUrl: url });
+					if (Object.hasOwn(resolved, name)) {
+						const url = resolved[name];
+						clientEmojiCache.set(name, url);
+						if (url && !localPool.has(name)) {
+							localPool.set(name, { name, imageUrl: url });
+						}
+					} else if (ready) {
+						clientEmojiCache.set(name, null);
 					}
 				}
 				notify();

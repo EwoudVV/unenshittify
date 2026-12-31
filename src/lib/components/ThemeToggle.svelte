@@ -120,11 +120,44 @@
 		display: inline-flex;
 	}
 
+	.theme-toggle:active {
+		transform: scale(0.92, 0.89);
+		transition:
+			transform 0.22s ease-out,
+			background-color 0.12s ease;
+		transition-timing-function: linear(0, 0.5 18%, 1.09 42%, 0.97 65%, 1.01 84%, 1), ease;
+	}
+
+	@media (max-width: 767px) {
+		.theme-toggle {
+			width: 44px;
+			height: 44px;
+			border-width: 2.5px;
+			left: 12px;
+			bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+		}
+
+		/* When the stacked mobile taskbar occupies the bottom edge, park cleanly above the peeking role stack */
+		.theme-toggle.raised {
+			left: auto;
+			right: 12px;
+			bottom: calc(114px + env(safe-area-inset-bottom, 0px));
+			width: 42px;
+			height: 42px;
+		}
+
+		.theme-toggle :global(svg) {
+			width: 22px;
+			height: 22px;
+		}
+	}
+
 	:global(:root[data-ui-motion='reduced']) .theme-toggle {
 		transition: none;
 	}
 
-	:global(:root[data-ui-motion='reduced']) .theme-toggle:hover {
+	:global(:root[data-ui-motion='reduced']) .theme-toggle:hover,
+	:global(:root[data-ui-motion='reduced']) .theme-toggle:active {
 		transform: none;
 	}
 

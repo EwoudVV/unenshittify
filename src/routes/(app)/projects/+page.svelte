@@ -108,8 +108,9 @@
 			<div class="sub-header-row">
 				<div class="sub-header-copy">
 					<p class="project-count">
-						{data.projects.length} {data.projects.length === 1 ? 'project' : 'projects'} · spend your
-						rolls in <a href="/shop">the shop</a>.
+						{data.projects.length}
+						{data.projects.length === 1 ? 'project' : 'projects'} · spend your rolls in
+						<a href="/shop">the shop</a>.
 					</p>
 					{#if !data.hackatimeLinked && data.hackatimeLinkOpen}
 						<p class="note">
@@ -193,8 +194,14 @@
 </div>
 
 <style>
+	.ui-theme {
+		min-width: 0;
+		max-width: 100%;
+	}
+
 	.header-part {
 		padding-bottom: 24px;
+		min-width: 0;
 	}
 
 	.title-header {
@@ -203,6 +210,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 12px 16px;
+		min-width: 0;
 	}
 
 	.header-controls {
@@ -210,6 +218,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 10px;
+		min-width: 0;
 	}
 
 	.sub-header-row {
@@ -219,11 +228,14 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 12px 16px;
+		min-width: 0;
 	}
 
 	.sub-header-copy {
 		display: grid;
 		gap: 4px;
+		min-width: 0;
+		flex: 1 1 200px;
 	}
 
 	.btn-with-icon {
@@ -238,22 +250,33 @@
 		color: var(--ui-muted);
 	}
 
+	.project-count a,
+	.notice :global(a),
+	.to-shop a {
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+	}
+
 	.projects-part {
 		padding-top: 24px;
+		min-width: 0;
 	}
 
 	.actions {
 		margin-top: 28px;
+		min-width: 0;
 	}
 
 	.notice {
 		margin-top: 16px;
+		min-width: 0;
 	}
 
 	.buttons {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 12px;
+		min-width: 0;
 	}
 
 	.note {
@@ -263,5 +286,120 @@
 
 	.to-shop {
 		margin-top: 24px;
+	}
+
+	.ui-theme :global(.ui-btn) {
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition:
+			transform 260ms ease-out,
+			background-color 0.15s ease,
+			color 0.15s ease;
+		transition-timing-function:
+			linear(0, 0.45 16%, 0.92 34%, 1.08 52%, 0.98 72%, 1.01 86%, 1), ease, ease;
+	}
+
+	.ui-theme :global(.ui-btn:active:not(:disabled)) {
+		transform: scale(0.96, 0.94);
+		transition:
+			transform 90ms ease-out,
+			background-color 0.12s ease,
+			color 0.12s ease;
+	}
+
+	@media (max-width: 639px) {
+		h1 {
+			font-size: clamp(1.8rem, 7.2vw, 2.75rem);
+			line-height: 1.05;
+		}
+
+		.title-header {
+			flex-direction: column;
+			align-items: stretch;
+			gap: 10px;
+		}
+
+		.header-controls {
+			position: sticky;
+			top: 0;
+			z-index: 12;
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			overflow-y: hidden;
+			scroll-snap-type: x mandatory;
+			overscroll-behavior-x: contain;
+			-webkit-overflow-scrolling: touch;
+			scrollbar-width: none;
+			scroll-padding-inline: var(--pad, 20px);
+			margin-inline: calc(-1 * var(--pad, 20px));
+			padding: 8px var(--pad, 20px);
+			background: var(--ui-bg, var(--color-paper));
+		}
+
+		.header-controls::-webkit-scrollbar {
+			display: none;
+		}
+
+		.header-controls > :global(*) {
+			flex: 0 0 auto;
+			scroll-snap-align: start;
+		}
+
+		.sub-header-row {
+			flex-direction: column;
+			align-items: stretch;
+			gap: 10px;
+		}
+
+		.sub-header-copy {
+			flex: 0 0 auto;
+		}
+
+		.sub-header-row > :global(.ui-btn) {
+			width: 100%;
+		}
+
+		.buttons {
+			flex-direction: column;
+			width: 100%;
+		}
+
+		.buttons > :global(.ui-btn) {
+			width: 100%;
+		}
+
+		.ui-theme :global(.ui-btn) {
+			min-height: 44px;
+		}
+
+		.header-controls :global(.ui-tg-btn) {
+			min-height: 44px;
+			min-width: 44px;
+		}
+	}
+
+	@media (pointer: coarse) {
+		.ui-theme :global(.ui-btn) {
+			min-height: 44px;
+		}
+
+		.header-controls :global(.ui-tg-btn) {
+			min-height: 44px;
+			min-width: 44px;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.ui-theme :global(.ui-btn),
+		.ui-theme :global(.ui-btn:active:not(:disabled)) {
+			transform: none !important;
+			transition: none !important;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .ui-theme :global(.ui-btn),
+	:global([data-ui-motion='reduced']) .ui-theme :global(.ui-btn:active:not(:disabled)) {
+		transform: none !important;
+		transition: none !important;
 	}
 </style>

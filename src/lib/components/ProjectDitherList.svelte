@@ -171,7 +171,10 @@
 	{#if showToolbar}
 		<header class="toolbar">
 			<div class="toolbar-meta">
-				<span class="count">{projects.length} {projects.length === 1 ? 'project' : 'projects'}</span>
+				<span class="count">
+					{projects.length}
+					{projects.length === 1 ? 'project' : 'projects'}
+				</span>
 			</div>
 			<ToggleGroup
 				bind:value={viewMode}
@@ -259,7 +262,16 @@
 									shape-rendering="crispEdges"
 								>
 									<!-- pixel frame -->
-									<rect x="4" y="4" width="40" height="32" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3" opacity="0.6" />
+									<rect
+										x="4"
+										y="4"
+										width="40"
+										height="32"
+										stroke="currentColor"
+										stroke-width="2"
+										stroke-dasharray="4 3"
+										opacity="0.6"
+									/>
 									<!-- pixel mountain + sun -->
 									<rect x="13" y="12" width="4" height="4" fill="currentColor" opacity="0.85" />
 									<path
@@ -336,6 +348,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: 18px;
+		min-width: 0;
+		max-width: 100%;
 	}
 
 	.toolbar {
@@ -344,6 +358,7 @@
 		justify-content: space-between;
 		gap: 12px;
 		flex-wrap: wrap;
+		min-width: 0;
 	}
 
 	.count {
@@ -356,6 +371,7 @@
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		grid-auto-rows: 1fr;
 		gap: 16px;
+		min-width: 0;
 	}
 
 	.projects-collection.is-list {
@@ -369,17 +385,28 @@
 		flex-direction: column;
 		height: 100%;
 		min-width: 0;
+		max-width: 100%;
 		text-decoration: none;
 		border: var(--ui-border-width, 2px) solid var(--card-border, var(--ui-border, #230b47));
 		border-radius: var(--ui-radius, 10px);
 		overflow: hidden;
 		background: var(--card-bg);
 		color: var(--card-ink);
-		transition: transform 0.14s ease;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition: transform 280ms ease-out;
+		transition-timing-function: linear(0, 0.45 16%, 0.92 34%, 1.08 52%, 0.98 72%, 1.01 86%, 1);
 	}
 
-	.split-card:hover {
-		transform: translateY(-2px);
+	.split-card:active {
+		transform: scale(0.96, 0.94);
+		transition: transform 90ms ease-out;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.split-card:hover {
+			transform: translateY(-2px);
+		}
 	}
 
 	.split-card:focus-visible {
@@ -533,37 +560,42 @@
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
+		min-width: 0;
 	}
 
 	.title-row {
 		display: flex;
 		align-items: baseline;
 		justify-content: space-between;
-		gap: 10px;
+		gap: 6px 10px;
 		flex-wrap: wrap;
+		min-width: 0;
 	}
 
 	.project-title {
 		margin: 0;
 		font-family: var(--ui-font-heading, inherit);
 		font-weight: var(--ui-heading-weight, normal);
-		font-size: 1.25rem;
+		font-size: clamp(1.08rem, 4.5vw, 1.25rem);
 		line-height: 1.2;
 		color: var(--card-ink);
-		word-break: break-word;
+		overflow-wrap: anywhere;
+		min-width: 0;
 	}
 
 	.updated-label {
 		font-size: 0.78rem;
 		color: var(--card-muted);
 		white-space: nowrap;
+		flex-shrink: 0;
 	}
 
 	.badge-row {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 6px;
+		gap: 5px 6px;
+		min-width: 0;
 	}
 
 	.replaces-chip {
@@ -572,6 +604,7 @@
 		align-items: flex-start;
 		gap: 3px;
 		width: 100%;
+		min-width: 0;
 		padding: 6px 10px;
 		border-radius: 7px;
 		background: var(--card-chip-bg);
@@ -611,6 +644,7 @@
 		line-height: 1.45;
 		color: var(--card-ink);
 		opacity: 0.92;
+		overflow-wrap: anywhere;
 		display: -webkit-box;
 		line-clamp: 3;
 		-webkit-line-clamp: 3;
@@ -627,29 +661,95 @@
 	@media (max-width: 680px) {
 		.projects-collection {
 			grid-template-columns: 1fr;
+			gap: 14px;
 		}
 	}
 
 	@media (max-width: 639px) {
+		.toolbar {
+			position: sticky;
+			top: 0;
+			z-index: 8;
+			padding: 8px 0;
+			background: var(--ui-bg, var(--color-paper));
+		}
+
+		.toolbar :global(.ui-tg-btn) {
+			min-height: 44px;
+			min-width: 44px;
+			touch-action: manipulation;
+			-webkit-tap-highlight-color: transparent;
+		}
+
+		.projects-collection.is-list {
+			gap: 12px;
+		}
+
 		.split-card.is-list {
 			flex-direction: column;
 		}
 
+		.card-media {
+			aspect-ratio: 16 / 10;
+			min-height: 140px;
+		}
+
 		.card-media.is-list {
 			width: 100%;
-			aspect-ratio: 16 / 10;
-			min-height: 180px;
+			aspect-ratio: 16 / 9;
+			min-height: 132px;
+			max-height: 168px;
 		}
 
 		.media-fallback.is-list {
 			padding-right: 0;
-			padding-bottom: 52px;
+			padding-bottom: 42px;
 		}
 
 		.split-card.is-list .card-body {
 			margin-left: 0;
 			margin-top: -2px;
-			padding: 14px 18px 18px;
+			padding: 12px 14px 14px;
+			gap: 10px;
 		}
+	}
+
+	@media (max-width: 430px) {
+		.card-body {
+			padding: 12px 14px 15px;
+			gap: 12px;
+		}
+
+		.body-top {
+			gap: 8px;
+		}
+
+		.description {
+			font-size: 0.88rem;
+			line-height: 1.42;
+		}
+	}
+
+	@media (pointer: coarse) {
+		.toolbar :global(.ui-tg-btn) {
+			min-height: 44px;
+			min-width: 44px;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.split-card,
+		.split-card:hover,
+		.split-card:active {
+			transform: none !important;
+			transition: none !important;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .split-card,
+	:global([data-ui-motion='reduced']) .split-card:hover,
+	:global([data-ui-motion='reduced']) .split-card:active {
+		transform: none !important;
+		transition: none !important;
 	}
 </style>

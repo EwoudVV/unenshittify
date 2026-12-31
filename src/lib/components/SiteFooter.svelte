@@ -67,12 +67,19 @@
 
 <style>
 	.site-footer {
-		padding: 32px 16px 60px;
+		box-sizing: border-box;
+		padding: 24px 12px calc(32px + env(safe-area-inset-bottom, 0px));
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		gap: 14px;
 		text-align: center;
+	}
+
+	@media (min-width: 520px) {
+		.site-footer {
+			padding: 32px 16px calc(60px + env(safe-area-inset-bottom, 0px));
+		}
 	}
 
 	.footer-layout {
@@ -149,12 +156,20 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
+		justify-content: center;
 		gap: 8px;
+	}
+
+	@media (min-width: 520px) {
+		.footer-card.with-mascot .footer-links {
+			justify-content: flex-start;
+		}
 	}
 
 	.footer-pill {
 		display: inline-flex;
 		align-items: center;
+		justify-content: center;
 		gap: 4px;
 		padding: 3px 10px;
 		border-radius: 999px;
@@ -164,12 +179,40 @@
 		font-size: 0.78rem;
 		text-decoration: none;
 		line-height: 1.3;
-		transition: transform 120ms ease, background 120ms ease;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition:
+			transform 300ms ease-out,
+			background-color 120ms ease;
+		transition-timing-function: linear(0, 0.45 15%, 1.08 35%, 0.97 55%, 1.01 75%, 1), ease;
 	}
 
 	.footer-pill:hover {
 		background: var(--ui-accent-hover, var(--color-blush));
-		transform: translateY(-1px);
+	}
+
+	.footer-pill:active {
+		transform: scale(0.95);
+		transition:
+			transform 80ms ease-out,
+			background-color 120ms ease;
+	}
+
+	@media (pointer: coarse) {
+		.footer-pill {
+			min-height: 44px;
+			padding: 0 14px;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .footer-pill {
+		transition: none;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.footer-pill {
+			transition: none;
+		}
 	}
 
 	.footer-version {
@@ -189,10 +232,11 @@
 		font-size: 0.8rem;
 		line-height: 1.55;
 		color: var(--ui-ink, var(--color-ink));
+		overflow-wrap: break-word;
 	}
 
 	.credit-name {
-		font-family: var(--font-heading, inherit);
+		font-family: var(--ui-font-heading, var(--font-heading));
 	}
 
 	.sep {
@@ -204,6 +248,7 @@
 		color: var(--ui-ink, var(--color-ink));
 		text-decoration: underline;
 		text-underline-offset: 2px;
+		overflow-wrap: anywhere;
 	}
 
 	.footer-privacy {

@@ -40,12 +40,30 @@
 		color: var(--color-ink);
 		font-family: var(--font-body);
 		line-height: 1.5;
+		-webkit-text-size-adjust: 100%;
+		overflow-x: clip;
+	}
+
+	button,
+	a,
+	[role='button'],
+	[role='tab'],
+	summary,
+	label {
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	input,
+	select,
+	textarea {
+		-webkit-tap-highlight-color: transparent;
 	}
 
 	h1,
 	h2,
 	h3 {
-		font-family: var(--font-heading);
+		font-family: var(--ui-font-heading, var(--font-heading));
 		font-weight: normal;
 	}
 

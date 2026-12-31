@@ -160,7 +160,38 @@
 		font: inherit;
 		text-align: left;
 		cursor: pointer;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
 		border-radius: var(--ui-radius-sm, 7px);
+		transition: transform 0.16s ease-out;
+		transition: transform 0.32s
+			linear(
+				0,
+				0.143 8.3%,
+				0.415 16.7%,
+				0.672 25%,
+				0.858 33.3%,
+				0.969 41.7%,
+				1.022 50%,
+				1.038 58.3%,
+				1.035 66.7%,
+				1.025 75%,
+				1.015 83.3%,
+				1.007 91.7%,
+				1
+			);
+	}
+
+	.ui-acc-trigger:active:not(:disabled) {
+		transform: scale(0.985, 0.96);
+		transition-duration: 0.08s;
+		transition-timing-function: ease-out;
+	}
+
+	@media (pointer: coarse) {
+		.ui-acc-trigger {
+			min-height: 48px;
+		}
 	}
 
 	.ui-acc-title {
@@ -187,7 +218,23 @@
 		width: 16px;
 		height: 16px;
 		flex: none;
-		transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+		transition: transform 0.2s ease-out;
+		transition: transform 0.32s
+			linear(
+				0,
+				0.143 8.3%,
+				0.415 16.7%,
+				0.672 25%,
+				0.858 33.3%,
+				0.969 41.7%,
+				1.022 50%,
+				1.038 58.3%,
+				1.035 66.7%,
+				1.025 75%,
+				1.015 83.3%,
+				1.007 91.7%,
+				1
+			);
 	}
 
 	.ui-acc-item.is-open .ui-acc-chev {
@@ -215,6 +262,7 @@
 		opacity: 1;
 	}
 
+	:global([data-ui-motion='reduced']) .ui-acc-trigger,
 	:global([data-ui-motion='reduced']) .ui-acc-chev,
 	:global([data-ui-motion='reduced']) .ui-acc-collapse,
 	:global([data-ui-motion='reduced']) .ui-acc-body {
@@ -222,6 +270,7 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
+		.ui-acc-trigger,
 		.ui-acc-chev,
 		.ui-acc-collapse,
 		.ui-acc-body {

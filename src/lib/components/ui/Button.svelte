@@ -103,8 +103,29 @@
 		border-radius: var(--ui-radius, 10px);
 		background-clip: padding-box;
 		cursor: pointer;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
 		transition:
-			transform 0.1s ease,
+			transform 0.16s ease-out,
+			background-color 0.15s ease,
+			color 0.15s ease;
+		transition:
+			transform 0.34s
+				linear(
+					0,
+					0.143 8.3%,
+					0.415 16.7%,
+					0.672 25%,
+					0.858 33.3%,
+					0.969 41.7%,
+					1.022 50%,
+					1.038 58.3%,
+					1.035 66.7%,
+					1.025 75%,
+					1.015 83.3%,
+					1.007 91.7%,
+					1
+				),
 			background-color 0.15s ease,
 			color 0.15s ease;
 		user-select: none;
@@ -194,7 +215,29 @@
 	}
 
 	.ui-btn:active:not(:disabled):not(.ui-btn-ghost) {
-		transform: scale(0.985);
+		transform: var(--ui-press-scale, scale(0.96, 0.93));
+		transition-duration: 0.08s, 0.15s, 0.15s;
+		transition-timing-function: ease-out, ease, ease;
+	}
+
+	.ui-btn-ghost:active:not(:disabled) {
+		background: var(--ui-surface-muted, #f1e6dc);
+		transform: scale(0.97, 0.94);
+		transition-duration: 0.08s, 0.15s, 0.15s;
+		transition-timing-function: ease-out, ease, ease;
+	}
+
+	@media (pointer: coarse) {
+		.ui-btn-sm {
+			min-height: 44px;
+			padding: 0 14px;
+		}
+		.ui-btn-md {
+			min-height: 44px;
+		}
+		.ui-btn-lg {
+			min-height: 50px;
+		}
 	}
 
 	.ui-btn:focus-visible {

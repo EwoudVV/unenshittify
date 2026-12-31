@@ -333,6 +333,11 @@
 </div>
 
 <style>
+	.ui-theme,
+	.part {
+		min-width: 0;
+	}
+
 	.top-nav {
 		margin-bottom: 12px;
 	}
@@ -344,10 +349,43 @@
 		gap: 10px;
 	}
 
+	.title-row h1 {
+		font-size: clamp(1.65rem, 6vw, 2.75rem);
+		line-height: 1.08;
+	}
+
 	.btn-with-icon {
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
+	}
+
+	.top-nav :global(button),
+	.search-row :global(button),
+	.prefix-btn,
+	.row-link {
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition: transform 0.24s ease-out;
+	}
+
+	@supports (transition-timing-function: linear(0, 1)) {
+		.top-nav :global(button),
+		.search-row :global(button),
+		.prefix-btn,
+		.row-link {
+			transition-timing-function: linear(0, 0.35 10%, 0.79 22%, 1.04 36%, 1.06 46%, 1.01 64%, 1);
+		}
+	}
+
+	.top-nav :global(button:active:not(:disabled)),
+	.search-row :global(button:active:not(:disabled)),
+	.prefix-btn:active {
+		transform: scale(0.96, 0.93);
+	}
+
+	.row-link:active {
+		transform: scale(0.985, 0.96);
 	}
 
 	.lede {
@@ -356,23 +394,28 @@
 
 	.guide-card {
 		margin-top: 16px;
+		min-width: 0;
 	}
 
 	.guide-list {
 		margin: 0;
 		display: grid;
-		grid-template-columns: auto 1fr;
+		grid-template-columns: auto minmax(0, 1fr);
 		gap: 8px 14px;
 		align-items: center;
 	}
 
 	.guide-list dd {
 		margin: 0;
+		min-width: 0;
+		overflow-wrap: anywhere;
 		font-size: 0.88rem;
 		color: var(--ui-muted);
 	}
 
 	.prefix-btn {
+		display: inline-flex;
+		align-items: center;
 		border: 0;
 		background: transparent;
 		padding: 0;
@@ -406,6 +449,7 @@
 	}
 
 	.sheet-card {
+		min-width: 0;
 		border: 2px solid var(--ui-border);
 		border-radius: var(--ui-radius, 12px);
 		background: var(--ui-surface);
@@ -453,6 +497,7 @@
 		display: flex;
 		align-items: center;
 		gap: 12px;
+		min-height: 48px;
 		padding: 12px 16px;
 		color: inherit;
 		text-decoration: none;
@@ -510,14 +555,27 @@
 
 	.item-title-row {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
-		gap: 8px;
+		gap: 4px 8px;
+		min-width: 0;
 	}
 
 	.item-link,
 	.item-title {
 		font-family: var(--ui-font-heading);
 		font-size: 1.02rem;
+		overflow-wrap: anywhere;
+	}
+
+	.item-link {
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	.row-top strong,
+	.sub {
+		overflow-wrap: anywhere;
 	}
 
 	.item-id {
@@ -538,10 +596,57 @@
 		overflow-wrap: anywhere;
 	}
 
-	@media (max-width: 520px) {
+	@media (max-width: 640px) {
 		.search-row {
 			flex-direction: column;
 			align-items: stretch;
 		}
+
+		.search-input-wrap :global(input) {
+			font-size: max(16px, 1rem);
+			min-height: 44px;
+		}
+
+		.top-nav :global(button),
+		.search-row :global(button) {
+			min-height: 44px;
+		}
+
+		.search-row :global(button) {
+			justify-content: center;
+		}
+	}
+
+	@media (pointer: coarse), (max-width: 640px) {
+		.prefix-btn {
+			min-height: 44px;
+			padding: 0 2px;
+		}
+
+		.guide-list {
+			gap: 2px 10px;
+		}
+
+		.item-link {
+			display: inline-flex;
+			align-items: center;
+			min-height: 44px;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.top-nav :global(button:active:not(:disabled)),
+		.search-row :global(button:active:not(:disabled)),
+		.prefix-btn:active,
+		.row-link:active {
+			transform: none;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .top-nav :global(button:active:not(:disabled)),
+	:global([data-ui-motion='reduced']) .search-row :global(button:active:not(:disabled)),
+	:global([data-ui-motion='reduced']) .prefix-btn:active,
+	:global([data-ui-motion='reduced']) .row-link:active {
+		transform: none;
 	}
 </style>

@@ -50,6 +50,12 @@
 	--ui-radius-sm: 7px;
 	--ui-radius-pill: 9999px;
 
+	--ui-spring: ease-out;
+	--ui-spring-duration: 0.34s;
+	--ui-press-ease: cubic-bezier(0.22, 1, 0.36, 1);
+	--ui-press-scale: scale(0.96, 0.93);
+	--ui-touch-min: 44px;
+
 	--ui-font-sans:
 		ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 	--ui-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
@@ -60,6 +66,27 @@
 
 	color: var(--ui-ink);
 	font-family: var(--ui-font);
+	-webkit-tap-highlight-color: transparent;
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+	.ui-theme {
+		--ui-spring: linear(
+			0,
+			0.143 8.3%,
+			0.415 16.7%,
+			0.672 25%,
+			0.858 33.3%,
+			0.969 41.7%,
+			1.022 50%,
+			1.038 58.3%,
+			1.035 66.7%,
+			1.025 75%,
+			1.015 83.3%,
+			1.007 91.7%,
+			1
+		);
+	}
 }
 
 @font-face {

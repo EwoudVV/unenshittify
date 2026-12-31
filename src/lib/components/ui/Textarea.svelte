@@ -199,6 +199,12 @@
 		cursor: not-allowed;
 	}
 
+	@media (max-width: 640px), (pointer: coarse) {
+		textarea {
+			font-size: max(16px, 1rem);
+		}
+	}
+
 	.ui-footer {
 		display: flex;
 		justify-content: space-between;

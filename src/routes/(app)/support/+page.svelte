@@ -203,6 +203,11 @@
 </div>
 
 <style>
+	.ui-theme,
+	.part {
+		min-width: 0;
+	}
+
 	.header-part {
 		padding-top: 8px;
 	}
@@ -215,14 +220,41 @@
 		gap: 14px 18px;
 	}
 
+	.title-block {
+		min-width: 0;
+	}
+
 	.title-block h1 {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 10px;
-		font-size: 2.3rem;
+		font-size: clamp(1.65rem, 6vw, 2.3rem);
 		line-height: 1.08;
 		margin: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.title-row :global(button) {
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition:
+			transform 0.24s ease-out,
+			background-color 0.14s ease,
+			border-color 0.14s ease;
+	}
+
+	@supports (transition-timing-function: linear(0, 1)) {
+		.title-row :global(button) {
+			transition-timing-function:
+				linear(0, 0.35 10%, 0.79 22%, 1.04 36%, 1.06 46%, 1.01 64%, 1),
+				ease,
+				ease;
+		}
+	}
+
+	.title-row :global(button:active:not(:disabled)) {
+		transform: scale(0.97, 0.94);
 	}
 
 	.lede {
@@ -246,6 +278,7 @@
 	.mini-stat {
 		display: grid;
 		gap: 4px;
+		min-width: 0;
 		padding: 12px 14px;
 		border: 1px dashed color-mix(in srgb, var(--ui-border) 35%, transparent);
 		border-radius: var(--ui-radius-sm, 7px);
@@ -259,10 +292,11 @@
 
 	.mini-val {
 		display: inline-flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px;
 		font-family: var(--ui-font-heading);
-		font-size: 1.4rem;
+		font-size: clamp(1.2rem, 4.2vw, 1.4rem);
 		line-height: 1.15;
 	}
 
@@ -314,14 +348,23 @@
 	}
 
 	.view-all {
+		display: inline-flex;
+		align-items: center;
 		font-family: var(--ui-font-heading);
 		font-size: 0.86rem;
 		color: var(--ui-accent, #7c5cff);
 		text-decoration: none;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition: transform 0.22s ease-out;
 	}
 
 	.view-all:hover {
 		text-decoration: underline;
+	}
+
+	.view-all:active {
+		transform: scale(0.96, 0.92);
 	}
 
 	.section-note {
@@ -341,20 +384,35 @@
 		display: flex;
 		align-items: flex-start;
 		gap: 10px;
+		min-height: 44px;
 		padding: 11px 12px;
 		border: var(--ui-border-width, 2px) solid color-mix(in srgb, var(--ui-border) 30%, transparent);
 		border-radius: var(--ui-radius-sm, 8px);
 		background: var(--ui-surface, #ffffff);
 		color: var(--ui-ink);
 		text-decoration: none;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
 		transition:
 			border-color 0.14s ease,
-			transform 0.12s ease;
+			transform 0.26s ease-out;
+	}
+
+	@supports (transition-timing-function: linear(0, 1)) {
+		.preview-row {
+			transition-timing-function:
+				ease,
+				linear(0, 0.35 10%, 0.79 22%, 1.04 36%, 1.06 46%, 1.01 64%, 1);
+		}
 	}
 
 	.preview-row:hover {
 		border-color: var(--ui-border);
 		transform: translateY(-1px);
+	}
+
+	.preview-row:active {
+		transform: scale(0.985, 0.96);
 	}
 
 	.preview-body {
@@ -581,5 +639,49 @@
 		letter-spacing: 0.25em;
 		color: var(--ui-muted);
 		padding: 4px 0;
+	}
+
+	@media (max-width: 640px) {
+		.title-row :global(button) {
+			width: 100%;
+			min-height: 44px;
+			justify-content: center;
+		}
+
+		.section-head {
+			align-items: center;
+		}
+
+		.lb-row {
+			padding: 8px;
+			gap: 6px;
+		}
+
+		.lb-pos {
+			flex: 0 0 28px;
+		}
+	}
+
+	@media (pointer: coarse), (max-width: 640px) {
+		.view-all {
+			min-height: 44px;
+			padding: 0 4px;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.preview-row:hover,
+		.preview-row:active,
+		.view-all:active,
+		.title-row :global(button:active:not(:disabled)) {
+			transform: none;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .preview-row:hover,
+	:global([data-ui-motion='reduced']) .preview-row:active,
+	:global([data-ui-motion='reduced']) .view-all:active,
+	:global([data-ui-motion='reduced']) .title-row :global(button:active:not(:disabled)) {
+		transform: none;
 	}
 </style>

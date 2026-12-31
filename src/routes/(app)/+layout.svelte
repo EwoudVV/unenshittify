@@ -277,6 +277,40 @@
 		padding-right: 16px;
 	}
 
+	@media (max-width: 767px) {
+		.app-stage.has-sidebar-gutter {
+			padding-left: 0;
+			padding-right: 0;
+			padding-bottom: calc(116px + env(safe-area-inset-bottom, 0px));
+		}
+
+		.roll-stage,
+		.roll-stage.is-split {
+			width: min(980px, 100% - 12px);
+			margin-top: -10px;
+		}
+
+		.sheet {
+			--line: 3px;
+			--pad: 14px;
+			padding: 24px 0 36px;
+		}
+
+		.sheet :global(.part) {
+			padding: 18px var(--pad) 28px;
+		}
+
+		.sheet :global(.part:last-child) {
+			padding-bottom: 34px;
+		}
+
+		.sheet :global(h1) {
+			font-size: clamp(1.9rem, 7vw + 0.5rem, 2.75rem);
+			line-height: 1.05;
+			overflow-wrap: break-word;
+		}
+	}
+
 	@media (min-width: 1460px) {
 		.app-stage.has-sidebar-gutter:not(.is-split-stage) {
 			padding-left: 0;
@@ -299,7 +333,7 @@
 	.sheet-body {
 		position: relative;
 		z-index: 1;
-		overflow: hidden;
+		overflow: clip;
 	}
 
 	.sheet-body.is-rolling {

@@ -164,10 +164,42 @@
 	);
 
 	let formEl: HTMLFormElement | undefined = $state();
+	let summaryEl: HTMLDivElement | undefined = $state();
+	let summaryInView = $state(false);
 	let confirming = $state(false);
 	let sending = $state(false);
 	let shipsTo = $state('');
 	let confirmed = false;
+
+	const showOrderForm = $derived(
+		shop.eligible &&
+			!(item.kind === 'parts' && openProjects.length === 0) &&
+			(item.kind === 'physical' || price !== null)
+	);
+
+	function portal(node: HTMLElement) {
+		document.body.appendChild(node);
+		return {
+			destroy() {
+				node.remove();
+			}
+		};
+	}
+
+	$effect(() => {
+		if (!summaryEl || typeof IntersectionObserver === 'undefined') {
+			summaryInView = false;
+			return;
+		}
+		const observer = new IntersectionObserver(
+			(entries) => {
+				summaryInView = entries.some((entry) => entry.isIntersecting);
+			},
+			{ threshold: 0.2 }
+		);
+		observer.observe(summaryEl);
+		return () => observer.disconnect();
+	});
 
 	const submit: SubmitFunction = ({ cancel, formData }) => {
 		if (!confirmed) {
@@ -198,11 +230,13 @@
 
 <div class="ui-theme">
 	<div class="top-cover-wrap">
-		<a href="/shop" class="cover-back-btn">
-			<Icon name="arrow-left" size={14} />
-			<span>back to shop</span>
-		</a>
-		<span class="cover-rolls-pill">your rolls: {formatRolls(shop.rolls)}</span>
+		<div class="cover-hud">
+			<a href="/shop" class="cover-back-btn">
+				<Icon name="arrow-left" size={14} />
+				<span>back to shop</span>
+			</a>
+			<span class="cover-rolls-pill">your rolls: {formatRolls(shop.rolls)}</span>
+		</div>
 		<div class="top-cover">
 			<div class="cover-visual">
 				{#if item.imageUrl}
@@ -227,7 +261,7 @@
 		</div>
 	</div>
 
-	<div class="part header-part">
+	<div class="part header-part" class:has-mobile-bar={showOrderForm}>
 		<div class="title-row">
 			<h1>{item.name}</h1>
 			<span class="price-pill" class:is-off={price === null}>{priceText}</span>
@@ -414,7 +448,7 @@
 							</div>
 						{/if}
 
-						<div class="summary-col">
+						<div class="summary-col" bind:this={summaryEl}>
 							<Card
 								paper
 								torn
@@ -506,21 +540,65 @@
 	</div>
 </div>
 
+{#if showOrderForm}
+	<div
+		class="mobile-order-bar ui-theme"
+		class:is-hidden={summaryInView || confirming}
+		use:portal
+	>
+		<div class="mob-total">
+			<span class="mob-total-label">{total !== null ? 'total' : 'status'}</span>
+			<strong class="mob-total-val">
+				{total !== null ? formatRolls(total) : 'unavailable'}
+			</strong>
+			{#if blocked}
+				<span class="mob-blocked">{blocked}</span>
+			{/if}
+		</div>
+		<Button
+			variant="primary"
+			loading={sending}
+			disabled={blocked !== null}
+			onclick={() => formEl?.requestSubmit()}
+		>
+			{sending ? 'ordering...' : 'order it'}
+		</Button>
+	</div>
+{/if}
+
 <style>
+	.ui-theme {
+		min-width: 0;
+		overflow-x: clip;
+	}
+
 	.top-cover-wrap {
 		position: relative;
 		width: 100%;
 	}
 
-	.cover-back-btn {
+	.cover-hud {
 		position: absolute;
 		top: 24px;
 		left: 20px;
+		right: 20px;
 		z-index: 6;
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 8px;
+		flex-wrap: wrap;
+		pointer-events: none;
+	}
+
+	.cover-back-btn {
+		pointer-events: auto;
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
 		padding: 6px 11px;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
 		border: var(--ui-border-width, 2px) solid var(--ui-border, #230b47);
 		border-radius: var(--ui-radius-sm, 7px);
 		background: color-mix(in srgb, var(--ui-bg, #fff5ed) 92%, transparent);
@@ -532,21 +610,31 @@
 		box-shadow: 0 2px 8px rgba(35, 11, 71, 0.14);
 		transition:
 			background-color 0.14s ease,
-			transform 0.14s ease;
+			transform 280ms ease-out;
+		transition:
+			background-color 0.14s ease,
+			transform 340ms linear(0, 0.35 12%, 0.78 24%, 1.04 40%, 1.06 48%, 0.99 66%, 1.01 80%, 1);
 	}
 
-	.cover-back-btn:hover {
-		background: var(--ui-surface, #ffffff);
-		transform: translateY(-1px);
+	@media (hover: hover) and (pointer: fine) {
+		.cover-back-btn:hover {
+			background: var(--ui-surface, #ffffff);
+			transform: translateY(-1px);
+		}
+	}
+
+	.cover-back-btn:active {
+		transform: scale(0.96, 0.94);
+		transition:
+			background-color 0.14s ease,
+			transform 90ms ease-out;
 	}
 
 	.cover-rolls-pill {
-		position: absolute;
-		top: 24px;
-		right: 20px;
-		z-index: 6;
+		pointer-events: auto;
 		display: inline-flex;
 		align-items: center;
+		max-width: 100%;
 		padding: 6px 12px;
 		border: var(--ui-border-width, 2px) solid var(--ui-border, #230b47);
 		border-radius: var(--ui-radius-sm, 7px);
@@ -555,6 +643,9 @@
 		font-family: var(--ui-font-heading);
 		font-size: 0.88rem;
 		line-height: 1.2;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 		box-shadow: 0 2px 8px rgba(35, 11, 71, 0.14);
 	}
 
@@ -614,7 +705,7 @@
 	}
 
 	h1 {
-		font-size: 2rem;
+		font-size: clamp(1.45rem, 5.5vw, 2rem);
 		line-height: 1.15;
 		overflow-wrap: anywhere;
 	}
@@ -790,6 +881,148 @@
 		overflow-wrap: anywhere;
 	}
 
+	.shop-form :global(button),
+	.mobile-order-bar :global(button) {
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition: transform 280ms ease-out;
+		transition: transform 340ms
+			linear(0, 0.35 12%, 0.78 24%, 1.04 40%, 1.06 48%, 0.99 66%, 1.01 80%, 1);
+	}
+
+	.shop-form :global(button:active:not(:disabled)),
+	.mobile-order-bar :global(button:active:not(:disabled)) {
+		transform: scale(0.96, 0.94);
+		transition: transform 90ms ease-out;
+	}
+
+	.mobile-order-bar {
+		display: none;
+	}
+
+	@media (max-width: 768px) {
+		.header-part {
+			padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+		}
+
+		.header-part.has-mobile-bar {
+			padding-bottom: calc(184px + env(safe-area-inset-bottom, 0px));
+		}
+
+		.mobile-order-bar {
+			position: fixed;
+			left: 12px;
+			right: 12px;
+			bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+			z-index: 38;
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 12px;
+			padding: 10px 12px;
+			border: var(--ui-border-width, 2px) solid var(--ui-border, #230b47);
+			border-radius: var(--ui-radius, 12px);
+			background: color-mix(in srgb, var(--ui-surface, #fff8f0) 96%, transparent);
+			backdrop-filter: blur(8px);
+			-webkit-backdrop-filter: blur(8px);
+			box-shadow: 0 8px 24px rgba(35, 11, 71, 0.2);
+			transition:
+				opacity 180ms ease-out,
+				transform 280ms ease-out;
+			transition:
+				opacity 180ms ease-out,
+				transform 340ms linear(0, 0.35 12%, 0.78 24%, 1.04 40%, 1.06 48%, 0.99 66%, 1.01 80%, 1);
+		}
+
+		.mobile-order-bar.is-hidden {
+			opacity: 0;
+			transform: translateY(14px);
+			pointer-events: none;
+		}
+
+		.mob-total {
+			display: grid;
+			min-width: 0;
+			gap: 1px;
+		}
+
+		.mob-total-label {
+			font-size: 0.7rem;
+			text-transform: uppercase;
+			letter-spacing: 0.04em;
+			color: var(--ui-muted);
+			line-height: 1.1;
+		}
+
+		.mob-total-val {
+			font-family: var(--ui-font-heading);
+			font-weight: 400;
+			font-size: 1.08rem;
+			color: var(--ui-ink);
+			line-height: 1.2;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		.mob-blocked {
+			font-size: 0.74rem;
+			color: var(--ui-muted);
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		.mobile-order-bar :global(button) {
+			flex: none;
+			min-height: 44px;
+			padding-inline: 16px;
+		}
+	}
+
+	@media (max-width: 639px), (pointer: coarse) {
+		.cover-back-btn,
+		.shop-form :global(button),
+		.shop-form :global(.ui-check),
+		.shop-form :global(.choice) {
+			min-height: 44px;
+		}
+
+		.shop-form :global(input:not([type='checkbox']):not([type='radio'])),
+		.shop-form :global(textarea),
+		.shop-form :global(select) {
+			font-size: max(16px, 1rem);
+		}
+	}
+
+	@media (max-width: 639px) {
+		.cover-hud {
+			top: 14px;
+			left: 12px;
+			right: 12px;
+		}
+
+		.cover-back-btn {
+			padding: 8px 12px;
+		}
+
+		.cover-rolls-pill {
+			font-size: 0.82rem;
+			padding: 8px 10px;
+			min-height: 44px;
+		}
+
+		.top-cover {
+			aspect-ratio: 16 / 9;
+			min-height: 170px;
+			max-height: 250px;
+		}
+
+		.summary-stack :global(button) {
+			width: 100%;
+		}
+	}
+
 	@media (min-width: 640px) {
 		.address {
 			grid-template-columns: 1fr 1fr;
@@ -799,5 +1032,37 @@
 		.address :global(.wide) {
 			grid-column: 1 / -1;
 		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.cover-back-btn,
+		.shop-form :global(button),
+		.mobile-order-bar,
+		.mobile-order-bar :global(button) {
+			transition: none;
+		}
+
+		.cover-back-btn:hover,
+		.cover-back-btn:active,
+		.shop-form :global(button:active:not(:disabled)),
+		.mobile-order-bar :global(button:active:not(:disabled)),
+		.mobile-order-bar.is-hidden {
+			transform: none;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .cover-back-btn,
+	:global([data-ui-motion='reduced']) .shop-form :global(button),
+	:global([data-ui-motion='reduced']) .mobile-order-bar,
+	:global([data-ui-motion='reduced']) .mobile-order-bar :global(button) {
+		transition: none;
+	}
+
+	:global([data-ui-motion='reduced']) .cover-back-btn:hover,
+	:global([data-ui-motion='reduced']) .cover-back-btn:active,
+	:global([data-ui-motion='reduced']) .shop-form :global(button:active:not(:disabled)),
+	:global([data-ui-motion='reduced']) .mobile-order-bar :global(button:active:not(:disabled)),
+	:global([data-ui-motion='reduced']) .mobile-order-bar.is-hidden {
+		transform: none;
 	}
 </style>

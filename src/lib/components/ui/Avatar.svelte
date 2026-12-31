@@ -86,28 +86,31 @@
 			class="ui-avatar-masked-svg"
 			width={avatarW + 16}
 			height={avatarH + 16}
+			style:width="{avatarW + 16}px"
+			style:height="{avatarH + 16}px"
 			viewBox="-8 -8 {avatarW + 16} {avatarH + 16}"
 			role="img"
 			aria-label={alt || name}
 		>
 			<defs>
 				{#each imgFrames as d, i (i)}
-					<clipPath id="{uid}-clip-{i}">
+					<clipPath id="{uid}-clip-{i}" clipPathUnits="userSpaceOnUse">
 						<path {d} />
 					</clipPath>
 				{/each}
 			</defs>
 			{#each imgFrames as d, i (i)}
 				<g class="ui-avatar-boil-frame" style:animation-delay="calc(0.12s * {i})">
-					<image
-						href={src}
-						x="0"
-						y="0"
-						width={avatarW}
-						height={avatarH}
-						preserveAspectRatio="xMidYMid slice"
-						clip-path="url(#{uid}-clip-{i})"
-					/>
+					<g clip-path="url(#{uid}-clip-{i})">
+						<image
+							href={src}
+							x="0"
+							y="0"
+							width={avatarW}
+							height={avatarH}
+							preserveAspectRatio="xMidYMid slice"
+						/>
+					</g>
 					<path class="ui-avatar-boil-stroke" {d} />
 				</g>
 			{/each}
@@ -223,16 +226,19 @@
 
 	.ui-avatar-boil-frame {
 		visibility: hidden;
+		opacity: 0;
 		animation: ui-avatar-boil calc(0.12s * 3) steps(1, end) infinite;
 	}
 
 	@keyframes ui-avatar-boil {
 		0% {
 			visibility: visible;
+			opacity: 1;
 		}
 		33.333%,
 		100% {
 			visibility: hidden;
+			opacity: 0;
 		}
 	}
 
@@ -242,6 +248,7 @@
 		}
 		.ui-avatar-boil-frame:first-of-type {
 			visibility: visible;
+			opacity: 1;
 		}
 	}
 
@@ -251,6 +258,7 @@
 
 	:global([data-ui-motion='reduced']) .ui-avatar-boil-frame:first-of-type {
 		visibility: visible;
+		opacity: 1;
 	}
 
 	.ui-avatar-boil-stroke {

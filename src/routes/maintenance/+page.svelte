@@ -88,11 +88,20 @@
 
 <style>
 	.maint-stage {
-		min-height: 100vh;
+		min-height: 100dvh;
 		display: grid;
 		align-content: start;
 		justify-items: center;
-		padding: 24px 12px 48px;
+		box-sizing: border-box;
+		padding: max(20px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+			calc(40px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+		--press-ease: ease-out;
+	}
+
+	@supports (transition-timing-function: linear(0, 1)) {
+		.maint-stage {
+			--press-ease: linear(0, 0.42 12%, 0.96 28%, 1.07 46%, 1.01 66%, 0.995 84%, 1);
+		}
 	}
 
 	.sheet {
@@ -104,7 +113,8 @@
 		color: var(--ui-ink, var(--color-ink));
 		--line: 4px;
 		width: min(720px, 100%);
-		padding: 44px 36px 54px;
+		padding: clamp(28px, 6vw, 44px) clamp(18px, 5.5vw, 36px) clamp(32px, 6vw, 54px);
+		box-sizing: border-box;
 	}
 
 	.sheet-inner {
@@ -112,6 +122,8 @@
 		z-index: 1;
 		display: grid;
 		gap: 16px;
+		min-width: 0;
+		overflow-wrap: break-word;
 	}
 
 	.badge-row {
@@ -122,25 +134,72 @@
 
 	h1 {
 		margin: 0;
-		font-size: clamp(2.2rem, 5vw, 3.2rem);
-		line-height: 1.05;
+		font-size: clamp(1.9rem, 7vw, 3.2rem);
+		line-height: 1.06;
 	}
 
 	.lede {
 		margin: 0;
-		font-size: 1.05rem;
+		font-size: clamp(0.98rem, 3vw, 1.08rem);
+		line-height: 1.5;
 		color: var(--ui-muted);
 		max-width: 52ch;
 	}
 
 	.reason-row {
 		display: flex;
-		align-items: center;
+		align-items: flex-start;
 		gap: 10px;
 		font-size: 0.95rem;
+		line-height: 1.45;
+		overflow-wrap: break-word;
+	}
+
+	.reason-row :global(svg) {
+		flex: none;
+		margin-top: 2px;
 	}
 
 	.actions {
-		margin-top: 6px;
+		margin-top: 8px;
+		display: flex;
+		flex-wrap: wrap;
+	}
+
+	.actions :global(.ui-btn) {
+		min-height: 44px;
+		padding: 0 18px;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition:
+			transform 260ms var(--press-ease),
+			background-color 150ms ease,
+			color 150ms ease;
+	}
+
+	.actions :global(.ui-btn:active:not(:disabled)) {
+		transform: scale(0.96, 0.93);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.actions :global(.ui-btn:active:not(:disabled)) {
+			transform: none;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .actions :global(.ui-btn:active:not(:disabled)) {
+		transform: none;
+	}
+
+	@media (max-width: 639px) {
+		.maint-stage {
+			align-content: center;
+		}
+	}
+
+	@media (max-width: 480px) {
+		.actions :global(.ui-btn) {
+			width: 100%;
+		}
 	}
 </style>

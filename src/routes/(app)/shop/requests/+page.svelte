@@ -280,9 +280,24 @@
 </Dialog>
 
 <style>
+	.ui-theme {
+		min-width: 0;
+		overflow-x: clip;
+	}
+
 	.header-part {
 		padding-top: 24px;
 		padding-bottom: 18px;
+	}
+
+	.header-part h1 {
+		font-size: clamp(1.75rem, 7vw, 2.75rem);
+	}
+
+	@media (min-width: 640px) {
+		.header-part h1 {
+			font-size: 3.5rem;
+		}
 	}
 
 	.top-nav {
@@ -295,6 +310,23 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 12px 16px;
+	}
+
+	.top-nav :global(button),
+	.title-header :global(button),
+	.grant-row a {
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition: transform 280ms ease-out;
+		transition: transform 340ms
+			linear(0, 0.35 12%, 0.78 24%, 1.04 40%, 1.06 48%, 0.99 66%, 1.01 80%, 1);
+	}
+
+	.top-nav :global(button:active:not(:disabled)),
+	.title-header :global(button:active:not(:disabled)),
+	.grant-row a:active {
+		transform: scale(0.96, 0.94);
+		transition: transform 90ms ease-out;
 	}
 
 	.btn-with-icon {
@@ -339,6 +371,8 @@
 		align-items: center;
 		gap: 6px;
 		padding: 3px 9px;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
 		border: 1.5px solid var(--ui-border, #230b47);
 		border-radius: 6px;
 		background: var(--ui-surface, #fff8f0);
@@ -347,11 +381,26 @@
 		font-size: 1.02rem;
 		line-height: 1.2;
 		cursor: pointer;
-		transition: background-color 0.12s ease;
+		transition:
+			background-color 0.12s ease,
+			transform 280ms ease-out;
+		transition:
+			background-color 0.12s ease,
+			transform 340ms linear(0, 0.35 12%, 0.78 24%, 1.04 40%, 1.06 48%, 0.99 66%, 1.01 80%, 1);
 	}
 
-	.req-id-copy:hover {
+	@media (hover: hover) and (pointer: fine) {
+		.req-id-copy:hover {
+			background: var(--ui-accent, #ffbfea);
+		}
+	}
+
+	.req-id-copy:active {
 		background: var(--ui-accent, #ffbfea);
+		transform: scale(0.96, 0.94);
+		transition:
+			background-color 0.12s ease,
+			transform 90ms ease-out;
 	}
 
 	.req-sub {
@@ -371,9 +420,15 @@
 		padding: 0;
 		margin: 0;
 		display: grid;
-		gap: 4px;
+		gap: 6px;
 		font-size: 0.9rem;
 		overflow-wrap: anywhere;
+		word-break: break-word;
+	}
+
+	.link-list a {
+		overflow-wrap: anywhere;
+		word-break: break-word;
 	}
 
 	.note-block {
@@ -413,16 +468,22 @@
 	.grant-main {
 		display: grid;
 		gap: 4px;
+		min-width: 0;
+		flex: 1 1 200px;
 	}
 
 	.grant-head {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 10px;
+		gap: 6px 10px;
+		min-width: 0;
 	}
 
 	.grant-head h3 {
 		font-size: 1.15rem;
+		overflow-wrap: anywhere;
+		min-width: 0;
 	}
 
 	.amount {
@@ -433,11 +494,75 @@
 	.note {
 		color: var(--ui-muted);
 		font-size: 0.92rem;
+		overflow-wrap: anywhere;
 	}
 
 	.dialog-form {
 		display: grid;
 		gap: 16px;
-		min-width: min(440px, 80vw);
+		width: min(440px, 100%);
+		min-width: 0;
+	}
+
+	@media (max-width: 768px) {
+		.ui-theme > section.part {
+			padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+		}
+	}
+
+	@media (max-width: 639px), (pointer: coarse) {
+		.top-nav :global(button),
+		.title-header :global(button),
+		.req-id-copy {
+			min-height: 44px;
+		}
+
+		.grant-row a {
+			display: inline-flex;
+			align-items: center;
+			min-height: 44px;
+		}
+
+		.dialog-form :global(input:not([type='checkbox']):not([type='radio'])),
+		.dialog-form :global(textarea),
+		.dialog-form :global(select) {
+			font-size: max(16px, 1rem);
+		}
+	}
+
+	@media (max-width: 480px) {
+		.title-header :global(button) {
+			width: 100%;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.top-nav :global(button),
+		.title-header :global(button),
+		.req-id-copy,
+		.grant-row a {
+			transition: none;
+		}
+
+		.top-nav :global(button:active:not(:disabled)),
+		.title-header :global(button:active:not(:disabled)),
+		.req-id-copy:active,
+		.grant-row a:active {
+			transform: none;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .top-nav :global(button),
+	:global([data-ui-motion='reduced']) .title-header :global(button),
+	:global([data-ui-motion='reduced']) .req-id-copy,
+	:global([data-ui-motion='reduced']) .grant-row a {
+		transition: none;
+	}
+
+	:global([data-ui-motion='reduced']) .top-nav :global(button:active:not(:disabled)),
+	:global([data-ui-motion='reduced']) .title-header :global(button:active:not(:disabled)),
+	:global([data-ui-motion='reduced']) .req-id-copy:active,
+	:global([data-ui-motion='reduced']) .grant-row a:active {
+		transform: none;
 	}
 </style>

@@ -188,7 +188,9 @@
 			return;
 		}
 		const r = chipBoxEl.getBoundingClientRect();
-		menuRect = { top: r.bottom + 6, left: r.left, width: r.width };
+		const width = Math.min(r.width, window.innerWidth - 24);
+		const left = Math.max(12, Math.min(r.left, window.innerWidth - width - 12));
+		menuRect = { top: r.bottom + 6, left, width };
 	}
 
 	$effect(() => {
@@ -371,6 +373,7 @@
 			</div>
 		{/if}
 
+		<p class="scroll-hint">swipe sideways to edit all roles →</p>
 		<div class="table-scroll">
 			<table class="roles-table">
 				<thead>
@@ -603,14 +606,55 @@
 </div>
 
 <style>
+	.ui-theme,
+	.part {
+		min-width: 0;
+	}
+
 	.top-nav {
 		margin-bottom: 12px;
+	}
+
+	h1 {
+		font-size: clamp(1.65rem, 6vw, 2.75rem);
+		line-height: 1.08;
 	}
 
 	.btn-with-icon {
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
+	}
+
+	.top-nav :global(button),
+	.add-row :global(button),
+	.col-remove :global(button),
+	.sug-btn,
+	.chip-x {
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition: transform 0.24s ease-out;
+	}
+
+	@supports (transition-timing-function: linear(0, 1)) {
+		.top-nav :global(button),
+		.add-row :global(button),
+		.col-remove :global(button),
+		.sug-btn,
+		.chip-x {
+			transition-timing-function: linear(0, 0.35 10%, 0.79 22%, 1.04 36%, 1.06 46%, 1.01 64%, 1);
+		}
+	}
+
+	.top-nav :global(button:active:not(:disabled)),
+	.add-row :global(button:active:not(:disabled)),
+	.col-remove :global(button:active:not(:disabled)),
+	.chip-x:active {
+		transform: scale(0.96, 0.93);
+	}
+
+	.sug-btn:active {
+		transform: scale(0.985, 0.96);
 	}
 
 	.lede {
@@ -624,13 +668,15 @@
 	.key dl {
 		margin: 0;
 		display: grid;
-		grid-template-columns: auto 1fr;
+		grid-template-columns: auto minmax(0, 1fr);
 		gap: 8px 14px;
 		align-items: baseline;
 	}
 
 	.key dd {
 		margin: 0;
+		min-width: 0;
+		overflow-wrap: anywhere;
 		font-size: 0.9rem;
 		color: var(--ui-muted);
 	}
@@ -642,8 +688,9 @@
 	.section-head h2,
 	.add-part h2 {
 		margin: 0;
-		font-size: 1.55rem;
+		font-size: clamp(1.3rem, 4.5vw, 1.55rem);
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 10px;
 	}
@@ -658,13 +705,24 @@
 		margin-bottom: 12px;
 	}
 
+	.scroll-hint {
+		display: none;
+		margin: 0 0 8px;
+		font-size: 0.78rem;
+		color: var(--ui-muted);
+	}
+
 	.table-scroll {
+		max-width: 100%;
 		overflow-x: auto;
+		-webkit-overflow-scrolling: touch;
+		overscroll-behavior-x: contain;
 	}
 
 	.roles-table {
 		width: 100%;
-		border-collapse: collapse;
+		border-collapse: separate;
+		border-spacing: 0;
 		font-size: 0.88rem;
 	}
 
@@ -676,6 +734,10 @@
 	}
 
 	.roles-table thead th {
+		position: sticky;
+		top: 0;
+		z-index: 2;
+		background: var(--ui-bg);
 		padding-top: 4px;
 		padding-bottom: 10px;
 		font-size: 0.78rem;
@@ -684,6 +746,18 @@
 		text-align: left;
 		border-bottom: 2px solid var(--ui-border);
 		white-space: nowrap;
+	}
+
+	.roles-table th.col-member,
+	.roles-table td.col-member {
+		position: sticky;
+		left: 0;
+		z-index: 1;
+		background: var(--ui-bg);
+	}
+
+	.roles-table thead th.col-member {
+		z-index: 3;
 	}
 
 	.roles-table th.col-role,
@@ -708,12 +782,18 @@
 	.member-info {
 		display: grid;
 		gap: 2px;
+		min-width: 0;
 	}
 
 	.member-name-row {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 6px;
+	}
+
+	.member-name-row strong {
+		overflow-wrap: anywhere;
 	}
 
 	.member-sub {
@@ -723,6 +803,7 @@
 		gap: 6px;
 		font-size: 0.76rem;
 		color: var(--ui-muted);
+		overflow-wrap: anywhere;
 	}
 
 	.st.saving {
@@ -843,9 +924,9 @@
 	}
 
 	.chip-input {
-		flex: 1 1 180px;
-		min-width: 180px;
-		height: 28px;
+		flex: 1 1 140px;
+		min-width: 0;
+		height: 30px;
 		border: 0;
 		outline: none;
 		background: transparent;
@@ -863,10 +944,11 @@
 
 	.sug-btn {
 		width: 100%;
+		min-height: 44px;
 		display: flex;
 		align-items: center;
 		gap: 10px;
-		padding: 7px 10px;
+		padding: 8px 10px;
 		border: 0;
 		border-radius: 7px;
 		background: transparent;
@@ -896,12 +978,79 @@
 		color: var(--ui-muted);
 	}
 
+	@media (max-width: 820px) {
+		.scroll-hint {
+			display: block;
+		}
 
+		.roles-table th.col-member,
+		.roles-table td.col-member {
+			border-right: 1px solid var(--ui-border-soft);
+			padding-right: 10px;
+		}
+	}
 
-	@media (max-width: 560px) {
+	@media (max-width: 640px) {
+		.member-cell {
+			min-width: 138px;
+			max-width: 158px;
+			gap: 8px;
+		}
+
 		.add-row {
 			flex-direction: column;
 			align-items: stretch;
 		}
+
+		.add-row :global(button),
+		.top-nav :global(button) {
+			min-height: 44px;
+		}
+
+		.add-row :global(button) {
+			justify-content: center;
+		}
+
+		.chip-input {
+			font-size: max(16px, 0.94rem);
+		}
+	}
+
+	@media (pointer: coarse), (max-width: 640px) {
+		.cb-cell {
+			min-width: 44px;
+			min-height: 44px;
+			align-items: center;
+		}
+
+		.col-remove :global(button) {
+			min-height: 44px;
+		}
+
+		.chip-x {
+			min-width: 28px;
+			min-height: 28px;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.top-nav :global(button:active:not(:disabled)),
+		.add-row :global(button:active:not(:disabled)),
+		.col-remove :global(button:active:not(:disabled)),
+		.chip-x:active,
+		.sug-btn:active {
+			transform: none;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .top-nav :global(button:active:not(:disabled)),
+	:global([data-ui-motion='reduced']) .add-row :global(button:active:not(:disabled)),
+	:global([data-ui-motion='reduced']) .col-remove :global(button:active:not(:disabled)),
+	:global([data-ui-motion='reduced']) .chip-x:active,
+	:global([data-ui-motion='reduced']) .sug-btn:active {
+		transform: none;
 	}
 </style>

@@ -255,6 +255,38 @@
 		padding: 2px 6px;
 		border-radius: 5px;
 		cursor: pointer;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	@media (max-width: 640px), (pointer: coarse) {
+		.ui-input-sm {
+			font-size: 16px;
+		}
+		.ui-input-md {
+			font-size: max(16px, 1rem);
+		}
+		.ui-input-lg {
+			font-size: max(16px, 1.075rem);
+		}
+		input {
+			font-size: max(16px, 1em);
+		}
+	}
+
+	@media (pointer: coarse) {
+		.ui-input-sm,
+		.ui-input-md {
+			min-height: 44px;
+		}
+		.ui-icon-btn,
+		.ui-text-btn {
+			min-width: 36px;
+			min-height: 36px;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+		}
 	}
 
 	.ui-icon-btn {

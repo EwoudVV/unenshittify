@@ -166,4 +166,13 @@
 		font-weight: 700;
 		cursor: pointer;
 	}
+
+	@media (max-width: 767px) {
+		.maker-preview-pill {
+			right: 12px;
+			bottom: calc(164px + env(safe-area-inset-bottom, 0px));
+			font-size: 0.78rem;
+			padding: 6px 11px;
+		}
+	}
 </style>

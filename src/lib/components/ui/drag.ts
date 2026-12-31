@@ -117,8 +117,8 @@ export function projectSlidingPill(
 	if (metrics.length === 0) return null;
 
 	const rect = groupEl.getBoundingClientRect();
-	const localX = clientX - (rect.left + groupEl.clientLeft);
-	const localY = clientY - (rect.top + groupEl.clientTop);
+	const localX = clientX - (rect.left + groupEl.clientLeft) + groupEl.scrollLeft;
+	const localY = clientY - (rect.top + groupEl.clientTop) + groupEl.scrollTop;
 
 	if (orientation === 'vertical') {
 		// a stacked column: interpolate along y between neighbouring entries
@@ -207,4 +207,24 @@ export function trackPointerDrag(
 	window.addEventListener('pointerup', handleEnd);
 	window.addEventListener('pointercancel', handleEnd);
 	return cleanup;
+}
+
+/**
+ * Sticky elastic resistance curve for dragging past an edge or limit.
+ * Preserves sign of `delta` while asymptotically approaching `maxStretch`.
+ */
+export function rubberBand(delta: number, maxStretch = 28, factor = 0.012): number {
+	if (!Number.isFinite(delta) || delta === 0 || maxStretch <= 0 || factor <= 0) return 0;
+	return Math.sign(delta) * maxStretch * (1 - Math.exp(-Math.abs(delta) * factor));
+}
+
+/**
+ * Lock a pointer drag gesture to horizontal (`'x'`) or vertical (`'y'`)
+ * once displacement passes `threshold` px; returns `null` while undecided.
+ */
+export function lockDragAxis(dx: number, dy: number, threshold = 6): 'x' | 'y' | null {
+	const adx = Math.abs(dx);
+	const ady = Math.abs(dy);
+	if (adx < threshold && ady < threshold) return null;
+	return adx >= ady ? 'x' : 'y';
 }

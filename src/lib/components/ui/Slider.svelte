@@ -37,6 +37,7 @@
 	const autoId = $props.id();
 	const sliderId = $derived(customId ?? autoId);
 	const wob = createWobbleState(() => wobble);
+	let dragging = $state(false);
 	const pct = $derived(
 		max > min ? Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100)) : 0
 	);
@@ -51,7 +52,7 @@
 				<span></span>
 			{/if}
 			{#if showValue}
-				<span class="ui-val" class:has-wobble={wob.active}>
+				<span class="ui-val" class:is-dragging={dragging} class:has-wobble={wob.active}>
 					{#if wob.active}
 						<Wobble radius={99} jitter={wobble === 'interact' ? 0.85 : 0.6} />
 					{/if}
@@ -76,7 +77,13 @@
 			aria-valuetext={unit ? `${value}${unit}` : undefined}
 			aria-describedby={hint ? `${sliderId}-hint` : undefined}
 			style:--pct="{pct}%"
-			onpointerdown={wob.onpointerdown}
+			onpointerdown={() => {
+				if (!disabled) dragging = true;
+				wob.onpointerdown();
+			}}
+			onpointerup={() => (dragging = false)}
+			onpointercancel={() => (dragging = false)}
+			onlostpointercapture={() => (dragging = false)}
 			onkeydown={(e) => {
 				if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') {
 					wob.onkeydown(false);
@@ -138,6 +145,27 @@
 		background: var(--fill);
 		border: 1.5px solid var(--wobble-stroke);
 		color: var(--ui-ink, #2b0f54);
+		transition: transform 0.16s ease-out;
+		transition: transform 0.32s
+			linear(
+				0,
+				0.143 8.3%,
+				0.415 16.7%,
+				0.672 25%,
+				0.858 33.3%,
+				0.969 41.7%,
+				1.022 50%,
+				1.038 58.3%,
+				1.035 66.7%,
+				1.025 75%,
+				1.015 83.3%,
+				1.007 91.7%,
+				1
+			);
+	}
+
+	.ui-val.is-dragging {
+		transform: scale(1.06);
 	}
 
 	.ui-val.has-wobble {
@@ -149,9 +177,11 @@
 		display: flex;
 		align-items: center;
 		height: 28px;
+		touch-action: none;
 	}
 
 	input[type='range'] {
+		position: relative;
 		-webkit-appearance: none;
 		appearance: none;
 		width: 100%;
@@ -166,6 +196,8 @@
 			var(--ui-surface-muted, #f1e6dc) 100%
 		);
 		cursor: pointer;
+		touch-action: none;
+		-webkit-tap-highlight-color: transparent;
 		outline: none;
 	}
 
@@ -186,12 +218,35 @@
 		border-radius: 9999px;
 		background: var(--ui-surface, #ffffff);
 		border: var(--ui-border-width, 2px) solid var(--ui-border, #2b0f54);
-		cursor: pointer;
-		transition: transform 0.1s ease;
+		cursor: grab;
+		transition: transform 0.16s ease-out;
+		transition: transform 0.34s
+			linear(
+				0,
+				0.143 8.3%,
+				0.415 16.7%,
+				0.672 25%,
+				0.858 33.3%,
+				0.969 41.7%,
+				1.022 50%,
+				1.038 58.3%,
+				1.035 66.7%,
+				1.025 75%,
+				1.015 83.3%,
+				1.007 91.7%,
+				1
+			);
 	}
 
 	input[type='range']::-webkit-slider-thumb:hover {
 		transform: scale(1.08);
+	}
+
+	input[type='range']:active::-webkit-slider-thumb {
+		cursor: grabbing;
+		transform: scale(1.18, 0.88);
+		transition-duration: 0.08s;
+		transition-timing-function: ease-out;
 	}
 
 	input[type='range']::-moz-range-thumb {
@@ -200,7 +255,53 @@
 		border-radius: 9999px;
 		background: var(--ui-surface, #ffffff);
 		border: var(--ui-border-width, 2px) solid var(--ui-border, #2b0f54);
-		cursor: pointer;
+		cursor: grab;
+		transition: transform 0.16s ease-out;
+		transition: transform 0.34s
+			linear(
+				0,
+				0.143 8.3%,
+				0.415 16.7%,
+				0.672 25%,
+				0.858 33.3%,
+				0.969 41.7%,
+				1.022 50%,
+				1.038 58.3%,
+				1.035 66.7%,
+				1.025 75%,
+				1.015 83.3%,
+				1.007 91.7%,
+				1
+			);
+	}
+
+	input[type='range']:active::-moz-range-thumb {
+		cursor: grabbing;
+		transform: scale(1.18, 0.88);
+		transition-duration: 0.08s;
+		transition-timing-function: ease-out;
+	}
+
+	@media (pointer: coarse) {
+		.ui-track-box {
+			height: 44px;
+		}
+		input[type='range'] {
+			height: 12px;
+		}
+		input[type='range']::before {
+			content: '';
+			position: absolute;
+			inset: -16px 0;
+		}
+		input[type='range']::-webkit-slider-thumb {
+			width: 28px;
+			height: 28px;
+		}
+		input[type='range']::-moz-range-thumb {
+			width: 28px;
+			height: 28px;
+		}
 	}
 
 	.ui-ticks {

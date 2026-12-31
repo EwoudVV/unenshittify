@@ -160,22 +160,29 @@
 				/>
 			</Card>
 		{:else}
-			<ol class="log" aria-label="log lines, newest first">
-				{#each data.entries as entry, i (i)}
-					<li class="line level-{entry.level}">
-						<div class="meta">
-							<time datetime={entry.at}>{when(entry.at)}</time>
-							<Badge size="sm" variant={badgeFor(entry.level)}>{entry.level}</Badge>
-						</div>
-						<pre>{entry.text}</pre>
-					</li>
-				{/each}
-			</ol>
+			<div class="log-scroll">
+				<ol class="log" aria-label="log lines, newest first">
+					{#each data.entries as entry, i (i)}
+						<li class="line level-{entry.level}">
+							<div class="meta">
+								<time datetime={entry.at}>{when(entry.at)}</time>
+								<Badge size="sm" variant={badgeFor(entry.level)}>{entry.level}</Badge>
+							</div>
+							<pre>{entry.text}</pre>
+						</li>
+					{/each}
+				</ol>
+			</div>
 		{/if}
 	</div>
 </div>
 
 <style>
+	.ui-theme,
+	.part {
+		min-width: 0;
+	}
+
 	.top-nav {
 		margin-bottom: 12px;
 	}
@@ -187,10 +194,34 @@
 		gap: 10px;
 	}
 
+	.title-row h1 {
+		font-size: clamp(1.65rem, 6vw, 2.75rem);
+		line-height: 1.08;
+	}
+
 	.btn-with-icon {
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
+	}
+
+	.ui-theme :global(button),
+	.ui-theme :global(a[href]) {
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition: transform 0.24s ease-out;
+	}
+
+	@supports (transition-timing-function: linear(0, 1)) {
+		.ui-theme :global(button),
+		.ui-theme :global(a[href]) {
+			transition-timing-function: linear(0, 0.35 10%, 0.79 22%, 1.04 36%, 1.06 46%, 1.01 64%, 1);
+		}
+	}
+
+	.ui-theme :global(button:active:not(:disabled)),
+	.levels :global(a:active) {
+		transform: scale(0.96, 0.93);
 	}
 
 	.lede {
@@ -202,12 +233,15 @@
 		margin-top: 16px;
 		display: grid;
 		gap: 12px;
+		min-width: 0;
 	}
 
 	.levels {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px;
+		min-width: 0;
+		max-width: 100%;
 	}
 
 	.search-row {
@@ -215,17 +249,27 @@
 		flex-wrap: wrap;
 		gap: 8px;
 		align-items: center;
+		min-width: 0;
 	}
 
 	.search-row :global(.ui-input-wrap),
 	.search-row :global(.ui-field) {
 		flex: 1 1 240px;
+		min-width: 0;
 	}
 
 	.count {
 		margin: 14px 0 8px;
 		font-size: 0.88rem;
 		color: var(--ui-muted, var(--color-muted));
+	}
+
+	.log-scroll {
+		max-width: 100%;
+		overflow-x: auto;
+		-webkit-overflow-scrolling: touch;
+		overscroll-behavior-x: contain;
+		border-radius: 12px;
 	}
 
 	.log {
@@ -240,7 +284,7 @@
 
 	.line {
 		display: grid;
-		grid-template-columns: 11.5rem 1fr;
+		grid-template-columns: 11.5rem minmax(0, 1fr);
 		gap: 12px;
 		padding: 8px 12px;
 		border-top: 1px solid var(--ui-border-soft, #d5c6bd);
@@ -256,6 +300,7 @@
 
 	.meta {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: flex-start;
 		gap: 8px;
 		font-size: 0.8rem;
@@ -265,18 +310,78 @@
 
 	pre {
 		margin: 0;
+		min-width: 0;
 		font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 		font-size: 0.82rem;
 		line-height: 1.45;
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
+		word-break: break-word;
 		color: var(--ui-ink, #2b0f54);
 	}
 
 	@media (max-width: 640px) {
+		.levels {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			-webkit-overflow-scrolling: touch;
+			overscroll-behavior-x: contain;
+			scroll-snap-type: x proximity;
+			scrollbar-width: none;
+			padding-bottom: 4px;
+		}
+
+		.levels::-webkit-scrollbar {
+			display: none;
+		}
+
+		.levels > :global(*) {
+			flex: none;
+			scroll-snap-align: start;
+		}
+
+		.search-row :global(.ui-input-wrap),
+		.search-row :global(.ui-field) {
+			flex: 1 1 100%;
+		}
+
+		.search-row :global(input) {
+			font-size: max(16px, 1rem);
+			min-height: 44px;
+		}
+
+		.search-row :global(button) {
+			flex: 1 1 auto;
+			min-height: 44px;
+			justify-content: center;
+		}
+
+		.top-nav :global(a),
+		.levels :global(a) {
+			min-height: 44px;
+		}
+
 		.line {
 			grid-template-columns: 1fr;
-			gap: 4px;
+			gap: 6px;
+			padding: 10px 12px;
 		}
+
+		pre {
+			font-size: 0.78rem;
+			line-height: 1.5;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.ui-theme :global(button:active:not(:disabled)),
+		.levels :global(a:active) {
+			transform: none;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .ui-theme :global(button:active:not(:disabled)),
+	:global([data-ui-motion='reduced']) .levels :global(a:active) {
+		transform: none;
 	}
 </style>

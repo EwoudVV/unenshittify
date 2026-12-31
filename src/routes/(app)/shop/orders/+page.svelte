@@ -144,13 +144,43 @@
 </div>
 
 <style>
+	.ui-theme {
+		min-width: 0;
+		overflow-x: clip;
+	}
+
 	.header-part {
 		padding-top: 24px;
 		padding-bottom: 18px;
 	}
 
+	.header-part h1 {
+		font-size: clamp(1.85rem, 7.5vw, 2.75rem);
+	}
+
+	@media (min-width: 640px) {
+		.header-part h1 {
+			font-size: 3.5rem;
+		}
+	}
+
 	.top-nav {
 		margin-bottom: 12px;
+	}
+
+	.top-nav :global(button),
+	.actions :global(button) {
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition: transform 280ms ease-out;
+		transition: transform 340ms
+			linear(0, 0.35 12%, 0.78 24%, 1.04 40%, 1.06 48%, 0.99 66%, 1.01 80%, 1);
+	}
+
+	.top-nav :global(button:active:not(:disabled)),
+	.actions :global(button:active:not(:disabled)) {
+		transform: scale(0.96, 0.94);
+		transition: transform 90ms ease-out;
 	}
 
 	.btn-with-icon {
@@ -192,16 +222,27 @@
 		align-items: stretch;
 		min-width: 0;
 		text-decoration: none;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
 		border: var(--ui-border-width, 2px) solid var(--ui-border, #230b47);
 		border-radius: var(--ui-radius, 10px);
 		overflow: hidden;
 		background: var(--ui-surface, #fff8f0);
 		color: var(--ui-ink, #2b0f54);
-		transition: transform 0.14s ease;
+		transition: transform 280ms ease-out;
+		transition: transform 340ms
+			linear(0, 0.35 12%, 0.78 24%, 1.04 40%, 1.06 48%, 0.99 66%, 1.01 80%, 1);
 	}
 
-	.split-order-card:hover {
-		transform: translateY(-2px);
+	@media (hover: hover) and (pointer: fine) {
+		.split-order-card:hover {
+			transform: translateY(-2px);
+		}
+	}
+
+	.split-order-card:active {
+		transform: scale(0.96, 0.94);
+		transition: transform 90ms ease-out;
 	}
 
 	.split-order-card:focus-visible {
@@ -290,6 +331,10 @@
 		border-top: 1.5px dashed rgba(35, 11, 71, 0.14);
 	}
 
+	.order-metrics > div {
+		min-width: 0;
+	}
+
 	.order-metrics dt {
 		font-size: 0.72rem;
 		text-transform: uppercase;
@@ -302,6 +347,7 @@
 		font-size: 0.9rem;
 		font-family: var(--ui-font-heading);
 		color: var(--ui-ink);
+		overflow-wrap: anywhere;
 	}
 
 	.rolls-chip {
@@ -321,6 +367,20 @@
 
 	.note {
 		color: var(--ui-muted);
+	}
+
+	@media (max-width: 768px) {
+		.orders-part {
+			padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+		}
+	}
+
+	@media (max-width: 639px), (pointer: coarse) {
+		.top-nav :global(button),
+		.actions :global(button),
+		.orders-part :global(button) {
+			min-height: 44px;
+		}
 	}
 
 	@media (max-width: 639px) {
@@ -344,7 +404,39 @@
 
 		.order-body {
 			margin-left: 0;
-			padding: 14px 18px 18px;
+			padding: 14px 16px 16px;
 		}
+
+		.order-head h2 {
+			font-size: clamp(1.08rem, 4.6vw, 1.28rem);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.split-order-card,
+		.top-nav :global(button),
+		.actions :global(button) {
+			transition: none;
+		}
+
+		.split-order-card:hover,
+		.split-order-card:active,
+		.top-nav :global(button:active:not(:disabled)),
+		.actions :global(button:active:not(:disabled)) {
+			transform: none;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .split-order-card,
+	:global([data-ui-motion='reduced']) .top-nav :global(button),
+	:global([data-ui-motion='reduced']) .actions :global(button) {
+		transition: none;
+	}
+
+	:global([data-ui-motion='reduced']) .split-order-card:hover,
+	:global([data-ui-motion='reduced']) .split-order-card:active,
+	:global([data-ui-motion='reduced']) .top-nav :global(button:active:not(:disabled)),
+	:global([data-ui-motion='reduced']) .actions :global(button:active:not(:disabled)) {
+		transform: none;
 	}
 </style>

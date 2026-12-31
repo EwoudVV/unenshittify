@@ -152,8 +152,12 @@
 		<div
 			class="split-card-shell"
 			role="presentation"
-			onmouseenter={() => (hoveredId = item.id)}
-			onmouseleave={() => (hoveredId = null)}
+			onpointerenter={(e) => {
+				if (e.pointerType === 'mouse') hoveredId = item.id;
+			}}
+			onpointerleave={(e) => {
+				if (e.pointerType === 'mouse' && hoveredId === item.id) hoveredId = null;
+			}}
 			style:--card-bg={palette?.bg ?? 'var(--ui-surface, #fff8f0)'}
 			style:--card-mid={palette?.mid ?? 'var(--ui-accent, #ffbfea)'}
 			style:--card-ink={palette?.ink ?? 'var(--ui-ink, #2b0f54)'}
@@ -269,6 +273,7 @@
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		grid-auto-rows: 1fr;
 		gap: 14px;
+		min-width: 0;
 	}
 
 	.split-card-shell {
@@ -276,11 +281,22 @@
 		isolation: isolate;
 		height: 100%;
 		min-width: 0;
-		transition: transform 0.14s ease;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition: transform 280ms ease-out;
+		transition: transform 340ms
+			linear(0, 0.35 12%, 0.78 24%, 1.04 40%, 1.06 48%, 0.99 66%, 1.01 80%, 1);
 	}
 
-	.split-card-shell:hover {
-		transform: translateY(-2px);
+	@media (hover: hover) and (pointer: fine) {
+		.split-card-shell:hover {
+			transform: translateY(-2px);
+		}
+	}
+
+	.split-card-shell:active {
+		transform: scale(0.96, 0.94);
+		transition: transform 90ms ease-out;
 	}
 
 	.split-card {
@@ -290,6 +306,8 @@
 		height: 100%;
 		min-width: 0;
 		text-decoration: none;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
 		border: var(--ui-border-width, 2px) solid var(--card-border, var(--ui-border, #230b47));
 		border-radius: var(--ui-radius, 10px);
 		overflow: hidden;
@@ -378,13 +396,14 @@
 
 	.card-head {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: flex-start;
 		justify-content: space-between;
-		gap: 8px;
+		gap: 6px 8px;
 	}
 
 	.card-head h2 {
-		flex: 1 1 auto;
+		flex: 1 1 0;
 		font-size: 1.18rem;
 		line-height: 1.15;
 		color: var(--card-ink);
@@ -394,6 +413,7 @@
 
 	.price-pill {
 		flex: 0 0 auto;
+		max-width: 100%;
 		font-family: var(--ui-font-heading);
 		font-size: 0.82rem;
 		line-height: 1.3;
@@ -471,6 +491,45 @@
 	@media (max-width: 540px) {
 		.shop-collection {
 			grid-template-columns: 1fr;
+			gap: 16px;
+			padding-inline: 2px;
+			overflow-x: clip;
 		}
+
+		.card-body {
+			padding: 14px 16px 20px;
+		}
+
+		.card-head h2 {
+			font-size: clamp(1.08rem, 4.6vw, 1.18rem);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.split-card-shell {
+			transition: none;
+		}
+
+		.split-card-shell:hover,
+		.split-card-shell:active {
+			transform: none;
+		}
+
+		.split-card.is-boiling {
+			animation: none;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .split-card-shell {
+		transition: none;
+	}
+
+	:global([data-ui-motion='reduced']) .split-card-shell:hover,
+	:global([data-ui-motion='reduced']) .split-card-shell:active {
+		transform: none;
+	}
+
+	:global([data-ui-motion='reduced']) .split-card.is-boiling {
+		animation: none;
 	}
 </style>

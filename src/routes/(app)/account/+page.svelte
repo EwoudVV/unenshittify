@@ -41,14 +41,77 @@
 </div>
 
 <style>
+	.part {
+		min-width: 0;
+		max-width: 100%;
+	}
+
 	.actions {
 		display: grid;
 		justify-items: start;
 		gap: 24px;
 		margin-top: 32px;
+		min-width: 0;
+	}
+
+	.actions :global(.ui-btn) {
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition:
+			transform 260ms ease-out,
+			background-color 0.15s ease,
+			color 0.15s ease;
+		transition-timing-function:
+			linear(0, 0.45 16%, 0.92 34%, 1.08 52%, 0.98 72%, 1.01 86%, 1), ease, ease;
+	}
+
+	.actions :global(.ui-btn:active:not(:disabled)) {
+		transform: scale(0.96, 0.94);
+		transition:
+			transform 90ms ease-out,
+			background-color 0.12s ease,
+			color 0.12s ease;
 	}
 
 	.note {
 		color: var(--ui-muted);
+	}
+
+	@media (max-width: 639px) {
+		h1 {
+			font-size: clamp(1.9rem, 7vw, 2.75rem);
+			line-height: 1.05;
+		}
+
+		.actions {
+			justify-items: stretch;
+			gap: 18px;
+			margin-top: 24px;
+		}
+
+		.actions :global(.ui-btn) {
+			width: 100%;
+			min-height: 46px;
+		}
+	}
+
+	@media (pointer: coarse) {
+		.actions :global(.ui-btn) {
+			min-height: 46px;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.actions :global(.ui-btn),
+		.actions :global(.ui-btn:active:not(:disabled)) {
+			transform: none !important;
+			transition: none !important;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .actions :global(.ui-btn),
+	:global([data-ui-motion='reduced']) .actions :global(.ui-btn:active:not(:disabled)) {
+		transform: none !important;
+		transition: none !important;
 	}
 </style>

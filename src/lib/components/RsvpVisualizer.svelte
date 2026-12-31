@@ -91,6 +91,9 @@
 	.rsvp-goal {
 		--ui-accent-track: var(--ui-bg, #fff5ed);
 		--ui-accent-border: var(--ui-border, #2b0f54);
+		box-sizing: border-box;
+		width: 100%;
+		min-width: 0;
 		margin-top: 12px;
 		padding: 10px 12px;
 		border-radius: 10px;
@@ -107,6 +110,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 6px 12px;
+		min-width: 0;
 		font-size: 0.84rem;
 		color: var(--ui-ink-muted, var(--color-muted));
 	}
@@ -116,6 +120,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 6px;
+		min-width: 0;
 	}
 
 	.rsvp-left :global(.viz-ico) {
@@ -124,8 +129,8 @@
 	}
 
 	.rsvp-count {
-		font-family: var(--font-heading);
-		font-weight: 700;
+		font-family: var(--ui-font-body, var(--font-body));
+		font-weight: normal;
 		color: var(--ui-ink, var(--color-ink));
 		font-variant-numeric: tabular-nums;
 		transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
@@ -143,11 +148,23 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 5px;
-		font-family: var(--font-heading);
-		font-size: 0.78rem;
-		font-weight: 600;
+		min-width: 0;
+		font-family: var(--ui-font-body, var(--font-body));
+		font-size: 0.8rem;
+		font-weight: normal;
 		color: var(--ui-ink-muted, var(--color-muted));
 		font-variant-numeric: tabular-nums;
+	}
+
+	@media (max-width: 480px) {
+		.rsvp-goal {
+			padding: 9px 10px;
+		}
+
+		.rsvp-goal-head {
+			gap: 4px 8px;
+			font-size: 0.8rem;
+		}
 	}
 
 	:global([data-ui-motion='reduced']) .rsvp-count {

@@ -120,6 +120,7 @@
 		</div>
 	{:else}
 		<form
+			class="rsvp-form"
 			method="POST"
 			action={where === 'bottom' ? '#in' : undefined}
 			use:enhance={() => {
@@ -156,6 +157,7 @@
 	{/if}
 {:else}
 	<form
+		class="rsvp-form"
 		method="POST"
 		action={where === 'bottom' ? '#in' : undefined}
 		use:enhance={() => {
@@ -224,26 +226,114 @@
 {/if}
 
 <style>
+	.rsvp-form {
+		box-sizing: border-box;
+		width: 100%;
+		min-width: 0;
+	}
+
 	.row {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 12px;
 		align-items: center;
+		width: 100%;
+		min-width: 0;
 	}
 
 	.field {
-		flex: 1;
-		min-width: 190px;
+		flex: 1 1 190px;
+		min-width: 0;
+	}
+
+	.field :global(input) {
+		font-size: max(16px, 1.05rem);
+	}
+
+	.rsvp-form :global(.ui-btn),
+	.continue-wrap :global(.ui-btn) {
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition:
+			transform 320ms ease-out,
+			background-color 150ms ease,
+			color 150ms ease;
+		transition-timing-function: linear(0, 0.45 15%, 1.08 35%, 0.97 55%, 1.01 75%, 1), ease, ease;
+	}
+
+	.rsvp-form :global(.ui-btn:active:not(:disabled)),
+	.continue-wrap :global(.ui-btn:active:not(:disabled)) {
+		transform: scale(0.96);
+		transition:
+			transform 80ms ease-out,
+			background-color 150ms ease,
+			color 150ms ease;
 	}
 
 	.continue-wrap {
 		display: grid;
 		justify-items: start;
+		width: 100%;
+		min-width: 0;
 	}
 
 	.note {
 		margin-top: 12px;
 		color: var(--ui-muted, var(--color-eyes));
+		overflow-wrap: break-word;
+		text-wrap: pretty;
+	}
+
+	.note a {
+		overflow-wrap: anywhere;
+	}
+
+	@media (max-width: 480px) {
+		.row {
+			flex-direction: column;
+			align-items: stretch;
+			gap: 10px;
+		}
+
+		.field {
+			flex: none;
+			width: 100%;
+		}
+
+		.continue-wrap {
+			justify-items: stretch;
+		}
+
+		.rsvp-form :global(.ui-btn),
+		.continue-wrap :global(.ui-btn) {
+			width: 100%;
+			height: auto;
+			min-height: 48px;
+			padding-block: 10px;
+			padding-inline: 16px;
+			white-space: normal;
+			text-align: center;
+			line-height: 1.2;
+		}
+	}
+
+	@media (pointer: coarse) {
+		.rsvp-form :global(.ui-btn),
+		.continue-wrap :global(.ui-btn) {
+			min-height: 48px;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .rsvp-form :global(.ui-btn),
+	:global([data-ui-motion='reduced']) .continue-wrap :global(.ui-btn) {
+		transition: none;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.rsvp-form :global(.ui-btn),
+		.continue-wrap :global(.ui-btn) {
+			transition: none;
+		}
 	}
 
 	.trap {

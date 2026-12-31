@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { trackPointerDrag } from './drag.ts';
+	import { rubberBand, trackPointerDrag } from './drag.ts';
 
 	interface Props {
 		checked?: boolean;
@@ -27,6 +27,7 @@
 	let btnEl: HTMLButtonElement | undefined = $state();
 	let dragging = $state(false);
 	let dragX = $state(0);
+	let dragRubberX = $state(0);
 	let dragPreviewOn = $state(false);
 	let suppressClick = false;
 
@@ -47,9 +48,12 @@
 					dragging = true;
 				}
 				if (activeDrag) {
-					const offset = Math.max(0, Math.min(travel, baseOffset + dx));
-					dragX = offset;
-					previewOn = offset >= travel * 0.5;
+					const raw = baseOffset + dx;
+					const clamped = Math.max(0, Math.min(travel, raw));
+					const over = raw < 0 ? raw : raw > travel ? raw - travel : 0;
+					dragX = clamped;
+					dragRubberX = rubberBand(over, 6, 0.05);
+					previewOn = clamped >= travel * 0.5;
 					dragPreviewOn = previewOn;
 				}
 			},
@@ -57,6 +61,7 @@
 				if (activeDrag) {
 					checked = previewOn;
 					dragging = false;
+					dragRubberX = 0;
 					suppressClick = true;
 					setTimeout(() => (suppressClick = false), 0);
 				}
@@ -80,6 +85,7 @@
 		class:is-on={dragging ? dragPreviewOn : checked}
 		class:is-dragging={dragging}
 		style:--drag-x="{dragX}px"
+		style:--drag-rubber-x="{dragRubberX}px"
 		onpointerdown={onPointerDown}
 		onclick={() => {
 			if (suppressClick) {
@@ -126,8 +132,17 @@
 		background-clip: padding-box;
 		cursor: pointer;
 		touch-action: none;
+		-webkit-tap-highlight-color: transparent;
 		user-select: none;
 		transition: background-color 0.16s ease;
+	}
+
+	@media (pointer: coarse) {
+		.ui-switch::after {
+			content: '';
+			position: absolute;
+			inset: -10px -8px;
+		}
 	}
 
 	.ui-switch.is-on {
@@ -170,19 +185,66 @@
 		background: var(--ui-thumb-off, var(--ui-border, #2b0f54));
 		border-radius: 9999px;
 		transform: translateX(0);
+		transform-origin: left center;
 		transition:
-			transform 0.16s ease,
+			transform 0.18s ease-out,
+			scale 0.16s ease-out,
+			background-color 0.16s ease;
+		transition:
+			transform 0.34s
+				linear(
+					0,
+					0.143 8.3%,
+					0.415 16.7%,
+					0.672 25%,
+					0.858 33.3%,
+					0.969 41.7%,
+					1.022 50%,
+					1.038 58.3%,
+					1.035 66.7%,
+					1.025 75%,
+					1.015 83.3%,
+					1.007 91.7%,
+					1
+				),
+			scale 0.32s
+				linear(
+					0,
+					0.143 8.3%,
+					0.415 16.7%,
+					0.672 25%,
+					0.858 33.3%,
+					0.969 41.7%,
+					1.022 50%,
+					1.038 58.3%,
+					1.035 66.7%,
+					1.025 75%,
+					1.015 83.3%,
+					1.007 91.7%,
+					1
+				),
 			background-color 0.16s ease;
 	}
 
 	.ui-switch.is-on .ui-thumb {
 		background: var(--ui-accent-ink, #2b0f54);
 		transform: translateX(calc(var(--sw-w) - var(--sw-h)));
+		transform-origin: right center;
+	}
+
+	.ui-switch:active:not(:disabled) .ui-thumb {
+		scale: 1.16 0.9;
+		transition-duration: 0.18s, 0.09s, 0.16s;
+		transition-timing-function: ease-out, ease-out, ease;
 	}
 
 	.ui-switch.is-dragging .ui-thumb {
-		transform: translateX(var(--drag-x, 0px));
-		transition: background-color 0.12s ease;
+		transform: translateX(calc(var(--drag-x, 0px) + var(--drag-rubber-x, 0px)));
+		transform-origin: center center;
+		scale: 1.16 0.9;
+		transition:
+			scale 0.09s ease-out,
+			background-color 0.12s ease;
 	}
 
 	.ui-copy {

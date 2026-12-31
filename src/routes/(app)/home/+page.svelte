@@ -75,7 +75,9 @@
 							</div>
 							<div class="stat-val">{data.stats.approvedHours}</div>
 							<div class="stat-sub">
-								{data.stats.shipsApproved} approved {data.stats.shipsApproved === 1 ? 'ship' : 'ships'}
+								{data.stats.shipsApproved} approved {data.stats.shipsApproved === 1
+									? 'ship'
+									: 'ships'}
 							</div>
 						</div>
 					</Card>
@@ -92,7 +94,8 @@
 							</div>
 							<div class="stat-val">{data.stats.projectsCount}</div>
 							<div class="stat-sub">
-								{data.stats.shipsPending} {data.stats.shipsPending === 1 ? 'ship' : 'ships'} in review
+								{data.stats.shipsPending}
+								{data.stats.shipsPending === 1 ? 'ship' : 'ships'} in review
 							</div>
 						</div>
 					</Card>
@@ -120,8 +123,27 @@
 </div>
 
 <style>
+	.ui-theme {
+		min-width: 0;
+		max-width: 100%;
+	}
+
 	.actions {
 		margin-top: 28px;
+	}
+
+	.actions :global(a),
+	.actions :global(button) {
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition: transform 260ms ease-out;
+		transition-timing-function: linear(0, 0.45 16%, 0.92 34%, 1.08 52%, 0.98 72%, 1.01 86%, 1);
+	}
+
+	.actions :global(a:active),
+	.actions :global(button:active) {
+		transform: scale(0.96, 0.94);
+		transition: transform 90ms ease-out;
 	}
 
 	.note {
@@ -136,6 +158,12 @@
 		display: flex;
 		align-items: center;
 		gap: 16px;
+		min-width: 0;
+	}
+
+	.greeting-text {
+		min-width: 0;
+		flex: 1 1 auto;
 	}
 
 	.greeting-text h1 {
@@ -143,9 +171,10 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 10px;
-		font-size: 2.3rem;
+		font-size: clamp(1.55rem, 6.2vw, 2.3rem);
 		line-height: 1.08;
 		margin: 0;
+		overflow-wrap: anywhere;
 	}
 
 	.greeting-text .lede {
@@ -159,21 +188,39 @@
 		gap: 16px;
 	}
 
-	@media (max-width: 600px) {
-		.stats-grid {
-			grid-template-columns: 1fr;
-		}
-	}
-
 	.stat-link {
 		display: block;
+		min-width: 0;
+		max-width: 100%;
+		border-radius: var(--ui-radius, 10px);
 		text-decoration: none;
 		color: inherit;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+		transition: transform 280ms ease-out;
+		transition-timing-function: linear(0, 0.45 16%, 0.92 34%, 1.08 52%, 0.98 72%, 1.01 86%, 1);
+	}
+
+	.stat-link:active {
+		transform: scale(0.96, 0.94);
+		transition: transform 90ms ease-out;
+	}
+
+	.stat-link:focus-visible {
+		outline: 2px dashed var(--ui-ring, #2b0f54);
+		outline-offset: 3px;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.stat-link:hover {
+			transform: translateY(-2px);
+		}
 	}
 
 	.stat-card {
 		display: grid;
 		gap: 8px;
+		min-width: 0;
 	}
 
 	.stat-top {
@@ -181,18 +228,21 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px;
+		min-width: 0;
 	}
 
 	.stat-label {
 		font-family: var(--ui-font-heading);
 		font-size: 0.95rem;
 		color: var(--ui-muted, var(--color-eyes));
+		overflow-wrap: anywhere;
 	}
 
 	.stat-ico {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
+		flex: 0 0 auto;
 		width: 30px;
 		height: 30px;
 		border-radius: 8px;
@@ -207,7 +257,7 @@
 
 	.stat-val {
 		font-family: var(--ui-font-heading);
-		font-size: 2.2rem;
+		font-size: clamp(1.75rem, 6vw, 2.2rem);
 		line-height: 1;
 		color: var(--ui-ink);
 	}
@@ -215,5 +265,60 @@
 	.stat-sub {
 		font-size: 0.84rem;
 		color: var(--ui-muted, var(--color-eyes));
+		overflow-wrap: anywhere;
+	}
+
+	@media (max-width: 600px) {
+		.greeting-row {
+			gap: 12px;
+			align-items: flex-start;
+		}
+
+		.stats-grid {
+			grid-template-columns: 1fr;
+			gap: 12px;
+		}
+
+		.stat-card {
+			min-height: 44px;
+			gap: 6px;
+		}
+
+		.actions :global(a),
+		.actions :global(button) {
+			min-height: 44px;
+		}
+	}
+
+	@media (pointer: coarse) {
+		.stat-link,
+		.actions :global(a),
+		.actions :global(button) {
+			min-height: 44px;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.stat-link,
+		.stat-link:hover,
+		.stat-link:active,
+		.actions :global(a),
+		.actions :global(a:active),
+		.actions :global(button),
+		.actions :global(button:active) {
+			transform: none !important;
+			transition: none !important;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .stat-link,
+	:global([data-ui-motion='reduced']) .stat-link:hover,
+	:global([data-ui-motion='reduced']) .stat-link:active,
+	:global([data-ui-motion='reduced']) .actions :global(a),
+	:global([data-ui-motion='reduced']) .actions :global(a:active),
+	:global([data-ui-motion='reduced']) .actions :global(button),
+	:global([data-ui-motion='reduced']) .actions :global(button:active) {
+		transform: none !important;
+		transition: none !important;
 	}
 </style>

@@ -132,8 +132,11 @@
 	.ex-card {
 		position: relative;
 		isolation: isolate;
+		box-sizing: border-box;
 		display: flex;
 		flex-direction: column;
+		width: 100%;
+		min-width: 0;
 		height: 100%;
 		overflow: visible;
 		--line: 3px;
@@ -144,10 +147,15 @@
 		background: var(--ui-surface, #ffffff);
 		box-shadow: 5px 5px 0 var(--ui-border, #2b0f54);
 		transform: translate3d(0, 0, 0);
-		will-change: transform;
+		transform-origin: center;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
 		transition:
-			transform 160ms var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1)),
-			box-shadow 160ms var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1));
+			transform 320ms ease-out,
+			box-shadow 180ms var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1));
+		transition-timing-function:
+			linear(0, 0.45 15%, 1.08 35%, 0.97 55%, 1.01 75%, 1),
+			var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1));
 	}
 
 	.ex-card.has-wobble {
@@ -158,7 +166,6 @@
 
 	@media (hover: hover) and (pointer: fine) {
 		.ex-card:hover {
-			transform: translate3d(-2px, -2px, 0);
 			box-shadow: 7px 7px 0 var(--ui-border, #2b0f54);
 		}
 
@@ -173,7 +180,7 @@
 	}
 
 	.ex-card:active:not(:has(.ex-actions :active)) {
-		transform: translate3d(3px, 3px, 0);
+		transform: scale(0.985, 0.97);
 		box-shadow: 2px 2px 0 var(--ui-border, #2b0f54);
 		transition:
 			transform 80ms ease-out,
@@ -189,6 +196,7 @@
 		display: flex;
 		flex-direction: column;
 		flex: 1;
+		min-width: 0;
 		overflow: hidden;
 		border-radius: 9px;
 		background: var(--ui-surface, #ffffff);
@@ -222,13 +230,14 @@
 		border: 2px solid var(--ui-border, #2b0f54);
 		background: var(--ui-bg, #fff5ed);
 		color: var(--ui-ink, #2b0f54);
-		font-family: var(--font-heading);
-		font-size: 0.74rem;
+		font-family: var(--ui-font-body, var(--font-body));
+		font-size: 0.76rem;
 		box-shadow: 2px 2px 0 var(--ui-border, #2b0f54);
 	}
 
 	.ex-body {
 		flex: 1;
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
@@ -237,13 +246,15 @@
 
 	.ex-diff-row {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px;
+		min-width: 0;
 	}
 
 	.ex-problem {
-		font-family: var(--font-heading);
+		font-family: var(--ui-font-body, var(--font-body));
 		font-size: 0.9rem;
 		color: var(--ui-muted, #6b4718);
 	}
@@ -268,7 +279,7 @@
 
 	.ex-arrow {
 		color: var(--ui-ink, #2b0f54);
-		font-weight: 700;
+		font-weight: normal;
 	}
 
 	.ex-fix h3 {
@@ -304,16 +315,50 @@
 	}
 
 	.ex-actions :global(.ui-btn) {
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
 		filter: drop-shadow(2px 2px 0 var(--ui-border, #2b0f54));
 		transition:
-			transform 120ms ease-out,
-			filter 120ms ease-out,
+			transform 320ms ease-out,
+			filter 140ms ease-out,
 			background-color 150ms ease;
+		transition-timing-function: linear(0, 0.45 15%, 1.08 35%, 0.97 55%, 1.01 75%, 1), ease-out, ease;
 	}
 
 	.ex-actions :global(.ui-btn:active:not(:disabled)) {
-		transform: scale(0.97);
+		transform: scale(0.95);
 		filter: drop-shadow(1px 1px 0 var(--ui-border, #2b0f54));
+		transition:
+			transform 80ms ease-out,
+			filter 80ms ease-out,
+			background-color 150ms ease;
+	}
+
+	@media (max-width: 480px) {
+		.ex-body {
+			padding: 14px;
+		}
+
+		.ex-actions {
+			flex-direction: column;
+		}
+
+		.ex-actions :global(.ui-btn) {
+			width: 100%;
+			min-height: 44px;
+		}
+	}
+
+	@media (pointer: coarse) {
+		.ex-actions :global(.ui-btn) {
+			min-height: 44px;
+		}
+	}
+
+	:global([data-ui-motion='reduced']) .ex-card,
+	:global([data-ui-motion='reduced']) .ex-media img,
+	:global([data-ui-motion='reduced']) .ex-actions :global(.ui-btn) {
+		transition: none;
 	}
 
 	@media (prefers-reduced-motion: reduce) {
