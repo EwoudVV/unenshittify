@@ -70,7 +70,7 @@
 		{
 			value: 'when',
 			title: 'when does it start?',
-			content: 'jan 2, 2027. it runs for 6 weeks, until feb 13. rsvp to hear first.'
+			content: 'soon. it runs for 6 weeks, rsvp to hear first.'
 		},
 		{
 			value: 'ai',

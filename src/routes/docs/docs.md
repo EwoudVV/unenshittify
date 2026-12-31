@@ -17,7 +17,7 @@ The name comes from **enshittification**, [Cory Doctorow](https://pluralistic.ne
 
 **You build an open source replacement**, software or hardware, and earn rolls for every approved hour. Spend them in the shop, or on parts for your project.
 
-**Season 1 runs for 6 weeks**, from January 2 to February 13, 2027.
+**Season 1 starts soon** and runs for 6 weeks.
 
 **Meet Wipey**, our mascot: a roll of toilet paper drawn by httperry. Wipey is also the Slack bot that turns your questions in #unenshittify-help into tickets.
 
@@ -222,7 +222,7 @@ Know another one? **Post it in #unenshittify.**
 
 **Who can join?** Anyone aged 13 to 18.
 
-**When does it start?** January 2, 2027. It runs for 6 weeks, until February 13. [RSVP](/#in) to hear first.
+**When does it start?** Soon. It runs for 6 weeks, [RSVP](/#in) to hear first.
 
 **Can I use AI?** For code, yes, as long as you declare it. It counts for a third of your time. Not for hardware design (see section 2).
 
