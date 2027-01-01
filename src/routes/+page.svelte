@@ -239,7 +239,7 @@
 		{
 			num: '03',
 			title: 'ship for rolls & prizes',
-			copy: 'send your project in for a quick review. your hours turn into rolls that you trade in the shop for parts and prizes.'
+			copy: 'send your project in for review. your hours turn into rolls that you trade in the shop for parts and prizes.'
 		}
 	];
 
@@ -254,7 +254,7 @@
 		'a laptop, tablet, or workbench (no fancy gear needed)',
 		'a public repo on github so anyone can inspect and use your fix',
 		'hackatime for code, or a simple build log for hardware',
-		'no prior experience needed — beginners are welcome here'
+		'no experience needed, beginners are welcome'
 	];
 
 	const sampleReceiptItems: ReceiptLine[] = [
