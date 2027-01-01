@@ -1607,11 +1607,10 @@
 
 			<div class="ship-panel">
 				{#if data.justShipped && data.waiting}
-					<Alert variant="success">shipped! a reviewer looks at it within 3 days.</Alert>
+					<Alert variant="success">shipped! its in the queue now, a reviewer will look at it.</Alert>
 				{:else if data.waiting}
 					<Alert>
-						your last ship is waiting for review. reviews take up to 3 days, and you can ship again
-						after.
+						your last ship is waiting for review. you can ship again after.
 					</Alert>
 				{/if}
 				{#if data.waiting}

@@ -32,7 +32,7 @@ export function rollsFor(hours: number, tier: TierNumber): number {
 	return Math.round(hours * TIERS[tier].rate * 100) / 100;
 }
 
-/** reviews should happen within this many days (docs section 7) */
+/** after this many days a waiting ship shows in red for reviewers. we dont promise makers a time */
 export const LATE_DAYS = 3;
 
 /** how long a ship has waited, in words */

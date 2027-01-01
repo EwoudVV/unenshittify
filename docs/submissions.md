@@ -61,7 +61,7 @@ dont let a review through if:
 
 opening a ship claims it. everyone else sees who has it and cant submit a review for it, and the claim goes away a few minutes after you leave (forge pings while the page is open and drops it after 5 min). check it again when someone hits submit, not just when they open it. forge only shows the name so two people can still review the same thing, we should actually block it
 
-we said reviews happen within 3 days, so sort the queue oldest first, show how long each one has waited and make it red after 3 days. at the top show how many are waiting, the oldest wait, how many get approved and how long reviews take on average
+we dont promise how long reviews take. sort the queue oldest first, show how long each one has waited and make it red after 3 days, only for reviewers. at the top show how many are waiting, the oldest wait, how many get approved and how long reviews take on average
 
 if someone disagrees with a review someone else looks at it and thats final, a "second look" flag is enough for that. when a review is done wipey should dm them the result and the notes
 
