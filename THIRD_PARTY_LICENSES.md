@@ -333,3 +333,19 @@ SOFTWARE.
 - **Credit:** photos from Outernet by Hack Club, from https://github.com/hackclub/hackathon-photos
 - **License:** Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
 - **Changes Made:** cropped, resized to 1200x800 and converted to WebP
+
+---
+
+## 13. Example Project Screenshots (`static/examples/*.webp`)
+
+Screenshots and product photos displayed on the landing page showcase come from each project's official repository or website. Trademarks and visual assets belong to their respective projects; they are shown strictly as open-source examples without implying endorsement.
+
+- **`jellyfin.webp`** — **Jellyfin** (https://github.com/jellyfin/jellyfin, **GPL-2.0**)
+- **`ublock.webp`** — **uBlock Origin** (https://github.com/gorhill/uBlock, **GPL-3.0**)
+- **`localsend.webp`** — **LocalSend** (https://github.com/localsend/localsend, **Apache-2.0**)
+- **`excalidraw.webp`** — **Excalidraw** (https://github.com/excalidraw/excalidraw, **MIT**)
+- **`freetube.webp`** — **FreeTube** (https://github.com/FreeTubeApp/FreeTube, **AGPL-3.0**)
+- **`ryd.webp`** — **Return YouTube Dislike** (https://github.com/Anarios/return-youtube-dislike, **GPL-3.0**)
+- **`immich.webp`** — **Immich** (https://github.com/immich-app/immich, **AGPL-3.0**)
+- **`ploopy.webp`** — **Ploopy Headphones** (`headphones.jpg` from https://github.com/ploopyco/headphones; hardware **CERN-OHL-S v2**, firmware **GPL-3.0**)
+- **Changes Made:** resized and converted to WebP for web performance.

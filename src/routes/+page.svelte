@@ -1,63 +1,289 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import RealFixCard from '#lib/components/RealFixCard.svelte';
 	import RsvpForm from '#lib/components/RsvpForm.svelte';
 	import RsvpVisualizer from '#lib/components/RsvpVisualizer.svelte';
 	import SiteFooter from '#lib/components/SiteFooter.svelte';
+	import WiggleCard from '#lib/components/WiggleCard.svelte';
 	import Wobble from '#lib/components/Wobble.svelte';
 	import Accordion, { type AccordionItem } from '#ui/Accordion.svelte';
-	import Badge from '#ui/Badge.svelte';
+	import Button from '#ui/Button.svelte';
 	import Card from '#ui/Card.svelte';
+	import { motionMs, observeSmoothHeight, prefersReducedMotion } from '#ui/motion.svelte.ts';
 	import Receipt, { type ReceiptLine } from '#ui/Receipt.svelte';
 	import Sticker from '#ui/Sticker.svelte';
-	import Timeline, { type TimelineItem } from '#ui/Timeline.svelte';
+	import Tabs, { type TabItem } from '#ui/Tabs.svelte';
 	import '#ui/tokens.css';
+	import { flip } from 'svelte/animate';
+	import { cubicOut } from 'svelte/easing';
+	import { fly } from 'svelte/transition';
 	import { untrack } from 'svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
 	const description =
-		'build an open source version of something that got worse on purpose. a hack club ysws.';
+		'build an open source version of something that got worse on purpose. a hack club "you ship, we ship" event.';
+
+	// distinct from the 4 bottom showcase cards (FreeTube, RYD, Immich, Ploopy Headphones)
+	const heroMosaic = [
+		{
+			src: '/examples/jellyfin.webp',
+			alt: 'Jellyfin open source media streaming dashboard',
+			label: 'Jellyfin',
+			url: 'https://jellyfin.org/',
+			fit: 'cover' as const,
+			pos: 'top center',
+			bg: '#101010',
+			tilt: '-1.5deg'
+		},
+		{
+			src: '/examples/ublock.webp',
+			alt: 'uBlock Origin blocking ads and trackers on a webpage',
+			label: 'uBlock Origin',
+			url: 'https://ublockorigin.com/',
+			fit: 'cover' as const,
+			pos: 'top right',
+			bg: '#f5f5f5',
+			tilt: '1.2deg'
+		},
+		{
+			src: '/examples/localsend.webp',
+			alt: 'LocalSend transferring files directly over local Wi-Fi',
+			label: 'LocalSend',
+			url: 'https://localsend.org/',
+			fit: 'cover' as const,
+			pos: 'center',
+			bg: '#e8f1fb',
+			tilt: '1deg'
+		},
+		{
+			src: '/examples/excalidraw.webp',
+			alt: 'Excalidraw open source hand-drawn whiteboard canvas',
+			label: 'Excalidraw',
+			url: 'https://excalidraw.com/',
+			fit: 'cover' as const,
+			pos: 'top center',
+			bg: '#ffffff',
+			tilt: '-1.2deg'
+		}
+	];
+
+	type Category = 'all' | 'software' | 'extension' | 'hardware';
+
+	const examples = [
+		{
+			id: 'freetube',
+			category: 'software' as const,
+			categoryLabel: 'desktop app',
+			problemTitle: 'youtube',
+			when: 'oct 2023',
+			was: 'watch with an ad blocker',
+			now: 'allow ads or pay',
+			fixName: 'FreeTube',
+			fixSummary:
+				'an open source desktop player for youtube with no ads, no tracking, and local subscriptions.',
+			fixUrl: 'https://freetubeapp.io/',
+			fixRepo: 'https://github.com/FreeTubeApp/FreeTube',
+			repoLabel: 'github',
+			image: '/examples/freetube.webp',
+			imageAlt: 'FreeTube desktop player showing a video with no ads',
+			imageFit: 'cover' as const,
+			imageBg: '#ffffff'
+		},
+		{
+			id: 'ryd',
+			category: 'extension' as const,
+			categoryLabel: 'browser extension',
+			problemTitle: 'youtube dislikes',
+			when: 'nov 2021',
+			was: 'check if a tutorial works',
+			now: 'dislikes hidden',
+			fixName: 'Return YouTube Dislike',
+			fixSummary:
+				'a tiny browser extension that puts the dislike count right back where it used to be.',
+			fixUrl: 'https://returnyoutubedislike.com/',
+			fixRepo: 'https://github.com/Anarios/return-youtube-dislike',
+			repoLabel: 'github',
+			image: '/examples/ryd.webp',
+			imageAlt: 'YouTube like and dislike count bar restored by Return YouTube Dislike',
+			imageFit: 'contain' as const,
+			imageBg: '#0f0f0f'
+		},
+		{
+			id: 'immich',
+			category: 'software' as const,
+			categoryLabel: 'photos / cloud',
+			problemTitle: 'snapchat',
+			when: 'sep 2025',
+			was: 'unlimited memories',
+			now: '5gb free, then pay',
+			fixName: 'Immich',
+			fixSummary:
+				'open source photo and video backup you control, with auto-uploads and memories and no storage cap.',
+			fixUrl: 'https://immich.app/',
+			fixRepo: 'https://github.com/immich-app/immich',
+			repoLabel: 'github',
+			image: '/examples/immich.webp',
+			imageAlt: 'Immich web and mobile photo backup screens',
+			imageFit: 'contain' as const,
+			imageBg: '#0d0f14'
+		},
+		{
+			id: 'ploopy',
+			category: 'hardware' as const,
+			categoryLabel: 'hardware',
+			problemTitle: 'wireless headphones',
+			when: '2020s',
+			was: 'repairable & wired',
+			now: 'glued shut, dead battery',
+			fixName: 'Ploopy Headphones',
+			fixSummary: 'open-source 3D-printed headphones with a repairable RP2040 board and no glue.',
+			fixUrl: 'https://ploopy.co/headphones/',
+			fixRepo: 'https://github.com/ploopyco/headphones',
+			repoLabel: 'open files',
+			image: '/examples/ploopy.webp',
+			imageAlt: 'Ploopy Headphones open-source 3D-printed red headphones resting on a desk stand',
+			imageFit: 'cover' as const,
+			imageBg: '#f6f6f6'
+		}
+	];
+
+	const filterTabs: TabItem[] = [
+		{ value: 'all', label: 'all fixes' },
+		{ value: 'extension', label: 'browser extensions' },
+		{ value: 'software', label: 'apps & web' },
+		{ value: 'hardware', label: 'hardware' }
+	];
+
+	let activeFilter = $state<string>('all');
+	const filteredExamples = $derived(
+		activeFilter === 'all' ? examples : examples.filter((e) => e.category === activeFilter)
+	);
+
+	let armed = $state<Record<string, boolean>>({});
+	let revealed = $state<Record<string, boolean>>({});
+
+	// reactive guarded scroll-reveal attachment: skips reduced-motion & already-visible blocks
+	function scrollReveal(key: string, threshold = 0.16) {
+		return (el: HTMLElement) => {
+			if (typeof IntersectionObserver === 'undefined' || prefersReducedMotion()) {
+				return;
+			}
+			const rect = el.getBoundingClientRect();
+			if (rect.top < window.innerHeight * 0.92) {
+				return;
+			}
+			armed[key] = true;
+			const io = new IntersectionObserver(
+				(entries) => {
+					if (entries.some((entry) => entry.isIntersecting)) {
+						revealed[key] = true;
+						io.disconnect();
+					}
+				},
+				{ threshold }
+			);
+			io.observe(el);
+			return () => io.disconnect();
+		};
+	}
+
+	const ideas = [
+		{
+			tier: 'small & simple',
+			time: '1 to 5 hrs',
+			tag: 'good first build',
+			tilt: -1.2,
+			points: [
+				'a browser extension that hides shorts, popups, or cookie banners',
+				'a clean recipe page that skips the ten-paragraph story',
+				'a simple file converter with zero sketchy download buttons'
+			]
+		},
+		{
+			tier: 'weekend project',
+			time: '5 to 15 hrs',
+			tag: 'a bit bigger',
+			tilt: 0.8,
+			points: [
+				'an ad-free frontend for a site you check every day',
+				'a lightweight notes or habit tracker with no account wall',
+				'a clean RSS reader so you pick your own feed'
+			]
+		},
+		{
+			tier: 'bigger build',
+			time: '15+ hrs',
+			tag: 'software or hardware',
+			tilt: -0.9,
+			points: [
+				'custom firmware to unlock a locked-down gadget',
+				'an open hardware build with repairable, off-the-shelf parts',
+				'a self-hosted replacement for a subscription app'
+			]
+		}
+	];
+
+	const steps = [
+		{
+			num: '01',
+			title: 'pick something annoying',
+			copy: 'find an app, site, extension, or gadget that got worse on purpose. small fixes count just as much as big ones.'
+		},
+		{
+			num: '02',
+			title: 'build it open source',
+			copy: 'make a cleaner version people can actually use and tweak. track coding with hackatime, or keep a quick journal for hardware.'
+		},
+		{
+			num: '03',
+			title: 'ship for rolls & prizes',
+			copy: 'send your project in for a quick review. your hours turn into rolls that you trade in the shop for parts and prizes.'
+		}
+	];
+
+	const quickFacts = [
+		{ big: 'open source', small: 'build, share & remix' },
+		{ big: '13 to 18', small: 'open to all teen makers' },
+		{ big: 'solo builds', small: 'code, web, or hardware' },
+		{ big: 'hours → rolls', small: 'redeem for parts & prizes' }
+	];
+
+	const checklist = [
+		'a laptop, tablet, or workbench (no fancy gear needed)',
+		'a public repo on github so anyone can inspect and use your fix',
+		'hackatime for code, or a simple build log for hardware',
+		'no prior experience needed — beginners are welcome here'
+	];
+
+	const sampleReceiptItems: ReceiptLine[] = [
+		{ label: 'coding time', value: '10 hrs', note: 'ad-free video player' },
+		{ label: 'rolls per hour', value: '5 rolls', note: 'depends on project scope' },
+		{ label: 'ai help used', value: 'none', note: 'optional, counts 1/3 if used' }
+	];
 
 	// from outernet, a hack club hackathon in 2023. cc by 4.0, credited in the footer
 	const photos = [
 		{
 			src: '/photos/outernet-65.webp',
-			alt: 'a big wooden hall full of teens working at long tables'
+			alt: 'a bright wooden lodge full of teens eating and hanging out at tables',
+			caption: 'lunch break in the lodge'
 		},
 		{
 			src: '/photos/outernet-61.webp',
-			alt: 'someone soldering a tiny circuit board with tweezers'
+			alt: 'two teens closely soldering a small green circuit board together',
+			caption: 'soldering a circuit board'
 		},
-		{ src: '/photos/outernet-50.webp', alt: 'two teens coding on laptops at a table by a window' },
+		{
+			src: '/photos/outernet-50.webp',
+			alt: 'teens working on laptops and checking a phone around an orange-covered table by a window',
+			caption: 'tinkering by the window'
+		},
 		{
 			src: '/photos/outernet-110.webp',
-			alt: 'everyone at outernet in a group photo in front of a barn'
-		}
-	];
-
-	// real changes, checked against the news. keep them ones teens actually run into
-	const worse = [
-		{
-			name: 'youtube',
-			when: 'oct 2023',
-			tag: 'software',
-			was: 'watch with an ad blocker',
-			now: 'allow ads or pay for premium'
-		},
-		{
-			name: 'snapchat',
-			when: 'sep 2025',
-			tag: 'mobile / cloud',
-			was: 'unlimited memories',
-			now: '5gb free, then pay'
-		},
-		{
-			name: 'hp printers',
-			when: '2023',
-			tag: 'hardware / firmware',
-			was: 'any ink cartridge',
-			now: 'hp ink only'
+			alt: 'a big group photo of everyone at outernet in front of a wooden cabin',
+			caption: 'the outernet group photo'
 		}
 	];
 
@@ -65,28 +291,43 @@
 		{
 			value: 'who',
 			title: 'who can join?',
-			content: 'anyone aged 13 to 18 (verified through hack club auth).'
+			content:
+				"any teen aged 13 to 18! you'll verify your age through hack club auth before you ship."
+		},
+		{
+			value: 'beginner',
+			title: "i'm new to coding. can i still join?",
+			content:
+				"yes! beginners are super welcome. you don't have to build the next linux. a small browser extension, a simple web app, or a neat script that fixes one annoying thing is a great project."
+		},
+		{
+			value: 'rolls',
+			title: "what's a ysws and what are rolls?",
+			content:
+				'ysws means "you ship, we ship": you build a project, share it, and we ship you prizes. rolls are points you earn for every hour you build, which you trade in the shop for parts, tools, and other cool stuff.'
 		},
 		{
 			value: 'when',
-			title: 'when does it start?',
-			content: 'soon. it runs for 6 weeks, rsvp to hear first.'
+			title: 'when does it run?',
+			content:
+				"we're still locking in the exact dates (6 weeks total). rsvp above and we'll ping you on slack once it opens."
 		},
 		{
 			value: 'ai',
 			title: 'can i use ai?',
 			content:
-				'for code, yes, as long as you say so. it counts for a third of your time. not for hardware design.'
+				'for code, yep, just tell us when you ship (ai-assisted hours count for a third of your time so things stay fair). hardware designs need to be your own.'
 		},
 		{
 			value: 'solo',
 			title: 'can i work with friends?',
-			content: 'no, every project is solo.'
+			content:
+				"projects are solo this time, but you're totally welcome to hang out, bounce ideas around, and help each other in #unenshittify on slack!"
 		},
 		{
 			value: 'old',
-			title: 'can i keep working on an old project?',
-			content: 'yes, but only hours after launch count.'
+			title: 'what about a project i already started?',
+			content: 'bring it along! only the new hours you put in after the event starts will count.'
 		}
 	];
 
@@ -100,38 +341,6 @@
 			});
 		}
 	});
-
-	const howTimeline: TimelineItem[] = [
-		{
-			id: 'pick',
-			title: '1 · pick something made worse on purpose',
-			description: 'an app, a website, a gadget, or custom firmware.',
-			icon: 'search'
-		},
-		{
-			id: 'build',
-			title: '2 · build an open source version',
-			description:
-				'people could actually switch to it. hackatime tracks your coding hours, and hardware gets a journal.',
-			icon: 'code'
-		},
-		{
-			id: 'ship',
-			title: '3 · ship it and turn hours into rolls',
-			description:
-				'after a review, your hours turn into rolls, and rolls turn into parts and prizes.',
-			icon: 'gift'
-		}
-	];
-
-	const sampleReceiptItems: ReceiptLine[] = [
-		{ label: 'hackatime coding', value: '10.0 hrs', note: 'ad-free youtube client' },
-		{ label: 'tier 3 multiplier', value: '6.5 rolls/hr' },
-		{ label: 'declared ai adjustment', value: '-0.0 hrs', tone: 'deflation' }
-	];
-
-	// slightly different pen strokes, so they look hand-drawn
-	const strikes = ['M2 6C30 3 60 8 98 4', 'M2 4C35 7 65 3 98 6', 'M2 5C25 7 70 2 98 5'];
 </script>
 
 <svelte:head>
@@ -139,357 +348,476 @@
 	<meta name="description" content={description} />
 	<meta property="og:title" content="unenshittify" />
 	<meta property="og:description" content={description} />
-	<!-- the picture slack and discord show when someone posts the link -->
 	<meta property="og:image" content="{page.url.origin}/og.png" />
 	<meta name="twitter:card" content="summary_large_image" />
 </svelte:head>
 
-<!-- the whole page is one sheet of toilet paper, hanging down from the top of the screen -->
-<main class="sheet ui-theme">
-	<Wobble tear={28} jitter={2} radius={6} />
+<div class="page-wrap ui-theme">
+	<!-- the hanging sheet of toilet paper over the pink tiled bathroom wall -->
+	<main class="sheet">
+		<Wobble tear={28} jitter={1.8} radius={6} seed={19} />
 
-	<div class="topbar">
-		<a class="flag" href="https://hackclub.com/">
-			<img
-				src="https://assets.hackclub.com/flag-orpheus-top.svg"
-				width="280"
-				height="158"
-				alt="hack club"
-			/>
-		</a>
-		<nav class="topnav" aria-label="site navigation">
-			<a class="docs-ghost" href="/docs">docs</a>
-		</nav>
-	</div>
+		<header class="topbar">
+			<a class="flag" href="https://hackclub.com/">
+				<img
+					src="https://assets.hackclub.com/flag-standalone.svg"
+					width="526"
+					height="184"
+					alt="hack club"
+				/>
+			</a>
+			<nav class="topnav" aria-label="site navigation">
+				<Button href="/docs" variant="primary" size="sm" wobble="interact">docs ↗</Button>
+			</nav>
+		</header>
 
-	<section class="hero">
-		<div class="hero-head">
-			<div>
+		<!-- HERO SQUARE (Split + Real Fix Mosaic) -->
+		<section class="square hero">
+			<div class="hero-left">
+				<p class="eyebrow">a hack club "you ship, we ship" · dates tbd</p>
 				<h1>unenshittify</h1>
-				<p class="kicker">a hack club ysws</p>
-			</div>
-			<img
-				class="mascot"
-				src="/mascot.svg"
-				width="300"
-				height="300"
-				fetchpriority="high"
-				alt="a toilet paper roll with a cute face"
-			/>
-		</div>
-
-		<p class="lede">
-			ever felt like the internet
-			<span class="lede-line"><mark class="hl">isn't the same</mark> as it used to be?</span>
-		</p>
-		<p class="sublede">
-			apps and gadgets keep getting worse on purpose. build an open source version that doesn't, and
-			get rolls for every hour you put in.
-		</p>
-		<RsvpForm
-			where="top"
-			answer={form}
-			user={data.user}
-			alreadyRsvped={data.alreadyRsvped}
-			hcaEnabled={data.hcaEnabled}
-			hcaUrl={data.hcaUrl}
-		/>
-		<RsvpVisualizer initialStats={data.rsvpStats} refreshKey={rsvpRefreshKey} />
-	</section>
-
-	<hr class="perf" />
-
-	<section class="sec">
-		<div class="sec-head-row">
-			<h2>made worse on purpose</h2>
-			<Sticker tilt={-4} variant="accent" wobble="interact">real examples</Sticker>
-		</div>
-
-		<div class="worse-grid">
-			{#each worse as thing, i (thing.name)}
-				<Card layered paper={true} seed={101 + i * 137} padding="md" wobble="always">
-					<div class="worse-top">
-						<h3>{thing.name}</h3>
-						<div class="worse-tags">
-							<Badge size="sm">{thing.when}</Badge>
-							<Badge size="sm" variant="accent">{thing.tag}</Badge>
-						</div>
-					</div>
-					<p class="worse-diff">
-						<s>
-							<span class="sr-only">used to be:</span>
-							{thing.was}
-							<svg class="strike" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
-								<path d={strikes[i % strikes.length]} />
-							</svg>
-						</s>
-						<span class="now">
-							<svg class="arrow" viewBox="0 0 24 12" aria-hidden="true">
-								<path d="M1 6.5C8 5.5 14 7 21 6M16.5 2.5 21 6l-4.5 3.5" />
-							</svg>
-							<span class="sr-only">now:</span>
-							{thing.now}
-						</span>
-					</p>
-				</Card>
-			{/each}
-		</div>
-		<p class="more">
-			you probably use something like this every day. pick one and build the version that doesn't.
-		</p>
-	</section>
-
-	<hr class="perf" />
-
-	<section class="sec">
-		<h2>how it works</h2>
-		<div class="how-split">
-			<Timeline items={howTimeline} label="how it works" />
-			<Receipt
-				title="ROLL LEDGER SLIP"
-				subtitle="example approved ship"
-				ticketId="#UN-042"
-				items={sampleReceiptItems}
-				totalLabel="PAYOUT"
-				totalValue="65 ROLLS"
-				stamp="APPROVED"
-				stampVariant="approved"
-			/>
-		</div>
-		<p class="more">the full rules are in <a href="/docs">the docs</a>.</p>
-	</section>
-
-	<hr class="perf" />
-
-	<section class="sec">
-		<div class="sec-head-row">
-			<h2>this is hack club</h2>
-			<Sticker tilt={3} variant="accent" wobble="interact">outernet, 2023</Sticker>
-		</div>
-		<div class="photos">
-			{#each photos as photo, i (photo.src)}
-				<!-- tilted a little either way, like photos pinned to a board -->
-				<figure class="photo" style:--tilt="{i % 2 ? 1.2 : -1.2}deg">
-					<img
-						src={photo.src}
-						alt={photo.alt}
-						width="1200"
-						height="800"
-						loading="lazy"
-						decoding="async"
+				<p class="headline">
+					build an open source version of something that got
+					<mark class="hl">worse on purpose</mark>.
+				</p>
+				<p class="hero-sub">
+					build a small extension or spend a few weeks on hardware. earn rolls for the hours you put
+					in and trade them for parts and prizes.
+				</p>
+				<div class="hero-rsvp">
+					<RsvpForm
+						where="top"
+						answer={form}
+						user={data.user}
+						alreadyRsvped={data.alreadyRsvped}
+						hcaEnabled={data.hcaEnabled}
+						hcaUrl={data.hcaUrl}
 					/>
-				</figure>
-			{/each}
-		</div>
-		<p class="more">
-			teens building things at outernet, a hack club hackathon. unenshittify is online, so you build
-			from wherever you are.
-		</p>
-	</section>
+					<RsvpVisualizer initialStats={data.rsvpStats} refreshKey={rsvpRefreshKey} />
+				</div>
+			</div>
 
-	<hr class="perf" />
+			<div class="hero-right">
+				<div class="hero-mosaic">
+					{#each heroMosaic as m, i (m.label)}
+						<div class="mosaic-deal" style:--deal="{80 + i * 75}ms">
+							<figure class="mosaic-tile" style:--tilt={m.tilt}>
+								<Card paper seed={211 + i * 53} padding="sm" wobble="interact" class="tile-card">
+									<a
+										class="mosaic-img"
+										href={m.url}
+										target="_blank"
+										rel="noreferrer"
+										style:background-color={m.bg}
+									>
+										<img
+											src={m.src}
+											alt={m.alt}
+											width="960"
+											height="600"
+											style:object-fit={m.fit}
+											style:object-position={m.pos}
+										/>
+									</a>
+									<figcaption>{m.label}</figcaption>
+								</Card>
+							</figure>
+						</div>
+					{/each}
+				</div>
+				<img
+					class="hero-seal"
+					src="/mascot.svg"
+					width="300"
+					height="300"
+					fetchpriority="high"
+					alt="unenshittify toilet paper mascot"
+				/>
+			</div>
+		</section>
 
-	<section class="sec">
-		<div class="sec-head-row">
-			<h2>faq</h2>
-			<a href="/docs#faq">more in the docs →</a>
-		</div>
-		<Accordion items={faqItems} bind:value={openFaq} wobble="always" />
-	</section>
+		<hr class="perf" />
 
-	<hr class="perf" />
-
-	<section id="in" class="sec bottom">
-		<Card
-			variant="default"
-			torn
-			tornEdges={['top', 'bottom']}
-			tornIntensity={18}
-			seed={505}
-			paper
-			padding="lg"
+		<!-- AT-A-GLANCE STRIP -->
+		<section
+			class={['square facts', armed.facts && 'js-reveal-armed', revealed.facts && 'is-in']}
+			aria-label="event quick facts"
+			{@attach scrollReveal('facts', 0.2)}
 		>
-			<h2>in?</h2>
-			<p class="in-copy">rsvp to hear when it starts.</p>
-			<RsvpForm
-				where="bottom"
-				answer={form}
-				user={data.user}
-				alreadyRsvped={data.alreadyRsvped}
-				hcaEnabled={data.hcaEnabled}
-				hcaUrl={data.hcaUrl}
-			/>
-		</Card>
-	</section>
-</main>
+			{#each quickFacts as fact, i (fact.big)}
+				<div class="fact" style:--stagger="{i * 60}ms">
+					<strong>{fact.big}</strong>
+					<span>{fact.small}</span>
+				</div>
+			{/each}
+		</section>
 
-<SiteFooter showMascot showPhotoCredit />
+		<hr class="perf" />
+
+		<!-- REAL EXAMPLES SHOWCASE -->
+		<section
+			id="examples"
+			class={['square', armed.examples && 'js-reveal-armed', revealed.examples && 'is-in']}
+			{@attach scrollReveal('examples', 0.1)}
+		>
+			<div class="sec-head">
+				<div>
+					<h2>real fixes people actually built</h2>
+					<p class="sec-sub">
+						before and after, from a small browser extension to 3D-printed open hardware headphones.
+					</p>
+				</div>
+				<Tabs
+					items={filterTabs}
+					bind:value={activeFilter}
+					label="filter examples"
+					size="sm"
+					wobble="interact"
+					class="filter-tabs"
+				/>
+			</div>
+
+			<div
+				class="examples-shell"
+				{@attach (container) => {
+					const inner = container.firstElementChild as HTMLElement | null;
+					return inner ? observeSmoothHeight(container, inner, 280) : undefined;
+				}}
+			>
+				<div class="examples-grid">
+					{#each filteredExamples as ex, i (ex.id)}
+						<div
+							class="ex-card-slot"
+							animate:flip={{ duration: motionMs(260), easing: cubicOut }}
+							in:fly={{ y: 10, duration: motionMs(220), delay: motionMs(i * 45), easing: cubicOut }}
+						>
+							<RealFixCard example={ex} seed={101 + i * 137} />
+						</div>
+					{/each}
+				</div>
+			</div>
+			<p class="examples-note">
+				yours doesn't have to be anywhere near this big. a small extension, a script, or a
+				single-page tool counts.
+			</p>
+		</section>
+
+		<hr class="perf" />
+
+		<!-- BEGINNER IDEAS -->
+		<section
+			id="ideas"
+			class={['square', armed.ideas && 'js-reveal-armed', revealed.ideas && 'is-in']}
+			{@attach scrollReveal('ideas', 0.15)}
+		>
+			<div class="sec-head sec-head-ideas">
+				<div>
+					<h2>not sure where to start?</h2>
+					<p class="sec-sub">pick whatever size sounds fun and fits your week.</p>
+				</div>
+				<Sticker tilt={-3} variant="accent" wobble="interact">any skill level</Sticker>
+			</div>
+
+			<div class="ideas-grid">
+				{#each ideas as idea, i (idea.tier)}
+					<div class="idea-slot" style:--stagger="{i * 95}ms">
+						<WiggleCard
+							seed={313 + i * 97}
+							tilt={idea.tilt}
+							padding="md"
+							tape="pink"
+							tapeWidth={70}
+							tapeHeight={20}
+							tapeTilt={i % 2 ? 2 : -2}
+							shadow="4px 4px 0 var(--ui-border, #2b0f54)"
+						>
+							<div class="idea-head">
+								<h3>{idea.tier}</h3>
+								<span class="idea-time">{idea.time}</span>
+							</div>
+							<p class="idea-tag">{idea.tag}</p>
+							<ul class="idea-list">
+								{#each idea.points as pt (pt)}
+									<li>{pt}</li>
+								{/each}
+							</ul>
+						</WiggleCard>
+					</div>
+				{/each}
+			</div>
+		</section>
+
+		<hr class="perf" />
+
+		<!-- HOW IT WORKS -->
+		<section
+			id="how"
+			class={['square', armed.how && 'js-reveal-armed', revealed.how && 'is-in']}
+			{@attach scrollReveal('how', 0.18)}
+		>
+			<div class="sec-head">
+				<div>
+					<h2>how it works</h2>
+					<p class="sec-sub">
+						three simple steps from "ugh, this app sucks" to prizes at your door.
+					</p>
+				</div>
+			</div>
+
+			<div class="steps-row">
+				{#each steps as step, i (step.num)}
+					<div class="step-card" style:--stagger="{i * 90}ms">
+						<WiggleCard
+							seed={421 + i * 71}
+							padding="md"
+							shadow="3px 3px 0 var(--ui-border, #2b0f54)"
+							class="step-wc"
+						>
+							<span class="step-num">{step.num}</span>
+							<h3>{step.title}</h3>
+							<p>{step.copy}</p>
+						</WiggleCard>
+						{#if i < steps.length - 1}
+							<span class="step-connector" aria-hidden="true">→</span>
+						{/if}
+					</div>
+				{/each}
+			</div>
+
+			<div class="how-bottom">
+				<div class="checklist-card">
+					<h3>what you'll need</h3>
+					<ul>
+						{#each checklist as item, i (item)}
+							<li style:--check-delay="{140 + i * 65}ms">
+								<span class="check" aria-hidden="true">✓</span>
+								<span>{item}</span>
+							</li>
+						{/each}
+					</ul>
+					<p class="checklist-foot">
+						want the full breakdown on rules, tiers, and shipping?
+						<a href="/docs">read the docs →</a>
+					</p>
+				</div>
+
+				<div class="receipt-wrap">
+					<div class="receipt-print">
+						<Receipt
+							title="sample roll slip"
+							subtitle="a 10-hour weekend project"
+							ticketId="#42"
+							items={sampleReceiptItems}
+							totalLabel="you get"
+							totalValue="50 rolls"
+							stamp="SHIPPED!"
+							stampVariant="approved"
+						/>
+					</div>
+				</div>
+			</div>
+		</section>
+
+		<hr class="perf" />
+
+		<!-- COMMUNITY GALLERY -->
+		<section
+			id="gallery"
+			class={['square', armed.gallery && 'js-reveal-armed', revealed.gallery && 'is-in']}
+			{@attach scrollReveal('gallery', 0.14)}
+		>
+			<div class="sec-head">
+				<div>
+					<h2>this is hack club</h2>
+					<p class="sec-sub">
+						teens building real stuff together. unenshittify is online, so join from your desk (or
+						wherever you are).
+					</p>
+				</div>
+				<Sticker tilt={3} variant="accent" wobble="interact">outernet, 2023</Sticker>
+			</div>
+
+			<div class="gallery">
+				{#each photos as photo, i (photo.src)}
+					<figure class="polaroid" style:--stagger="{i * 85}ms">
+						<WiggleCard
+							seed={511 + i * 67}
+							tilt={i % 2 ? 1.1 : -1.1}
+							padding="sm"
+							tape="pink"
+							tapeWidth={60}
+							tapeHeight={18}
+							tapeTilt={i % 2 ? -1.5 : 1.5}
+							shadow="4px 4px 0 var(--ui-border, #2b0f54)"
+						>
+							<img
+								src={photo.src}
+								alt={photo.alt}
+								width="1200"
+								height="800"
+								loading="lazy"
+								decoding="async"
+							/>
+							<figcaption>{photo.caption}</figcaption>
+						</WiggleCard>
+					</figure>
+				{/each}
+			</div>
+		</section>
+
+		<hr class="perf" />
+
+		<!-- FAQ -->
+		<section
+			id="faq"
+			class={['square faq-split', armed.faq && 'js-reveal-armed', revealed.faq && 'is-in']}
+			{@attach scrollReveal('faq', 0.14)}
+		>
+			<div class="faq-aside">
+				<h2>got questions?</h2>
+				<p>
+					no dumb questions here. if you're brand new to hack club or ysws events, check out the
+					docs or pop into <a href="https://hackclub.slack.com/archives/C0CLFFLE84B">
+						#unenshittify
+					</a>
+					on slack.
+				</p>
+				<Button href="/docs#faq" variant="primary" size="sm" wobble="interact">
+					more in the docs →
+				</Button>
+			</div>
+			<div class="faq-list">
+				<Accordion items={faqItems} bind:value={openFaq} wobble="always" />
+			</div>
+		</section>
+
+		<hr class="perf" />
+
+		<!-- BOTTOM CTA -->
+		<section
+			id="in"
+			class={['square bottom-cta', armed.cta && 'js-reveal-armed', revealed.cta && 'is-in']}
+			{@attach scrollReveal('cta', 0.18)}
+		>
+			<Card
+				variant="default"
+				torn
+				tornEdges={['top', 'bottom']}
+				tornIntensity={18}
+				seed={505}
+				paper
+				padding="lg"
+			>
+				<div class="cta-inner">
+					<div class="cta-copy">
+						<h2>ready to fix something?</h2>
+						<p>drop your email and we'll ping you when unenshittify opens.</p>
+						<RsvpForm
+							where="bottom"
+							answer={form}
+							user={data.user}
+							alreadyRsvped={data.alreadyRsvped}
+							hcaEnabled={data.hcaEnabled}
+							hcaUrl={data.hcaUrl}
+						/>
+					</div>
+					<img class="cta-mascot" src="/mascot.svg" width="300" height="300" alt="" />
+				</div>
+			</Card>
+		</section>
+	</main>
+
+	<SiteFooter showMascot showPhotoCredit />
+</div>
 
 <style>
+	.page-wrap {
+		--fill: var(--ui-bg, var(--color-paper));
+		--wobble-stroke: var(--ui-border, var(--color-ink));
+		--ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+		--ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+		--ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+		--ease-stamp: cubic-bezier(0.34, 1.56, 0.64, 1);
+		color: var(--ui-ink, var(--color-ink));
+	}
+
+	/* Clean tactile buttons: smooth color hover + instant scale(0.97) press detent (zero shake) */
+	.topnav :global(.ui-btn),
+	.faq-aside :global(.ui-btn) {
+		filter: drop-shadow(2px 2px 0 var(--ui-border, #2b0f54));
+		transition:
+			transform 120ms ease-out,
+			filter 120ms ease-out,
+			background-color 150ms ease;
+	}
+
+	.topnav :global(.ui-btn:active:not(:disabled)),
+	.faq-aside :global(.ui-btn:active:not(:disabled)) {
+		transform: scale(0.97);
+		filter: drop-shadow(1px 1px 0 var(--ui-border, #2b0f54));
+	}
+
+	/* --- Main hanging toilet paper sheet --- */
 	.sheet {
 		position: relative;
 		isolation: isolate;
-		--fill: var(--ui-bg, var(--color-paper));
-		--wobble-stroke: var(--ui-border, var(--color-ink));
-		color: var(--ui-ink, var(--color-ink));
-		--line: 4px;
-		--pad: 22px;
-		width: min(740px, 100% - 24px);
-		/* starts above the screen, so it looks like it hangs off the roll */
+		z-index: 2;
+		--pad: 20px;
+		width: min(1040px, 100% - 24px);
+		/* starts slightly above the viewport so it hangs naturally over the tiles */
 		margin: -16px auto 0;
-		padding: 16px 0 40px;
+		padding: 16px 0 48px;
 	}
 
+	/* --- Topbar --- */
 	.topbar {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: 12px;
-		padding: 8px var(--pad) 8px;
+		padding: 14px var(--pad) 16px;
+		border-bottom: 2px dashed var(--ui-border-soft, #d5c6bd);
 	}
 
 	.flag {
-		transform-origin: top left;
-		transition: rotate 0.2s;
+		display: inline-block;
+		transform-origin: center left;
+		transition: transform 180ms ease;
 	}
 
-	.flag:hover {
-		background: none;
-		rotate: -6deg;
+	@media (hover: hover) and (pointer: fine) {
+		.flag:hover {
+			background: none;
+			transform: rotate(-3deg);
+		}
 	}
 
 	.flag img {
-		width: 88px;
+		display: block;
+		width: 112px;
 		height: auto;
 	}
 
 	.topnav {
 		display: flex;
-		align-items: center;
-		gap: 14px;
-		font-family: var(--font-heading);
-		font-size: 0.95rem;
-	}
-
-	.topnav a {
-		text-decoration: none;
-	}
-
-	.topnav .docs-ghost {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		height: 32px;
-		padding: 0 12px;
-		border: 2px solid transparent;
-		border-radius: 10px;
-		background: transparent;
-		color: var(--ui-ink, var(--color-ink));
-		transition:
-			background-color 0.14s ease,
-			border-color 0.14s ease;
-	}
-
-	.topnav .docs-ghost:hover {
-		background: var(--ui-surface-muted, #f1e6dc);
-		border-color: var(--ui-border-soft, rgba(43, 15, 84, 0.28));
-	}
-
-
-	.hero {
-		position: relative;
-		padding: 12px var(--pad) 34px;
-	}
-
-	.hero-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-		margin-bottom: 16px;
-	}
-
-	.mascot {
-		width: 96px;
-		height: auto;
-		flex: none;
-		rotate: 6deg;
-	}
-
-	h1 {
-		font-size: 3rem;
-		line-height: 1;
-		overflow-wrap: anywhere;
-	}
-
-	.kicker {
-		margin: 6px 0 0;
-		color: var(--ui-muted, var(--color-eyes));
-	}
-
-	.lede {
-		font-family: var(--font-heading);
-		margin-bottom: 12px;
-		font-size: clamp(0.95rem, 3.7vw, 1.85rem);
-		line-height: 1.3;
-		color: var(--ui-ink, var(--color-ink));
-	}
-
-	.lede-line {
-		display: block;
-		white-space: nowrap;
-	}
-
-	.hl {
-		background: linear-gradient(
-			transparent 12%,
-			var(--ui-accent, var(--color-blush)) 12% 94%,
-			transparent 94%
-		);
-		color: var(--ui-accent-ink, inherit);
-		border-radius: 3px 6px 4px 5px;
-		padding: 0 5px;
-		margin: 0 -2px;
-		box-decoration-break: clone;
-		-webkit-box-decoration-break: clone;
-	}
-
-	.sublede {
-		margin-bottom: 26px;
-		font-size: 1rem;
-		line-height: 1.5;
-		color: var(--ui-muted, var(--color-eyes));
-	}
-
-	.sec {
-		padding: 34px var(--pad);
-	}
-
-	h2 {
-		font-size: 1.85rem;
-		line-height: 1.2;
-		margin-bottom: 18px;
-	}
-
-	.sec-head-row {
-		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		justify-content: space-between;
-		gap: 10px;
-		margin-bottom: 18px;
+		gap: 8px 14px;
+		font-family: var(--font-heading);
+		font-size: 0.92rem;
 	}
 
-	.sec-head-row h2 {
-		margin-bottom: 0;
+	/* --- Square sections & perforations --- */
+	.square {
+		padding: 36px var(--pad);
+		scroll-margin-top: 20px;
 	}
 
-	/* the perforation between two squares, drawn like the pills on the mascot */
 	.perf {
 		height: 10px;
 		border: 0;
-		margin: 0 6px;
+		margin: 0 8px;
 		background-color: #f1e6dc;
 		-webkit-mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='10'><g fill='%23000'><rect x='8' y='1' width='26' height='8' rx='4'/><rect x='48' y='0' width='24' height='9' rx='4.5'/><rect x='86' y='1.5' width='27' height='7.5' rx='3.75'/></g></svg>")
 			center / 120px 10px round no-repeat;
@@ -501,162 +829,851 @@
 		background-color: var(--ui-border-soft, #33312e);
 	}
 
-	/* made worse on purpose */
-
-	.worse-grid {
+	/* --- Hero (Split + Real Fix Mosaic) with risograph opening sequence --- */
+	.hero {
 		display: grid;
-		gap: 14px;
-	}
-
-	.worse-top {
-		display: flex;
-		flex-wrap: wrap;
+		gap: 32px;
 		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
-		margin-bottom: 8px;
+		padding-top: 34px;
+		padding-bottom: 42px;
 	}
 
-	.worse-top h3 {
-		font-size: 1.05rem;
-		margin: 0;
+	.eyebrow {
+		margin: 0 0 10px;
+		font-family: var(--font-heading);
+		font-size: 0.9rem;
+		color: var(--ui-muted, #6b4718);
+		animation: ink-rise 260ms var(--ease-out-expo) backwards;
 	}
 
-	.worse-tags {
-		display: flex;
-		gap: 6px;
-		flex-wrap: wrap;
+	h1 {
+		font-size: clamp(2.55rem, 7.5vw, 4.4rem);
+		line-height: 0.95;
+		letter-spacing: -0.01em;
+		margin: 0 0 14px;
+		overflow-wrap: anywhere;
+		will-change: transform;
+		animation: press-mask 380ms var(--ease-out-expo) 40ms backwards;
 	}
 
-	.worse-diff {
-		margin: 0;
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-		align-items: center;
+	@keyframes press-mask {
+		from {
+			clip-path: inset(100% 0 0 0);
+			transform: translate3d(0, 6px, 0);
+		}
+		to {
+			clip-path: inset(0 0 0 0);
+			transform: translate3d(0, 0, 0);
+		}
 	}
 
-	/* the old thing, crossed out by hand */
-	s {
+	@keyframes ink-rise {
+		from {
+			opacity: 0;
+			transform: translate3d(0, 6px, 0);
+		}
+		to {
+			opacity: 1;
+			transform: translate3d(0, 0, 0);
+		}
+	}
+
+	.headline {
+		max-width: 40ch;
+		font-family: var(--font-heading);
+		font-size: clamp(1.1rem, 2.3vw, 1.35rem);
+		line-height: 1.36;
+		margin: 0 0 12px;
+		color: var(--ui-ink, #2b0f54);
+		animation: ink-rise 280ms var(--ease-out-expo) 110ms backwards;
+	}
+
+	.hero-sub {
+		max-width: 48ch;
+		margin: 0 0 22px;
+		font-size: 0.96rem;
+		line-height: 1.5;
+		color: var(--ui-muted, #6b4718);
+		animation: ink-rise 280ms var(--ease-out-expo) 160ms backwards;
+	}
+
+	.hl {
+		white-space: nowrap;
+		background: linear-gradient(
+			transparent 14%,
+			var(--ui-accent, #ffbfea) 14% 94%,
+			transparent 94%
+		);
+		color: var(--ui-accent-ink, inherit);
+		border-radius: 4px 7px 4px 6px;
+		padding: 0 6px;
+		margin: 0 -2px;
+		background-repeat: no-repeat;
+		background-position: left center;
+		background-size: 100% 100%;
+		animation: hl-wipe 380ms var(--ease-out-expo) 180ms backwards;
+		box-decoration-break: clone;
+		-webkit-box-decoration-break: clone;
+	}
+
+	@keyframes hl-wipe {
+		from {
+			background-size: 0% 100%;
+		}
+		to {
+			background-size: 100% 100%;
+		}
+	}
+
+	.hero-rsvp {
+		max-width: 480px;
+		animation: ink-rise 280ms var(--ease-out-expo) 220ms backwards;
+	}
+
+	.hero-right {
 		position: relative;
-		text-decoration: none;
-		white-space: nowrap;
-		color: var(--ui-muted, var(--color-eyes));
+		padding-bottom: 12px;
 	}
 
-	.strike {
-		position: absolute;
-		left: -3px;
-		top: 50%;
-		width: calc(100% + 6px);
-		height: 10px;
-		translate: 0 -55%;
-		overflow: visible;
-	}
-
-	/* the arrow and what it's like now stay on one line together */
-	.now {
-		white-space: nowrap;
-		font-weight: 700;
-	}
-
-	.arrow {
-		display: inline-block;
-		width: 24px;
-		height: 12px;
-		margin: 0 4px;
-		vertical-align: middle;
-	}
-
-	.strike path,
-	.arrow path {
-		fill: none;
-		stroke: var(--ui-ink, var(--color-ink));
-		stroke-width: 2px;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-		vector-effect: non-scaling-stroke;
-	}
-
-	/* how it works */
-
-	.how-split {
+	.hero-mosaic {
 		display: grid;
-		gap: 22px;
-		align-items: start;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 12px;
 	}
 
-	.more {
-		margin-top: 24px;
+	/* Brisk scale(0.95) entrance on mount (never scale(0)), kept separate from hover */
+	.mosaic-deal {
+		will-change: transform, opacity;
+		animation: card-settle 280ms var(--ease-out-expo) var(--deal, 80ms) backwards;
 	}
 
-	.photos {
+	@keyframes card-settle {
+		from {
+			opacity: 0;
+			transform: scale(0.95) translate3d(0, 8px, 0);
+		}
+		to {
+			opacity: 1;
+			transform: scale(1) translate3d(0, 0, 0);
+		}
+	}
+
+	.mosaic-tile {
+		position: relative;
+		margin: 0;
+		transform: rotate(var(--tilt)) translate3d(0, 0, 0);
+		will-change: transform;
+		filter: drop-shadow(3px 3px 0 var(--ui-border, #2b0f54));
+		transition:
+			transform 180ms var(--ease-out-expo),
+			filter 180ms var(--ease-out-expo);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.mosaic-tile:hover {
+			z-index: 2;
+			transform: rotate(calc(var(--tilt) * 0.35)) translate3d(-2px, -3px, 0);
+			filter: drop-shadow(6px 6px 0 var(--ui-border, #2b0f54));
+		}
+
+		.mosaic-tile:hover .mosaic-img img {
+			transform: scale(1.04);
+		}
+	}
+
+	.mosaic-img img {
+		transition: transform 240ms var(--ease-out-expo);
+	}
+
+	.mosaic-tile:active {
+		transform: rotate(calc(var(--tilt) * 0.35)) translate3d(2px, 2px, 0);
+		filter: drop-shadow(1px 1px 0 var(--ui-border, #2b0f54));
+		transition:
+			transform 80ms ease-out,
+			filter 80ms ease-out;
+	}
+
+	.mosaic-tile :global(.tile-card .ui-card) {
+		padding: 7px 7px 9px;
+	}
+
+	.mosaic-tile :global(.tile-card .ui-card-body) {
+		display: grid;
+		gap: 6px;
+	}
+
+	.mosaic-img {
+		display: block;
+		aspect-ratio: 16 / 10;
+		overflow: hidden;
+		border-radius: 5px;
+		border: 1.5px solid var(--ui-border-soft, #d5c6bd);
+	}
+
+	.mosaic-img:hover {
+		background: none;
+	}
+
+	.mosaic-img img {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+
+	.mosaic-tile figcaption {
+		margin-top: 5px;
+		text-align: center;
+		font-family: var(--font-heading);
+		font-size: 0.78rem;
+		color: var(--ui-ink, #2b0f54);
+	}
+
+	.hero-seal {
+		position: absolute;
+		bottom: -16px;
+		right: -6px;
+		width: 72px;
+		height: auto;
+		transform: rotate(10deg);
+		will-change: transform;
+		filter: drop-shadow(2px 3px 0 rgba(43, 15, 84, 0.25));
+		transition: transform 200ms var(--ease-out-quint);
+		animation: seal-settle 300ms var(--ease-out-expo) 260ms backwards;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.hero-seal:hover {
+			transform: rotate(10deg) scale(1.06);
+		}
+	}
+
+	@keyframes seal-settle {
+		from {
+			opacity: 0;
+			transform: scale(0.92) rotate(4deg);
+		}
+		to {
+			opacity: 1;
+			transform: scale(1) rotate(10deg);
+		}
+	}
+
+	/* --- Quick facts strip --- */
+	.facts {
+		padding-top: 24px;
+		padding-bottom: 24px;
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 14px;
-		margin-top: 18px;
 	}
 
-	.photo {
-		margin: 0;
-		rotate: var(--tilt);
-		overflow: hidden;
-		border: 3px solid var(--ui-ink, #2b0f54);
+	.fact {
+		padding: 14px 16px;
 		border-radius: 10px;
-		background: var(--ui-beige, #f1e6dc);
-		box-shadow: 4px 4px 0 var(--ui-ink, #2b0f54);
+		border: 2px dashed var(--ui-border-soft, #d5c6bd);
+		background: color-mix(in srgb, var(--ui-surface, #ffffff) 65%, transparent);
+		display: grid;
+		gap: 2px;
+		text-align: center;
+		transition:
+			border-color 150ms ease,
+			background-color 150ms ease;
 	}
 
-	.photo img {
+	@media (hover: hover) and (pointer: fine) {
+		.fact:hover {
+			border-color: var(--ui-border, #2b0f54);
+			background: var(--ui-surface, #ffffff);
+		}
+	}
+
+	.facts.js-reveal-armed:not(.is-in) .fact {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+
+	.facts.js-reveal-armed.is-in .fact {
+		animation: card-settle 240ms var(--ease-out-expo) var(--stagger, 0ms) backwards;
+	}
+
+	.fact strong {
+		font-family: var(--font-heading);
+		font-size: 1.2rem;
+		font-weight: normal;
+		color: var(--ui-ink, #2b0f54);
+	}
+
+	.fact span {
+		font-size: 0.84rem;
+		color: var(--ui-muted, #6b4718);
+	}
+
+	/* --- Shared section headers --- */
+	.sec-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: 14px 20px;
+		margin-bottom: 24px;
+	}
+
+	h2 {
+		font-size: clamp(1.55rem, 4vw, 2.2rem);
+		line-height: 1.15;
+		margin: 0 0 6px;
+	}
+
+	.sec-sub {
+		margin: 0;
+		max-width: 56ch;
+		font-size: 0.96rem;
+		color: var(--ui-muted, #6b4718);
+	}
+
+	/* --- Filter tab switcher --- */
+	:global(.filter-tabs) {
+		width: auto;
+		flex: none;
+		max-width: 100%;
+	}
+
+	/* --- Examples gallery --- */
+	.examples-shell {
+		width: 100%;
+	}
+
+	.examples-grid {
+		display: grid;
+		gap: 20px;
+	}
+
+	.ex-card-slot {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.sec-head-ideas {
+		margin-bottom: 32px;
+	}
+
+	.examples-note {
+		margin: 20px 0 0;
+		font-size: 0.94rem;
+		color: var(--ui-muted, #6b4718);
+	}
+
+	/* --- Ideas sticky notes --- */
+	.ideas-grid {
+		display: grid;
+		gap: 22px;
+	}
+
+	.idea-slot {
+		display: flex;
+	}
+
+	#ideas.js-reveal-armed:not(.is-in) .idea-slot {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+
+	#ideas.js-reveal-armed.is-in .idea-slot {
+		animation: card-settle 260ms var(--ease-out-expo) var(--stagger, 0ms) backwards;
+	}
+
+	.idea-head {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 8px;
+		margin-bottom: 4px;
+	}
+
+	.idea-head h3 {
+		margin: 0;
+		font-size: 1.25rem;
+	}
+
+	.idea-time {
+		font-family: var(--ui-font-mono, monospace);
+		font-size: 0.78rem;
+		font-weight: 700;
+		color: var(--ui-muted, #6b4718);
+		white-space: nowrap;
+	}
+
+	.idea-tag {
+		align-self: flex-start;
+		margin: 0 0 12px;
+		padding: 2px 9px;
+		border-radius: 999px;
+		background: var(--ui-accent, #ffbfea);
+		color: var(--ui-accent-ink, #2b0f54);
+		font-size: 0.76rem;
+		font-family: var(--font-heading);
+	}
+
+	.idea-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 9px;
+		font-size: 0.9rem;
+		line-height: 1.45;
+		color: var(--ui-ink, #2b0f54);
+	}
+
+	.idea-list li {
+		position: relative;
+		padding-left: 16px;
+	}
+
+	.idea-list li::before {
+		content: '';
+		position: absolute;
+		left: 0;
+		top: 0.45em;
+		width: 8px;
+		height: 8px;
+		border-radius: 2px;
+		background: var(--ui-accent, #ffbfea);
+		border: 1.5px solid var(--ui-border, #2b0f54);
+	}
+
+	/* --- Real fixes scroll reveal (on shell so tab switches run flip/fly cleanly) --- */
+	#examples.js-reveal-armed:not(.is-in) .examples-shell {
+		opacity: 0;
+	}
+
+	#examples.js-reveal-armed.is-in .examples-shell {
+		animation: ink-rise 260ms var(--ease-out-expo) both;
+	}
+
+	/* --- How it works --- */
+	.steps-row {
+		display: grid;
+		gap: 18px;
+		margin-bottom: 26px;
+	}
+
+	.step-card {
+		position: relative;
+		display: flex;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.step-card:hover .step-num {
+			background: var(--ui-ink, #2b0f54);
+			color: var(--ui-ink-inverse, #fff5ed);
+		}
+
+		.step-card:hover .step-connector {
+			transform: translateX(3px);
+		}
+	}
+
+	.step-card :global(.step-wc .wc-body) {
+		padding: 18px;
+	}
+
+	.step-connector {
+		display: none;
+		transition: transform 160ms var(--ease-out-expo);
+	}
+
+	.step-num {
+		align-self: flex-start;
+		display: inline-grid;
+		place-items: center;
+		padding: 2px 10px;
+		margin-bottom: 10px;
+		border-radius: 6px;
+		border: 2px solid var(--ui-border, #2b0f54);
+		background: var(--ui-accent, #ffbfea);
+		color: var(--ui-accent-ink, #2b0f54);
+		font-family: var(--font-heading);
+		font-size: 0.85rem;
+		transition:
+			background-color 150ms ease,
+			color 150ms ease;
+	}
+
+	.step-card h3 {
+		margin: 0 0 6px;
+		font-size: 1.15rem;
+	}
+
+	.step-card p {
+		margin: 0;
+		font-size: 0.9rem;
+		line-height: 1.48;
+		color: var(--ui-muted, #6b4718);
+	}
+
+	.how-bottom {
+		display: grid;
+		gap: 24px;
+		align-items: center;
+	}
+
+	.checklist-card {
+		padding: 22px;
+		border-radius: 12px;
+		border: 2.5px dashed var(--ui-border-soft, #d5c6bd);
+		background: color-mix(in srgb, var(--ui-surface, #ffffff) 65%, transparent);
+	}
+
+	.checklist-card h3 {
+		margin: 0 0 12px;
+		font-size: 1.25rem;
+	}
+
+	.checklist-card ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 10px;
+		font-size: 0.94rem;
+		line-height: 1.45;
+	}
+
+	.checklist-card li {
+		display: flex;
+		align-items: flex-start;
+		gap: 10px;
+	}
+
+	.check {
+		flex: none;
+		display: inline-grid;
+		place-items: center;
+		width: 22px;
+		height: 22px;
+		border-radius: 6px;
+		border: 2px solid var(--ui-border, #2b0f54);
+		background: var(--ui-accent, #ffbfea);
+		color: var(--ui-accent-ink, #2b0f54);
+		font-size: 0.8rem;
+		font-weight: 700;
+	}
+
+	.checklist-foot {
+		margin: 16px 0 0;
+		font-size: 0.9rem;
+		color: var(--ui-muted, #6b4718);
+	}
+
+	.receipt-wrap {
+		display: flex;
+		justify-content: center;
+		transform: rotate(1.4deg);
+	}
+
+	.receipt-print {
+		transform-origin: center;
+	}
+
+	/* Guarded scroll choreography for #how: crisp thermal-printer unroll + single rubber-stamp settle */
+	#how.js-reveal-armed:not(.is-in) .step-card {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+
+	#how.js-reveal-armed.is-in .step-card {
+		animation: card-settle 260ms var(--ease-out-expo) var(--stagger, 0ms) backwards;
+	}
+
+	#how.js-reveal-armed:not(.is-in) .check {
+		opacity: 0;
+		transform: scale(0.9);
+	}
+
+	#how.js-reveal-armed.is-in .check {
+		animation: check-pop 200ms var(--ease-out-expo) var(--check-delay, 140ms) backwards;
+	}
+
+	@keyframes check-pop {
+		from {
+			opacity: 0;
+			transform: scale(0.9);
+		}
+		to {
+			opacity: 1;
+			transform: scale(1);
+		}
+	}
+
+	#how.js-reveal-armed:not(.is-in) .receipt-print {
+		clip-path: inset(0 0 100% 0);
+	}
+
+	#how.js-reveal-armed.is-in .receipt-print {
+		animation: receipt-unroll 460ms var(--ease-out-expo) 100ms backwards;
+	}
+
+	@keyframes receipt-unroll {
+		from {
+			clip-path: inset(0 0 100% 0);
+		}
+		to {
+			clip-path: inset(0 0 0% 0);
+		}
+	}
+
+	#how.js-reveal-armed:not(.is-in) .receipt-wrap :global(.ui-receipt-stamp) {
+		opacity: 0;
+		transform: scale(1.24) rotate(-9deg);
+	}
+
+	#how.js-reveal-armed.is-in .receipt-wrap :global(.ui-receipt-stamp) {
+		animation: stamp-slam 240ms var(--ease-stamp) 480ms backwards;
+	}
+
+	@keyframes stamp-slam {
+		0% {
+			opacity: 0;
+			transform: scale(1.24) rotate(-9deg);
+		}
+		100% {
+			opacity: 1;
+			transform: scale(1) rotate(-4deg);
+		}
+	}
+
+	/* --- Outernet gallery --- */
+	.gallery {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 16px;
+	}
+
+	.polaroid {
+		position: relative;
+		margin: 0;
+	}
+
+	#gallery.js-reveal-armed:not(.is-in) .polaroid {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+
+	#gallery.js-reveal-armed.is-in .polaroid {
+		animation: card-settle 260ms var(--ease-out-expo) var(--stagger, 0ms) backwards;
+	}
+
+	.polaroid img {
 		display: block;
 		width: 100%;
 		height: auto;
 		aspect-ratio: 3 / 2;
 		object-fit: cover;
+		border-radius: 5px;
+		border: 1.5px solid var(--ui-border-soft, #d5c6bd);
+		transition: filter 180ms ease;
 	}
 
-	/* the bottom of the sheet is torn off, so leave room for the teeth */
-	.bottom {
-		padding-bottom: 48px;
+	@media (hover: hover) and (pointer: fine) {
+		.polaroid:hover img {
+			filter: saturate(1.08) contrast(1.03);
+		}
 	}
 
-	.in-copy {
-		margin-bottom: 18px;
+	.polaroid figcaption {
+		margin-top: 8px;
+		text-align: center;
+		font-size: 0.8rem;
+		color: var(--ui-muted, #6b4718);
 	}
 
-	@media (min-width: 680px) {
+	/* --- FAQ --- */
+	.faq-split {
+		display: grid;
+		gap: 24px;
+		align-items: start;
+	}
+
+	#faq.js-reveal-armed:not(.is-in) .faq-aside,
+	#faq.js-reveal-armed:not(.is-in) .faq-list {
+		opacity: 0;
+	}
+
+	#faq.js-reveal-armed.is-in .faq-aside {
+		animation: ink-rise 260ms var(--ease-out-expo) both;
+	}
+
+	#faq.js-reveal-armed.is-in .faq-list {
+		animation: ink-rise 260ms var(--ease-out-expo) 60ms both;
+	}
+
+	.faq-aside p {
+		margin: 6px 0 16px;
+		font-size: 0.94rem;
+		line-height: 1.5;
+		color: var(--ui-muted, #6b4718);
+	}
+
+	/* --- Bottom CTA --- */
+	.bottom-cta {
+		padding-bottom: 52px;
+	}
+
+	#in.js-reveal-armed:not(.is-in) {
+		opacity: 0;
+		transform: scale(0.97);
+	}
+
+	#in.js-reveal-armed.is-in {
+		animation: card-settle 280ms var(--ease-out-expo) both;
+	}
+
+	.cta-inner {
+		display: grid;
+		gap: 20px;
+		align-items: center;
+	}
+
+	.cta-copy h2 {
+		margin-bottom: 8px;
+	}
+
+	.cta-copy p {
+		margin: 0 0 16px;
+		color: var(--ui-muted, #6b4718);
+	}
+
+	.cta-mascot {
+		width: 120px;
+		height: auto;
+		justify-self: center;
+		transform: rotate(-6deg);
+		transition: transform 200ms var(--ease-out-quint);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.cta-mascot:hover {
+			transform: rotate(-6deg) scale(1.05);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.eyebrow,
+		h1,
+		.headline,
+		.hero-sub,
+		.hl,
+		.hero-rsvp,
+		.mosaic-deal,
+		.hero-seal,
+		.fact,
+		.idea-slot,
+		.examples-shell,
+		.step-card,
+		.check,
+		.receipt-print,
+		.receipt-wrap :global(.ui-receipt-stamp),
+		.polaroid,
+		.faq-aside,
+		.faq-list,
+		#in {
+			animation: none;
+			transition: none;
+		}
+		.topnav :global(.ui-btn),
+		.faq-aside :global(.ui-btn),
+		.flag,
+		.mosaic-tile,
+		.mosaic-img img,
+		.step-connector,
+		.step-num,
+		.polaroid img,
+		.cta-mascot {
+			transition: none;
+		}
+	}
+
+	/* --- Responsive --- */
+	@media (min-width: 720px) {
 		.sheet {
-			--pad: 44px;
+			--pad: 40px;
 		}
 
 		.flag img {
-			width: 104px;
+			width: 126px;
 		}
 
-		.mascot {
-			width: 136px;
+		.hero {
+			grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+			gap: 36px;
+			padding-top: 40px;
+			padding-bottom: 46px;
 		}
 
-		h1 {
-			font-size: 4rem;
+		.hero-right {
+			padding-bottom: 0;
 		}
 
-		.sublede {
-			font-size: 1.125rem;
+		.hero-seal {
+			bottom: -24px;
+			right: -20px;
+			width: 82px;
 		}
 
-		.how-split {
-			grid-template-columns: 1.2fr 0.9fr;
+		.facts {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
 		}
-	}
 
-	@media (min-width: 1040px) {
-		/* room to spare: the mascot hangs off the edge of the sheet */
-		.mascot {
+		.examples-grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 22px;
+		}
+
+		.ideas-grid {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+
+		.steps-row {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			gap: 28px;
+		}
+
+		.step-connector {
 			position: absolute;
-			top: 16px;
-			right: -124px;
-			width: 204px;
+			top: 50%;
+			right: -24px;
+			translate: 0 -50%;
+			z-index: 2;
+			display: grid;
+			place-items: center;
+			width: 20px;
+			height: 20px;
+			font-family: var(--font-heading);
+			font-size: 1rem;
+			color: var(--ui-ink, #2b0f54);
+		}
+
+		.how-bottom {
+			grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+		}
+
+		.gallery {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 20px;
+		}
+
+		.faq-split {
+			grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.4fr);
+			gap: 32px;
+		}
+
+		.cta-inner {
+			grid-template-columns: minmax(0, 1.4fr) auto;
+		}
+
+		.cta-mascot {
+			width: 150px;
 		}
 	}
 </style>
