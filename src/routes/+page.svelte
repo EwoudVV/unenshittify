@@ -25,7 +25,7 @@
 	const description =
 		'build an open source version of something that got worse on purpose. a hack club "you ship, we ship" event.';
 
-	// distinct from the 4 bottom showcase cards (FreeTube, RYD, Immich, Openprinter)
+	// distinct from the 4 bottom showcase cards (FreeTube, RYD, Immich, Ploopy Headphones)
 	const heroMosaic = [
 		{
 			src: '/examples/jellyfin.webp',
@@ -130,21 +130,20 @@
 			imageBg: '#0d0f14'
 		},
 		{
-			id: 'openprinter',
+			id: 'ploopy',
 			category: 'hardware' as const,
 			categoryLabel: 'hardware',
-			problemTitle: 'hp printers',
-			when: '2023',
-			was: 'any ink cartridge',
-			now: 'hp ink only',
-			fixName: 'Openprinter',
-			fixSummary:
-				'a repairable open hardware inkjet printer with refillable cartridges and zero ink DRM.',
-			fixUrl: 'https://www.opentools.studio/',
-			fixRepo: 'https://github.com/OpenPrinters',
+			problemTitle: 'wireless headphones',
+			when: '2020s',
+			was: 'repairable & wired',
+			now: 'glued shut, dead battery',
+			fixName: 'Ploopy Headphones',
+			fixSummary: 'open-source 3D-printed headphones with a repairable RP2040 board and no glue.',
+			fixUrl: 'https://ploopy.co/headphones/',
+			fixRepo: 'https://github.com/ploopyco/headphones',
 			repoLabel: 'open files',
-			image: '/examples/openprinter.webp',
-			imageAlt: 'Openprinter open source inkjet printer sitting on a desk with printed sheets',
+			image: '/examples/ploopy.webp',
+			imageAlt: 'Ploopy Headphones open-source 3D-printed red headphones resting on a desk stand',
 			imageFit: 'cover' as const,
 			imageBg: '#f6f6f6'
 		}
@@ -192,9 +191,9 @@
 
 	const ideas = [
 		{
-			tier: 'tiny & mighty',
+			tier: 'small & simple',
 			time: '1 to 5 hrs',
-			tag: 'great first build',
+			tag: 'good first build',
 			tilt: -1.2,
 			points: [
 				'a browser extension that hides shorts, popups, or cookie banners',
@@ -203,9 +202,9 @@
 			]
 		},
 		{
-			tier: 'weekend build',
+			tier: 'weekend project',
 			time: '5 to 15 hrs',
-			tag: 'level up',
+			tag: 'a bit bigger',
 			tilt: 0.8,
 			points: [
 				'an ad-free frontend for a site you check every day',
@@ -214,7 +213,7 @@
 			]
 		},
 		{
-			tier: 'go wild',
+			tier: 'bigger build',
 			time: '15+ hrs',
 			tag: 'software or hardware',
 			tilt: -0.9,
@@ -255,12 +254,12 @@
 		'a laptop, tablet, or workbench (no fancy gear needed)',
 		'a public repo on github so anyone can inspect and use your fix',
 		'hackatime for code, or a simple build log for hardware',
-		'curiosity! beginners are completely welcome here'
+		'no prior experience needed — beginners are welcome here'
 	];
 
 	const sampleReceiptItems: ReceiptLine[] = [
 		{ label: 'coding time', value: '10 hrs', note: 'ad-free video player' },
-		{ label: 'rolls per hour', value: '6.5 rolls', note: 'depends on project scope' },
+		{ label: 'rolls per hour', value: '5 rolls', note: 'depends on project scope' },
 		{ label: 'ai help used', value: 'none', note: 'optional, counts 1/3 if used' }
 	];
 
@@ -311,7 +310,7 @@
 			value: 'when',
 			title: 'when does it run?',
 			content:
-				"jan 2 to feb 13, 2027 (6 weeks). rsvp above and we'll ping you on slack as soon as it starts."
+				"we're still locking in the exact dates (6 weeks total). rsvp above and we'll ping you on slack once it opens."
 		},
 		{
 			value: 'ai',
@@ -328,7 +327,7 @@
 		{
 			value: 'old',
 			title: 'what about a project i already started?',
-			content: 'bring it along! only the new hours you put in after jan 2 will count.'
+			content: 'bring it along! only the new hours you put in after the event starts will count.'
 		}
 	];
 
@@ -375,15 +374,15 @@
 		<!-- HERO SQUARE (Split + Real Fix Mosaic) -->
 		<section class="square hero">
 			<div class="hero-left">
-				<p class="eyebrow">a hack club "you ship, we ship" · jan 2 to feb 13, 2027</p>
+				<p class="eyebrow">a hack club "you ship, we ship" · dates tbd</p>
 				<h1>unenshittify</h1>
 				<p class="headline">
 					build an open source version of something that got
 					<mark class="hl">worse on purpose</mark>.
 				</p>
 				<p class="hero-sub">
-					start with a tiny extension or go all-in on hardware. earn rolls for every hour you build
-					and trade them for parts and prizes.
+					build a small extension or spend a few weeks on hardware. earn rolls for the hours you put
+					in and trade them for parts and prizes.
 				</p>
 				<div class="hero-rsvp">
 					<RsvpForm
@@ -465,7 +464,7 @@
 				<div>
 					<h2>real fixes people actually built</h2>
 					<p class="sec-sub">
-						before and after, from a weekend browser extension to an entire open source printer.
+						before and after, from a small browser extension to 3D-printed open hardware headphones.
 					</p>
 				</div>
 				<Tabs
@@ -498,8 +497,8 @@
 				</div>
 			</div>
 			<p class="examples-note">
-				yours doesn't have to be anywhere near this big! even a tiny browser extension, a simple
-				script, or a cleaner single-page tool counts.
+				yours doesn't have to be anywhere near this big. a small extension, a script, or a
+				single-page tool counts.
 			</p>
 		</section>
 
@@ -514,9 +513,7 @@
 			<div class="sec-head sec-head-ideas">
 				<div>
 					<h2>not sure where to start?</h2>
-					<p class="sec-sub">
-						yours doesn't have to be huge. pick whatever size feels fun and fits your week.
-					</p>
+					<p class="sec-sub">pick whatever size sounds fun and fits your week.</p>
 				</div>
 				<Sticker tilt={-3} variant="accent" wobble="interact">any skill level</Sticker>
 			</div>
@@ -561,7 +558,9 @@
 			<div class="sec-head">
 				<div>
 					<h2>how it works</h2>
-					<p class="sec-sub">three simple steps from "ugh, this app sucks" to prizes at your door.</p>
+					<p class="sec-sub">
+						three simple steps from "ugh, this app sucks" to prizes at your door.
+					</p>
 				</div>
 			</div>
 
@@ -610,7 +609,7 @@
 							ticketId="#42"
 							items={sampleReceiptItems}
 							totalLabel="you get"
-							totalValue="65 rolls"
+							totalValue="50 rolls"
 							stamp="SHIPPED!"
 							stampVariant="approved"
 						/>
@@ -678,7 +677,9 @@
 				<h2>got questions?</h2>
 				<p>
 					no dumb questions here. if you're brand new to hack club or ysws events, check out the
-					docs or pop into <a href="https://hackclub.slack.com/archives/C0CLFFLE84B">#unenshittify</a>
+					docs or pop into <a href="https://hackclub.slack.com/archives/C0CLFFLE84B">
+						#unenshittify
+					</a>
 					on slack.
 				</p>
 				<Button href="/docs#faq" variant="primary" size="sm" wobble="interact">
@@ -710,7 +711,7 @@
 				<div class="cta-inner">
 					<div class="cta-copy">
 						<h2>ready to fix something?</h2>
-						<p>drop your email and we'll ping you the moment unenshittify opens on jan 2.</p>
+						<p>drop your email and we'll ping you when unenshittify opens.</p>
 						<RsvpForm
 							where="bottom"
 							answer={form}

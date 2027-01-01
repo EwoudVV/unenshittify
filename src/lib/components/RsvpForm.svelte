@@ -134,7 +134,9 @@
 			<input type="hidden" name="where" value={where} />
 			<input type="hidden" name="email" value={activeUser.email} />
 			<div class="trap" aria-hidden="true">
-				<label>leave this empty <input name="leave_empty" tabindex="-1" autocomplete="off" /></label>
+				<label>
+					leave this empty <input name="leave_empty" tabindex="-1" autocomplete="off" />
+				</label>
 			</div>
 			<Button type="submit" variant="primary" size="lg" wobble="interact" loading={sending}>
 				{sending ? '...' : `rsvp as ${activeUser.name}`}
