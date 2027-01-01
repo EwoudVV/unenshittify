@@ -46,6 +46,12 @@
 		<Button variant="primary" wobble="interact" onclick={() => void goto('/projects/new')}>
 			add a project
 		</Button>
+		<Button variant="outline" wobble="interact" onclick={() => void goto('/projects/pitch')}>
+			<span class="btn-with-icon">
+				<Icon name="list-box" size={16} />
+				<span>{data.pitchCount > 0 ? `pitches (${data.pitchCount})` : 'pitches'}</span>
+			</span>
+		</Button>
 		{#if !data.hackatimeLinked && data.hackatimeLinkOpen}
 			<Button
 				variant="secondary"
@@ -99,13 +105,32 @@
 		</div>
 
 		{#if data.projects && data.projects.length > 0}
-			<p class="project-count">
-				{data.projects.length} {data.projects.length === 1 ? 'project' : 'projects'} · spend your
-				rolls in <a href="/shop">the shop</a>.
-			</p>
-			{#if !data.hackatimeLinked && data.hackatimeLinkOpen}
-				<p class="note">linking hackatime is optional. do it if your hours dont show up when you ship.</p>
-			{/if}
+			<div class="sub-header-row">
+				<div class="sub-header-copy">
+					<p class="project-count">
+						{data.projects.length} {data.projects.length === 1 ? 'project' : 'projects'} · spend your
+						rolls in <a href="/shop">the shop</a>.
+					</p>
+					{#if !data.hackatimeLinked && data.hackatimeLinkOpen}
+						<p class="note">
+							linking hackatime is optional. do it if your hours dont show up when you ship.
+						</p>
+					{/if}
+				</div>
+				<Button
+					variant="outline"
+					size="sm"
+					wobble="interact"
+					onclick={() => void goto('/projects/pitch')}
+				>
+					<span class="btn-with-icon">
+						<Icon name="list-box" size={15} />
+						<span>
+							{data.pitchCount > 0 ? `pitches (${data.pitchCount})` : 'pitches'}
+						</span>
+					</span>
+				</Button>
+			</div>
 		{/if}
 
 		{#if 'deleted' in data && data.deleted}
@@ -187,6 +212,20 @@
 		gap: 10px;
 	}
 
+	.sub-header-row {
+		margin-top: 12px;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px 16px;
+	}
+
+	.sub-header-copy {
+		display: grid;
+		gap: 4px;
+	}
+
 	.btn-with-icon {
 		display: inline-flex;
 		align-items: center;
@@ -194,7 +233,7 @@
 	}
 
 	.project-count {
-		margin-top: 10px;
+		margin: 0;
 		font-size: 0.95rem;
 		color: var(--ui-muted);
 	}

@@ -79,6 +79,11 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const hours =
 		ship.project.kind === 'software' ? await hackatimeHoursForShip(ship, ship.project.user) : null;
 
+	const approvedPitch = await getPrisma().pitch.findFirst({
+		where: { projectId: ship.project.id, status: 'approved' },
+		select: { id: true }
+	});
+
 	const number = ship.project.ships.length - ship.project.ships.findIndex((s) => s.id === ship.id);
 	return {
 		ship: {
@@ -104,6 +109,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			name: ship.project.name,
 			kind: ship.project.kind,
 			tier: ship.project.tier ? Number(ship.project.tier.replace('tier', '')) : null,
+			pitchApproved: approvedPitch !== null,
 			replacesWhat: ship.project.replacesWhat,
 			whatGotWorse: ship.project.whatGotWorse,
 			gotWorseLink: ship.project.gotWorseLink,

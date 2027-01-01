@@ -416,10 +416,34 @@ export async function submitReview(
 
 		let rolls: number | null = null;
 		if (approve && input.tier && input.approvedHours) {
-			await tx.project.update({
+			const tier = `tier${input.tier}` as const;
+			const before = await tx.project.findUniqueOrThrow({
 				where: { id: ship.project_id },
-				data: { tier: `tier${input.tier}` }
+				select: { name: true, tier: true }
 			});
+			await tx.project.update({ where: { id: ship.project_id }, data: { tier } });
+			if (before.tier !== tier) {
+				await logEvent(
+					{
+						actorType: 'staff',
+						actorId: staff.slackId,
+						domain: 'project',
+						action: 'project.tier_change',
+						targetType: 'project',
+						targetId: String(ship.project_id),
+						projectId: ship.project_id,
+						affectedUserId: ship.owner_id,
+						details: {
+							projectName: before.name,
+							fromTier: before.tier,
+							toTier: tier,
+							shipId,
+							source: 'ship_review'
+						}
+					},
+					tx
+				);
+			}
 			rolls = rollsFor(input.approvedHours, input.tier);
 			await creditRolls(tx, {
 				userId: ship.owner_id,

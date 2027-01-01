@@ -318,3 +318,34 @@ SOFTWARE.
 
 - **Stickers:** Metadata & CDN references in `src/lib/components/ui/hackclub-stickers.ts` come from the official **Hack Club Stickers Catalog** (`https://stickers.hackclub.com/catalog` / `https://stickers.hackclub.com/api/stickers`), preserving each sticker's original `artist` and `event` credit.
 - **Workspace Emojis (Cachet):** Custom workspace emojis synced into `slack_emojis` (`src/lib/server/emojis.ts`, `src/hooks.server.ts`, `scripts/sync-slack-emojis.ts`) are fetched from **Cachet** (`https://cachet.dunkirk.sh/emojis` — https://github.com/TaciturnAxolotl/cachet) and served from Hack Club's CDN (`emoji.slack-edge.com`).
+
+---
+
+## 11. Site Fonts (`static/fonts/pirkkala.ttf`, `static/fonts/pixellari.ttf`)
+
+- **Pirkkala:** by Otto Ojala, https://ottoojala.itch.io/pirkkala. **CC0 1.0 Universal** (public domain)
+- **Pixellari:** by Zacchary Dempsey-Plante, https://github.com/zedseven/Pixellari. **SIL Open Font License 1.1** (copy bundled at `static/fonts/pixellari-OFL.txt`)
+
+---
+
+## 12. Event Photos (`static/photos/outernet-*.webp`)
+
+- **Credit:** photos from Outernet by Hack Club, from https://github.com/hackclub/hackathon-photos
+- **License:** Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+- **Changes Made:** cropped, resized to 1200x800 and converted to WebP
+
+---
+
+## 13. Example Project Screenshots (`static/examples/*.webp`)
+
+Screenshots and product photos displayed on the landing page showcase come from each project's official repository or website. Trademarks and visual assets belong to their respective projects; they are shown strictly as open-source examples without implying endorsement.
+
+- **`jellyfin.webp`** — **Jellyfin** (https://github.com/jellyfin/jellyfin, **GPL-2.0**)
+- **`ublock.webp`** — **uBlock Origin** (https://github.com/gorhill/uBlock, **GPL-3.0**)
+- **`localsend.webp`** — **LocalSend** (https://github.com/localsend/localsend, **Apache-2.0**)
+- **`excalidraw.webp`** — **Excalidraw** (https://github.com/excalidraw/excalidraw, **MIT**)
+- **`freetube.webp`** — **FreeTube** (https://github.com/FreeTubeApp/FreeTube, **AGPL-3.0**)
+- **`ryd.webp`** — **Return YouTube Dislike** (https://github.com/Anarios/return-youtube-dislike, **GPL-3.0**)
+- **`immich.webp`** — **Immich** (https://github.com/immich-app/immich, **AGPL-3.0**)
+- **`ploopy.webp`** — **Ploopy Headphones** (`headphones.jpg` from https://github.com/ploopyco/headphones; hardware **CERN-OHL-S v2**, firmware **GPL-3.0**)
+- **Changes Made:** resized and converted to WebP for web performance.

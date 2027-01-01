@@ -44,7 +44,7 @@
 			path.startsWith('/ui') ||
 			path.startsWith('/auth') ||
 			/^\/projects\/[^/]+\/(edit|ship)$/.test(path) ||
-			/^\/review\/[^/]+$/.test(path) ||
+			(!path.startsWith('/review/pitches') && /^\/review\/[^/]+$/.test(path)) ||
 			/^\/admin\/projects\/[^/]+$/.test(path)
 		) {
 			return null;

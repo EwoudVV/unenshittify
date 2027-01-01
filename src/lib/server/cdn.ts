@@ -73,21 +73,29 @@ export function isAnimated(bytes: Uint8Array, ext: string): boolean {
  */
 const MAX_IMAGE_WIDTH = 1600;
 const WEBP_QUALITY = 86;
+/**
+ * a small file can unpack into a huge picture and fill the server's memory. anything over this
+ * (a 64 megapixel photo) is uploaded as it is, without converting
+ */
+const MAX_IMAGE_PIXELS = 64_000_000;
 
 export async function convertImageToWebp(
-	bytes: Uint8Array,
+	bytes: Uint8Array<ArrayBuffer>,
 	kind: { ext: string; type: string }
-): Promise<{ bytes: Uint8Array; ext: string; type: string }> {
+): Promise<{ bytes: Uint8Array<ArrayBuffer>; ext: string; type: string }> {
 	try {
 		const { default: sharp } = await import('sharp');
-		const out = await sharp(bytes, { failOn: 'none' })
+		// slower, but easy on the memory of the small server
+		sharp.concurrency(1);
+		sharp.cache(false);
+		const out = await sharp(bytes, { failOn: 'none', limitInputPixels: MAX_IMAGE_PIXELS })
 			.rotate()
 			.resize({ width: MAX_IMAGE_WIDTH, withoutEnlargement: true })
 			.webp({ quality: WEBP_QUALITY })
 			.toBuffer();
 		if (out.byteLength > 0 && out.byteLength < bytes.byteLength) {
 			return {
-				bytes: new Uint8Array(out.buffer, out.byteOffset, out.byteLength),
+				bytes: new Uint8Array(out),
 				ext: 'webp',
 				type: 'image/webp'
 			};

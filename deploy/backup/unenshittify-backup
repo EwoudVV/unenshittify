@@ -1,0 +1,59 @@
+#!/bin/bash
+# a daily copy of the site's postgres database, made by unenshittify-backup.timer.
+# the copies hold real names, birthdays and addresses, so only root can read them.
+# old copies are only deleted after the new one is made and checked.
+set -euo pipefail
+umask 077
+
+DB="${BACKUP_DB:-unenshittify}"
+DIR="${BACKUP_DIR:-/var/backups/unenshittify}"
+KEEP_DAILY="${KEEP_DAILY:-14}"
+KEEP_WEEKLY="${KEEP_WEEKLY:-8}"
+# tables that must be in every copy. without them the dump is broken, whatever its size
+MUST_HAVE="users projects ships rolls_ledger audit_events rsvps"
+
+# two runs at once would trip over each other
+mkdir -p "$DIR"
+exec 9>"$DIR/.lock"
+flock -n 9 || { echo "another backup is already running" >&2; exit 1; }
+
+mkdir -p "$DIR/daily" "$DIR/weekly"
+chmod 700 "$DIR" "$DIR/daily" "$DIR/weekly"
+
+# leftovers of a run that got killed
+rm -f "$DIR"/.partial-*
+
+name="$(date -u +%Y-%m-%d_%H%M%S).dump"
+partial="$DIR/.partial-$name"
+trap 'rm -f "$partial"' EXIT
+
+runuser -u postgres -- pg_dump --format=custom "$DB" >"$partial"
+
+# read the whole copy back, not just its first bytes, then look for the tables
+pg_restore --file=/dev/null "$partial"
+contents="$(pg_restore --list "$partial")"
+for table in $MUST_HAVE; do
+	if ! grep -q "TABLE DATA public $table " <<<"$contents"; then
+		echo "the copy has no data for the $table table, keeping the old copies" >&2
+		exit 1
+	fi
+done
+
+mv "$partial" "$DIR/daily/$name"
+
+# the first copy of each week is also kept as a weekly one (a hard link, so no extra space)
+week="$(date -u +%G-W%V)"
+if ! compgen -G "$DIR/weekly/${week}_*" >/dev/null; then
+	ln "$DIR/daily/$name" "$DIR/weekly/${week}_$name"
+fi
+
+# names sort by date, so the oldest come first
+prune() {
+	local files=("$1"/*.dump)
+	local extra=$((${#files[@]} - $2))
+	if ((extra > 0)); then rm -f -- "${files[@]:0:extra}"; fi
+}
+prune "$DIR/daily" "$KEEP_DAILY"
+prune "$DIR/weekly" "$KEEP_WEEKLY"
+
+echo "saved $DIR/daily/$name ($(du -h --apparent-size "$DIR/daily/$name" | cut -f1)), $(ls "$DIR/daily" | wc -l) daily and $(ls "$DIR/weekly" | wc -l) weekly copies"

@@ -134,7 +134,9 @@
 			<input type="hidden" name="where" value={where} />
 			<input type="hidden" name="email" value={activeUser.email} />
 			<div class="trap" aria-hidden="true">
-				<label>leave this empty <input name="leave_empty" tabindex="-1" autocomplete="off" /></label>
+				<label>
+					leave this empty <input name="leave_empty" tabindex="-1" autocomplete="off" />
+				</label>
 			</div>
 			<Button type="submit" variant="primary" size="lg" wobble="interact" loading={sending}>
 				{sending ? '...' : `rsvp as ${activeUser.name}`}
@@ -212,7 +214,7 @@
 			{:else if mine?.problem === 'broken'}
 				something broke on our end. try again in a bit?
 			{:else}
-				you will be added to #unenshittify on the hack club slack.
+				we'll add you to #unenshittify on the hack club slack.
 				{#if hcaEnabled}
 					or <a href="/auth/login?next=/">continue with hack club auth</a>.
 				{/if}

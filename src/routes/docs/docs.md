@@ -190,12 +190,12 @@ Every approved hour earns rolls. How many you get depends on your project’s ti
 
 The tiers 1-4:
 
-| Tier | Rolls per hour | What it is                                                                                                 |
-| :--- | :------------- | :--------------------------------------------------------------------------------------------------------- |
-| 1    | 4.5            | Small experiments                                                                                          |
-| 2    | 5              | A smaller project                                                                                          |
-| 3    | 6.5            | Substantial, several parts working together                                                                |
-| 4    | 7.5            | An ambitious, polished project, could become an actual product. Pitch it in #unenshittify before you do it |
+| Tier | Rolls per hour | What it is                                                                                                         |
+| :--- | :------------- | :----------------------------------------------------------------------------------------------------------------- |
+| 1    | 4.5            | Small experiments                                                                                                  |
+| 2    | 5              | A smaller project                                                                                                  |
+| 3    | 6.5            | Substantial, several parts working together                                                                        |
+| 4    | 7.5            | An ambitious, polished project, could become an actual product. Pitch it in #unenshittify-pitches before you do it |
 
 **The reviewer picks the tier**
 
@@ -240,6 +240,6 @@ Know another one? **Post it in #unenshittify.**
 
 **Does a frontend or client count?** Yes, if it strips out the bad part, like an ad-free client. Small forks and reskins don’t count (see section 3).
 
-**Which tier will I get?** The reviewer picks it when you ship. If you’re going for tier 4, pitch it in #unenshittify first (see section 8).
+**Which tier will I get?** The reviewer picks it when you ship. If you’re going for tier 4, pitch it in #unenshittify-pitches first (see section 8).
 
 **Still stuck?** Ask in #unenshittify-help.

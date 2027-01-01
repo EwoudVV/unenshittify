@@ -1,5 +1,7 @@
 # Unenshittify
 
+the site and slack bot for [unenshittify](https://unenshittify.duck.hackclub.app), a hack club ysws where teens build open source versions of things that got worse on purpose.
+
 ## wipey, the slack bot
 
 production runs wipey in socket mode: the bot connects out to slack, so slack never has to reach the site. http mode doesn't work there, because sveltekit's csrf check answers slack's form-encoded button clicks with a 403 (it only works under `bun run dev`).
@@ -45,14 +47,58 @@ uploads need a bigger body limit than sveltekit's 512 kb default, so production 
 ```sh
 bun run --bun build
 COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -czf - build package.json bun.lock prisma | \
-  ssh duck@hackclub.app 'cd /opt/unenshittify && rm -rf build && tar --no-same-owner -xzf - &&
+  ssh you@your-server 'cd /opt/unenshittify && rm -rf build && tar --no-same-owner -xzf - &&
     /opt/bun/bin/bun install --production --frozen-lockfile &&
     /opt/bun/bin/bun x prisma generate &&
     (set -a; . /etc/unenshittify.env; set +a; /opt/bun/bin/bun x prisma db push && psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/audit-immutability.sql) &&
     systemctl restart unenshittify'
 ```
 
-it runs as root on the vm, so /opt/unenshittify stays root-owned and world-readable. the service only reads it; only /var/lib/unenshittify belongs to the `unenshittify` user. `prisma db push` and `audit-immutability.sql` get `DATABASE_URL` from /etc/unenshittify.env.
+`deploy/setup.sh` makes these folders the first time. `prisma db push` and `audit-immutability.sql` get `DATABASE_URL` from the env file.
+
+## database backups
+
+`unenshittify-backup.timer` makes a copy of the database every day. it keeps the last 14 days in `/var/backups/unenshittify/daily` and one copy per week, for 8 weeks, in `weekly`. every copy is read back and checked before any old one is deleted, so a broken run never costs a good copy.
+
+the copies have personal info in them, so keep them private.
+
+to install or update it, from the repo:
+
+```sh
+tar -czf - -C deploy/backup . | ssh you@your-server 'set -e; t=$(mktemp -d); tar --no-same-owner -xzf - -C $t
+  install -d -m 700 /var/backups/unenshittify
+  install -m 755 $t/unenshittify-backup /usr/local/sbin/
+  install -m 644 $t/unenshittify-backup.service $t/unenshittify-backup.timer /etc/systemd/system/
+  rm -r $t; systemctl daemon-reload; systemctl enable --now unenshittify-backup.timer'
+```
+
+on the server:
+
+- see if it works: `systemctl status unenshittify-backup` and `systemctl list-timers unenshittify-backup`
+- make a copy right now, like before a risky change: `systemctl start unenshittify-backup`
+- see the copies: `ls -lh /var/backups/unenshittify/daily`
+
+### getting data back
+
+always restore into a new database first and look at it. this doesn't touch the live one:
+
+```sh
+f=/var/backups/unenshittify/daily/<the copy you want>.dump
+su postgres -c 'createdb -O unenshittify unenshittify_restored'
+su postgres -c 'pg_restore --exit-on-error -d unenshittify_restored' < "$f"
+su postgres -c 'psql unenshittify_restored'
+```
+
+if only a few rows are missing, copy just those over by hand. to swap the whole database, everything that happened after the copy is lost, so make a fresh copy first. then:
+
+```sh
+systemctl start unenshittify-backup
+systemctl stop unenshittify
+su postgres -c 'psql -c "alter database unenshittify rename to unenshittify_old" -c "alter database unenshittify_restored rename to unenshittify"'
+systemctl start unenshittify
+```
+
+check the site, and drop `unenshittify_old` once you're sure.
 
 ## deploying on orchard
 
@@ -76,7 +122,7 @@ secret variables. mark them secret, so nobody can read them back and orchard kee
 
 plain variables:
 
-- `SLACK_HELP_CHANNEL_ID`, `SLACK_TICKETS_CHANNEL_ID` and `INITIAL_STAFF_IDS`: the same as on nest.
+- `SLACK_HELP_CHANNEL_ID`, `SLACK_TICKETS_CHANNEL_ID` and `INITIAL_STAFF_IDS`: see `.env.example`.
 - `SLACK_SHIPLOG_CHANNEL_ID`: the public shiplog channel, where wipey posts approved and sent back ships (never rejections or hidden projects). wipey has to be in the channel. leave it unset and nothing gets posted.
 - `DOCS_URL`: `https://unenshittify.hackclub.com` once the domain is live. the default is still the nest address.
 - `ORIGIN`: the address people open, `https://unenshittify.hackclub.com`. sveltekit answers form posts (the rsvp form) from any other address with a 403, so while testing on orchard's own url, set it to that url.
@@ -99,3 +145,9 @@ unenshittify:
     cloudflare:
       proxied: true
 ```
+
+## license
+
+[agpl-3.0](LICENSE). if you run a changed version as a site, you have to share your code too.
+
+fonts, icons, photos and other things we didn't make keep their own licenses, listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

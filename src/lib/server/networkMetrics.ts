@@ -190,8 +190,15 @@ function shouldSkipPath(path: string): boolean {
 	);
 }
 
-function parseSource(referer: string | null, siteOrigin: string, utmSource?: string | null): string {
-	const cleanUtm = utmSource?.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+function parseSource(
+	referer: string | null,
+	siteOrigin: string,
+	utmSource?: string | null
+): string {
+	const cleanUtm = utmSource
+		?.trim()
+		.toLowerCase()
+		.replace(/[^a-z0-9._-]/g, '');
 	if (cleanUtm) return cleanUtm.slice(0, 64);
 	if (!referer) return 'direct';
 	try {
@@ -215,25 +222,6 @@ function isLocalIp(ip: string): boolean {
 	);
 }
 
-type GeoIpModule = { lookup: (ip: string) => { country?: string } | null };
-let geoipMod: GeoIpModule | null | undefined;
-let geoipLoading = false;
-
-function ensureGeoIpLoaded(): GeoIpModule | null {
-	if (geoipMod !== undefined) return geoipMod;
-	if (!geoipLoading && !process.env.VITEST) {
-		geoipLoading = true;
-		void import('geoip-lite')
-			.then((mod) => {
-				geoipMod = ((mod as { default?: GeoIpModule }).default ?? mod) as GeoIpModule;
-			})
-			.catch(() => {
-				geoipMod = null;
-			});
-	}
-	return null;
-}
-
 function parseCountry(headers: Headers, clientIp: string): string {
 	const raw =
 		headers.get('cf-ipcountry') ??
@@ -250,15 +238,6 @@ function parseCountry(headers: Headers, clientIp: string): string {
 	const cleanIp = clientIp.trim().replace(/^::ffff:/i, '');
 	if (!cleanIp) return 'UNKNOWN';
 	if (isLocalIp(cleanIp)) return 'LOCAL';
-	const geoip = ensureGeoIpLoaded();
-	if (geoip) {
-		try {
-			const hit = geoip.lookup(cleanIp)?.country?.trim().toUpperCase();
-			if (hit && /^[A-Z]{2}$/.test(hit)) return hit;
-		} catch {
-			// ignore invalid IP format
-		}
-	}
 	return 'UNKNOWN';
 }
 

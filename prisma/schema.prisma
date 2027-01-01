@@ -20,11 +20,18 @@ enum TicketStatus {
 enum Role {
   support
   reviewer
+  pitch_reviewer
   fulfillment
   admin
   fraud
   log
   team
+}
+
+enum PitchStatus {
+  pending
+  approved
+  rejected
 }
 
 model Rsvp {
@@ -76,6 +83,40 @@ model TeamMember {
 
   @@index([roles], type: Gin)
   @@map("team_members")
+}
+
+model Pitch {
+  id                Int          @id @default(autoincrement())
+  slackUserId       String       @map("slack_user_id")
+  slackDisplayName  String       @map("slack_display_name")
+  slackAvatarUrl    String?      @map("slack_avatar_url")
+  channelId         String       @map("channel_id")
+  threadTs          String       @unique @map("thread_ts")
+  publicResponseTs  String?      @map("public_response_ts")
+  reviewChannelId   String?      @map("review_channel_id")
+  reviewMessageTs   String?      @map("review_message_ts")
+  projectName       String?      @map("project_name")
+  kind              ProjectKind?
+  replacesWhat      String?      @map("replaces_what")
+  scopeSummary      String?      @map("scope_summary")
+  estimateAndPlan   String?      @map("estimate_and_plan")
+  extraLinks        String?      @map("extra_links")
+  originalText      String       @map("original_text")
+  status            PitchStatus  @default(pending)
+  rejectionReason   String?      @map("rejection_reason")
+  decidedBySlackId  String?      @map("decided_by_slack_id")
+  decidedByName     String?      @map("decided_by_name")
+  decidedAt         DateTime?    @map("decided_at")
+  projectId         Int?         @map("project_id")
+  createdAt         DateTime     @default(now()) @map("created_at")
+  updatedAt         DateTime     @updatedAt @map("updated_at")
+
+  @@index([status, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([slackUserId])
+  @@index([reviewMessageTs])
+  @@index([publicResponseTs])
+  @@index([projectId])
+  @@map("pitches")
 }
 
 model SlackEmoji {

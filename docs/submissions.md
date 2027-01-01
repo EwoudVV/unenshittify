@@ -6,7 +6,7 @@ ok so this is how submissions should work on the site. build it with httperry's 
 
 people log in with hack club auth. ask for openid, profile, email, name, slack_id and verification_status. verification_status tells you if theyre ysws eligible (13-18 and id verified). only eligible people can ship, anyone can look around
 
-hq also needs their birthday and address, but hca only gives us those once hq makes our app official. i asked sophia. until then just ask for them the first time someone ships
+hq also needs their birthday and address, but hca only gives us those once hq makes our app official. until then just ask for them the first time someone ships
 
 they should link hackatime too (hackatime oauth) so we can get hours per project. half life does it with GET /api/v1/users/:id/stats if you want to see how
 
@@ -49,9 +49,9 @@ a ship starts as pending, then its approved, approved with hours cut, sent back 
 
 first someone does a quick check: theres a readme, the repo is public with a license, the demo opens, the screenshot is a real image and hackatime or the journal is linked. they tick all of it and pass it on, or send it back with a note. they cant approve anything. this way unfinished ships bounce fast and reviewers only get ones that are ready
 
-then the real review. the reviewer puts in the approved hours, the tier (1-4), notes for the person (needed unless its a plain approve) and can flag fraud. theres also internal notes only staff see, for stuff like "check their hackatime next time". never show those to the person
+then the real review. the reviewer puts in the approved hours, the tier (1-4), notes for the person (needed unless its a plain approve) and can flag fraud. theres also internal notes only staff see. never show those to the person
 
-rolls are approved hours times the tier rate. tier 1 is 4.5, tier 2 is 5, tier 3 is 6.5, tier 4 is 7.5. hackatime already counts ai time as 1/3 so you dont have to do anything for that, reviewers can still cut more if its mostly ai
+rolls are approved hours times the tier rate. tier 1 is 4.5, tier 2 is 5, tier 3 is 6.5, tier 4 is 7.5. hackatime counts ai time in full, so the site takes it down to 1/3 itself. reviewers can still cut more if its mostly ai
 
 dont let a review through if:
 
@@ -92,13 +92,13 @@ parts money: a hardware project with an approved design review can turn rolls in
 
 ## sending stuff to hq
 
-hq counts projects in the unified ysws db but we dont write to it ourselves. sophia makes us an airtable base from hq's template (asked her already). when a ship gets approved we add a row to the "YSWS Project Submission" table, then someone else on the team checks it and ticks "Automation - Submit to Unified YSWS" and hq copies it over. they spot check rows and fine programs for bad ones so it has to be right
+hq counts projects in the unified ysws db but we dont write to it ourselves. we get an airtable base from hq's template. when a ship gets approved we add a row to the "YSWS Project Submission" table, then someone else on the team checks it and ticks "Automation - Submit to Unified YSWS" and hq copies it over, so it has to be right
 
 what goes in the row: Code URL, Playable URL, First Name, Last Name, Email, Description, Screenshot, Address (Line 1), Address (Line 2), City, State / Province, Country, ZIP / Postal Code, Birthday, GitHub Username, Optional - Override Hours Spent, and the hours justification (hackatime project names and dates, their hackatime id, and how the ai time was counted)
 
 updates get their own row with only the new hours. save the airtable record id on the ship
 
-hours can only count for one ysws, so before approving check the repo isnt already in unified. forge does that with a read only token bc its where most of their fines came from
+hours can only count for one ysws, so before approving check the repo isnt already in unified
 
 battletown wrote a good guide for the airtable part: https://github.com/hackclub/battletown/blob/main/docs/unified-airtable-setup.md
 
@@ -130,4 +130,4 @@ something like users, projects, ships, rolls_ledger, review_claims and audit_eve
 
 ## not for season 1
 
-teams (everythings solo anyway), a public gallery of projects, and the bigger forge stuff like a queue per tier, a pitch step on the site (tier 4 pitches stay in slack), streaks or ai checks everywhere
+teams (everythings solo anyway), a public gallery of projects, and the bigger forge stuff like a queue per tier, streaks or ai checks everywhere

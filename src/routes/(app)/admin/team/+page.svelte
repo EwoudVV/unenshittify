@@ -17,6 +17,7 @@
 	const ROLES = [
 		{ value: 'support', hint: 'helps in #unenshittify-help and does the quick check' },
 		{ value: 'reviewer', hint: 'quick check and real reviews' },
+		{ value: 'pitch_reviewer', hint: 'approves or rejects Tier 4 pitches in #unenshittify-pitches' },
 		{ value: 'fraud', hint: 'quick check, and hides fraud or test projects' },
 		{ value: 'fulfillment', hint: 'sends parts money and shop orders, can see addresses' },
 		{ value: 'log', hint: 'sees everything staff did' },

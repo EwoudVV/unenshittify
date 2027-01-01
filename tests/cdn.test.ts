@@ -295,3 +295,16 @@ describe('animated screenshots', () => {
 		}
 	});
 });
+
+describe('images that unpack into something huge', () => {
+	it('uploads them as they are instead of unpacking them', async () => {
+		const { default: sharp } = await import('sharp');
+		const { convertImageToWebp } = await import('../src/lib/server/cdn.ts');
+		const size = { width: 9000, height: 9000, channels: 3 as const, background: '#fff' };
+		const huge = new Uint8Array(
+			await sharp({ create: size, limitInputPixels: false }).png().toBuffer()
+		);
+		const out = await convertImageToWebp(huge, { ext: 'png', type: 'image/png' });
+		expect(out).toEqual({ bytes: huge, ext: 'png', type: 'image/png' });
+	});
+});

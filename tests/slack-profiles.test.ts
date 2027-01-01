@@ -11,7 +11,7 @@ const profiles: Record<string, object> = {
 			name: 'ewoudvv',
 			profile: {
 				display_name: 'not so jolly duck',
-				real_name: 'Ellie Van Vooren',
+				real_name: 'Wipey Roll',
 				image_48: 'https://avatars.example/duck.png'
 			}
 		}

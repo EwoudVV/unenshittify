@@ -2,6 +2,7 @@ import { HACKATIME_URL } from '$app/env/private';
 import { getHackatimeConfig, getHcaConfig } from '#lib/server/auth/config.ts';
 import { resolveMarkdownEmojis } from '#lib/server/emojis.ts';
 import { getPrecomputedPalette } from '#lib/server/imagePalette.ts';
+import { getPrisma } from '#lib/server/prisma.ts';
 import { listProjects, refreshTrackedSecondsLater } from '#lib/server/projects.ts';
 import type { PageServerLoad } from './$types';
 
@@ -10,6 +11,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	if (!locals.user) {
 		return {
 			projects: null,
+			pitchCount: 0,
 			emojis: {},
 			loginOpen: getHcaConfig() !== null,
 			hackatimeLinked: false,
@@ -23,7 +25,12 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	refreshTrackedSecondsLater(locals.user.id, locals.user.hackatimeId ?? locals.user.slackId, {
 		baseUrl: HACKATIME_URL ?? process.env.HACKATIME_URL
 	});
-	const rows = await listProjects(locals.user.id);
+	const [rows, pitchCount] = await Promise.all([
+		listProjects(locals.user.id),
+		locals.user.slackId
+			? getPrisma().pitch.count({ where: { slackUserId: locals.user.slackId } })
+			: Promise.resolve(0)
+	]);
 	const emojiSource = rows
 		.flatMap((p) => [p.name, p.description, p.replacesWhat ?? ''])
 		.join('\n');
@@ -58,6 +65,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 
 	return {
 		projects,
+		pitchCount,
 		emojis,
 		loginOpen: true,
 		// so they hear about the id check before they fill in a whole project
