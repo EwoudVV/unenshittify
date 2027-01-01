@@ -43,6 +43,14 @@ import {
 } from '../pitches/store.ts';
 import { pitchVersion } from '../pitches/version.ts';
 import { PrismaRoleStore, type RoleStore } from '../roles.ts';
+import {
+	formatLeaderboardBlocks,
+	formatLeaderboardMessage,
+	formatPublicStatsMessage,
+	getApprovedHoursLeaderboard,
+	getPublicReviewTimeStats,
+	type SlackBlock
+} from '../publicApi.ts';
 import { StaffChannel, StaffRoleStore, slackChannelMembers } from '../staff.ts';
 import {
 	ACTION_IDS,
@@ -546,9 +554,10 @@ export interface PitchSubmitModalInput {
 	>;
 }
 
-function readBomInputsFromValues(
-	values?: PitchSubmitModalInput['values']
-): { item: string; priceRaw: string } {
+function readBomInputsFromValues(values?: PitchSubmitModalInput['values']): {
+	item: string;
+	priceRaw: string;
+} {
 	let item = '';
 	let priceRaw = '';
 	if (!values) return { item, priceRaw };
@@ -563,7 +572,10 @@ function readBomInputsFromValues(
 	return { item, priceRaw };
 }
 
-function parseBomMetadata(raw?: string, fallbackChannelId?: string): PitchSubmitModalMetadata | null {
+function parseBomMetadata(
+	raw?: string,
+	fallbackChannelId?: string
+): PitchSubmitModalMetadata | null {
 	let parsed: Partial<PitchSubmitModalMetadata> = {};
 	try {
 		parsed = JSON.parse(raw ?? '{}');
@@ -572,8 +584,7 @@ function parseBomMetadata(raw?: string, fallbackChannelId?: string): PitchSubmit
 	}
 	const channelId = parsed.channelId || fallbackChannelId || '';
 	if (!channelId) return null;
-	const kind =
-		parsed.kind === 'hardware' || parsed.kind === 'software' ? parsed.kind : undefined;
+	const kind = parsed.kind === 'hardware' || parsed.kind === 'software' ? parsed.kind : undefined;
 	const bom: BomItem[] = Array.isArray(parsed.bom)
 		? parsed.bom.filter(
 				(r): r is BomItem =>
@@ -618,7 +629,10 @@ export function applyBomAddAction(
 		return { ...metadata, bom, bomSeq, bomError: `Maximum of ${MAX_BOM_ROWS} BOM rows reached.` };
 	}
 	const nextBom = [...bom, { item: item.slice(0, 80), price: Math.round(price * 100) / 100 }];
-	if (JSON.stringify({ ...metadata, bom: nextBom, bomSeq: bomSeq + 1 }).length > MAX_MODAL_METADATA - 100) {
+	if (
+		JSON.stringify({ ...metadata, bom: nextBom, bomSeq: bomSeq + 1 }).length >
+		MAX_MODAL_METADATA - 100
+	) {
 		return { ...metadata, bom, bomSeq, bomError: 'BOM list is full for this Slack modal.' };
 	}
 	return { ...metadata, kind: 'hardware', bom: nextBom, bomSeq: bomSeq + 1 };
@@ -640,7 +654,9 @@ export function parsePitchSubmitModalInput(
 	const projectName = metadata.lockedName ?? getText(PITCH_SUBMIT_FIELDS.PROJECT_NAME);
 	const rawKind =
 		input.values?.[PITCH_SUBMIT_FIELDS.KIND.blockId]?.[PITCH_SUBMIT_FIELDS.KIND.actionId]
-			?.selected_option?.value ?? metadata.kind ?? '';
+			?.selected_option?.value ??
+		metadata.kind ??
+		'';
 	const replacesWhat = getText(PITCH_SUBMIT_FIELDS.REPLACES);
 	const scopeSummary = getText(PITCH_SUBMIT_FIELDS.SCOPE);
 	const hours = parsePitchHours(getText(PITCH_SUBMIT_FIELDS.HOURS));
@@ -981,6 +997,12 @@ export async function startSlackSocketModeIfConfigured(): Promise<void> {
 			}
 		});
 
+		app.command('/wipey', async ({ ack, command, respond }) => {
+			await ack();
+			const reply = await handleWipeyCommand(command.text ?? '');
+			await respond(reply);
+		});
+
 		await app.init();
 		await app.start();
 		globalForSlack.slackBoltApp = app;
@@ -994,6 +1016,58 @@ export async function startSlackSocketModeIfConfigured(): Promise<void> {
 		globalForSlack.slackSocketStarted = false;
 		console.error('Failed to start Slack Socket Mode:', error);
 	}
+}
+
+/** handles `/wipey <subcommand>` slash commands via Bolt Socket Mode */
+export async function handleWipeyCommand(
+	rawText: string,
+	deps: {
+		getStats?: typeof getPublicReviewTimeStats;
+		getLeaderboard?: typeof getApprovedHoursLeaderboard;
+	} = {}
+): Promise<{
+	response_type: 'ephemeral';
+	text: string;
+	blocks?: SlackBlock[];
+}> {
+	const sub = rawText.trim().toLowerCase();
+	if (sub === 'stats') {
+		try {
+			const stats = await (deps.getStats ?? getPublicReviewTimeStats)();
+			const text = formatPublicStatsMessage(stats);
+			return {
+				response_type: 'ephemeral',
+				text,
+				blocks: [{ type: 'section', text: { type: 'mrkdwn', text } }]
+			};
+		} catch (err) {
+			console.error('Failed to load /wipey stats:', err);
+			return {
+				response_type: 'ephemeral',
+				text: "couldn't load stats right now, try again in a sec."
+			};
+		}
+	}
+	if (sub === 'leaderboard') {
+		try {
+			const board = await (deps.getLeaderboard ?? getApprovedHoursLeaderboard)(10);
+			return {
+				response_type: 'ephemeral',
+				text: formatLeaderboardMessage(board),
+				blocks: formatLeaderboardBlocks(board)
+			};
+		} catch (err) {
+			console.error('Failed to load /wipey leaderboard:', err);
+			return {
+				response_type: 'ephemeral',
+				text: "couldn't load the leaderboard right now, try again in a sec."
+			};
+		}
+	}
+	return {
+		response_type: 'ephemeral',
+		text: 'usage: `/wipey stats` or `/wipey leaderboard`'
+	};
 }
 
 /** closes the socket mode connection, so the process can exit when the site shuts down */

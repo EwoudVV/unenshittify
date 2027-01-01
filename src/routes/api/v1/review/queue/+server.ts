@@ -20,7 +20,7 @@ export const GET: RequestHandler = async ({ request, setHeaders }) => {
 		queue: ships.map((ship) => ({
 			id: ship.id,
 			shipType: ship.shipType,
-			status: ship.status,
+			status: 'pending' as const,
 			projectId: ship.project.id,
 			projectName: ship.project.name,
 			projectKind: ship.project.kind,
