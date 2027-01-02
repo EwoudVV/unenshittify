@@ -487,7 +487,9 @@ export function invalidateShopCatalogCache(): void {
 	catalogCache = null;
 }
 
-async function loadActiveCatalog(db: ReturnType<typeof getPrisma>): Promise<ShopCatalogItem[]> {
+export async function loadActiveCatalog(
+	db: ReturnType<typeof getPrisma> = getPrisma()
+): Promise<ShopCatalogItem[]> {
 	const now = Date.now();
 	if (!process.env.VITEST && catalogCache && catalogCache.expiresAt > now) {
 		return catalogCache.items;
